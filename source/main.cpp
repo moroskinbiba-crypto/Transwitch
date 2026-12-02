@@ -5381,7 +5381,10 @@ void drawScreen() {
         }
         if(selectedX>=0&&selectedX<COLS&&selectedY>=0&&selectedY<ROWS&&itemAt(d,selectedX,selectedY)<0) {
             const int px=LEFT+selectedX*(CW+GX),py=TOP+selectedY*(CH+GY);
-            roundRect(px+2,py+2,CW-4,CH-4,16,Color{34,63,99,100});
+            if(themePolicy.windowsClassic)
+                classicPanel(px+2,py+2,CW-4,CH-4,false,Color{192,192,192,255});
+            else
+                roundRect(px+2,py+2,CW-4,CH-4,16,Color{34,63,99,100});
             outline(px+2,py+2,CW-4,CH-4,focusAccent());
             text("+",px+CW/2-4,py+CH/2-10,2,WHITE,px+CW-3);
         }
@@ -6014,7 +6017,7 @@ void drawScreen() {
             roundRect(838,108,78,30,9,Color{49,52,61,255});
             text("B BACK",850,118,1,WHITE,912);
             roundRect(924,108,88,30,9,Color{10,132,255,255});
-            text("LAUNCH",936,118,1,WHITE,1006);
+            text("LAUNCH",936,118,1,Color{255,255,255,255},1006);
             text("A  LAUNCH     MINUS  REMOVE FROM FAVORITES",282,153,1,MUTED,850);
             if(favoritesIndex<favoritesOffset)favoritesOffset=favoritesIndex;
             if(favoritesIndex>=favoritesOffset+10)favoritesOffset=favoritesIndex-9;
