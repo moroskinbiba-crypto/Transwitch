@@ -8807,22 +8807,23 @@ void touchInput(const SDL_Event&e) {
                 }
             } else if(i>=0) {
                 const Tile selectedTile=d.tiles[static_cast<size_t>(i)];
-                const bool deliberateDoubleTap=lastHomeTapX==selectedTile.x&&
-                    lastHomeTapY==selectedTile.y&&
+                const bool deliberateDoubleTap=lastHomeTapDesk==deskIndex&&
+                    lastHomeTapX==selectedTile.x&&lastHomeTapY==selectedTile.y&&
                     static_cast<Uint32>(SDL_GetTicks()-lastHomeTapTick)<=420;
                 if(deliberateDoubleTap) {
-                    lastHomeTapX=lastHomeTapY=-1;
+                    lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
                     lastHomeTapTick=0;
                     launch(selectedTile);
                 } else {
                     lastHomeTapX=selectedTile.x;
                     lastHomeTapY=selectedTile.y;
+                    lastHomeTapDesk=deskIndex;
                     lastHomeTapTick=SDL_GetTicks();
                     setStatus(languageRussian?"ВЫБРАНО — НАЖМИТЕ ЕЩЁ РАЗ ДЛЯ ЗАПУСКА":
                         "SELECTED — TAP AGAIN TO OPEN",1800);
                 }
             } else {
-                lastHomeTapX=lastHomeTapY=-1;
+                lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
                 openList();
             }
             return;
