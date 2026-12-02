@@ -20,4 +20,10 @@ constexpr ThemeVisualPolicy ThemePolicyForIndex(int index) noexcept {
     return {true, false, false, false, false, true, true, 0, 0};
 }
 
+// Chrome geometry and hit testing must always use the same style. Legacy
+// headerstyle/dockstyle settings are retained for file compatibility only.
+constexpr int WorkspaceDockStyleForTheme(int themeIndex) noexcept {
+    return ThemePolicyForIndex(themeIndex).flatSurfaces ? 1 : 0;
+}
+
 } // namespace desknx::ui
