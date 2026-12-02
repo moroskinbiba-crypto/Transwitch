@@ -396,6 +396,9 @@ std::string widgetPickerPreviousQuery;
 SDL_FingerID catalogueTouchFingerId=0;
 bool catalogueTouchActive=false, catalogueTouchMoved=false;
 bool touchPressActive=false;
+// A normal-mode tile tap selects; a deliberate second tap opens it.
+int lastHomeTapX=-1,lastHomeTapY=-1,lastHomeTapDesk=-1;
+Uint32 lastHomeTapTick=0;
 SDL_FingerID touchPressFingerId=0;
 int touchPressStartX=0, touchPressStartY=0;
 int touchDragOffsetX=0, touchDragOffsetY=0;
@@ -444,6 +447,8 @@ bool workspaceSwitchPending=false;
 void markWorkspaceSwitchBegin() {
     workspaceSwitchStartedAt=SDL_GetPerformanceCounter();
     workspaceSwitchPending=true;
+    lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
+    lastHomeTapTick=0;
 }
 Uint32 lastDiagnosticsRefresh=0;
 std::uint64_t diagnosticsCacheBytes=0;
@@ -5319,6 +5324,15 @@ void drawScreen() {
     text(show?statusText:(editing?"ARRANGE MODE  /  EMPTY CELLS STAY EMPTY":"READY"),
         footer.statusLabel.x,footer.statusLabel.y,1,show?WHITE:MUTED,
         footer.statusLabel.x+footer.statusLabel.width);
+    if(!dragging) {
+        const char* globalHints=languageRussian
+            ?(editing?"− УДАЛИТЬ   R3 СТОЛЫ   + НОВЫЙ СТОЛ":
+                      "− ПИТАНИЕ   R3 СТОЛЫ   + НОВЫЙ СТОЛ")
+            :(editing?"− REMOVE   R3 WORKSPACES   + NEW DESK":
+                      "− POWER   R3 WORKSPACES   + NEW DESK");
+        text(globalHints,footer.globalHintLabel.x,footer.globalHintLabel.y,1,MUTED,
+            footer.globalHintLabel.x+footer.globalHintLabel.width);
+    }
     struct Hint { const char* key; const char* action; };
     const Hint normalHints[]={{"A","OPEN"},{"Y","ADD"},{"X","EDIT"},{"L3","QUICK MENU"}};
     const Hint resumeHints[]={{"A","RESUME"},{"Y","ADD"},{"X","EDIT"},{"L3","QUICK MENU"}};
@@ -5326,55 +5340,46 @@ void drawScreen() {
     const Hint dragHints[]={{"D-PAD","MOVE"},{"L/R","CHANGE DESK"},{"A / B","DROP"},{"-","REMOVE"}};
     const int selectedTileIndex=itemAt(d,selectedX,selectedY);
     if(editing&&!dragging&&selectedTileIndex>=0) {
-        // Touchscreen users need the same tile-management actions as controller
-        // users. Keep these real, generous hit targets in the persistent footer.
+        // Real touch targets mirror the selected tile's controller actions.
         const auto& sizeDown=desknx::ui::WorkspaceFooterLayout::tileSizeDecreaseButton;
         const auto& sizeUp=desknx::ui::WorkspaceFooterLayout::tileSizeIncreaseButton;
         const auto& remove=desknx::ui::WorkspaceFooterLayout::removeTileButton;
-        uiButton(sizeDown.x,sizeDown.y,sizeDown.width,sizeDown.height,8,
+        uiButton(sizeDown.x,sizeDown.y,sizeDown.width,sizeDown.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,57,83,255},Color{255,255,255,12});
-        text("SIZE -  /  ZL",sizeDown.x+15,sizeDown.y+10,1,WHITE,sizeDown.x+sizeDown.width-7);
-        uiButton(sizeUp.x,sizeUp.y,sizeUp.width,sizeUp.height,8,
+        text("SIZE -  /  ZL",sizeDown.x+15,sizeDown.y+16,1,WHITE,sizeDown.x+sizeDown.width-7);
+        uiButton(sizeUp.x,sizeUp.y,sizeUp.width,sizeUp.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,57,83,255},Color{255,255,255,12});
-        text("SIZE +  /  ZR",sizeUp.x+15,sizeUp.y+10,1,WHITE,sizeUp.x+sizeUp.width-7);
-        uiButton(remove.x,remove.y,remove.width,remove.height,8,
+        text("SIZE +  /  ZR",sizeUp.x+15,sizeUp.y+16,1,WHITE,sizeUp.x+sizeUp.width-7);
+        uiButton(remove.x,remove.y,remove.width,remove.height,10,
             desknx::ui::ButtonVariant::Chip,Color{91,39,48,255},Color{255,255,255,12});
-        text("REMOVE TILE  /  MINUS",remove.x+16,remove.y+10,1,WHITE,remove.x+remove.width-10);
-    } else if(!editing&&!dragging&&selectedTileIndex>=0&&
-              d.tiles[static_cast<size_t>(selectedTileIndex)].kind==Kind::Game) {
-        for(int i=0;i<4;++i) {
-            const int hx=642+i*146;
-            uiButton(hx,571,48,28,8,desknx::ui::ButtonVariant::Chip,
-                Color{34,45,63,255},Color{255,255,255,12});
-            text(normalHints[i].key,hx+5,581,1,BLUE,hx+43);
-            const bool resumeSelected=isBackendSuspendedTile(
-                d.tiles[static_cast<size_t>(selectedTileIndex)]);
-            text((resumeSelected?resumeHints:normalHints)[i].action,
-                 hx+56,581,1,resumeSelected&&i==0?Color{255,203,117,255}:MUTED,
-                 hx+144);
-        }
+        text("REMOVE TILE  /  MINUS",remove.x+16,remove.y+16,1,WHITE,remove.x+remove.width-10);
     } else if(!editing&&!dragging&&selectedTileIndex>=0&&
               isWidgetKind(d.tiles[static_cast<size_t>(selectedTileIndex)].kind)) {
         const auto& widgetSettings=desknx::ui::WorkspaceFooterLayout::widgetSettingsButton;
-        uiButton(widgetSettings.x,widgetSettings.y,widgetSettings.width,widgetSettings.height,8,
+        uiButton(widgetSettings.x,widgetSettings.y,widgetSettings.width,widgetSettings.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,68,101,255},Color{255,255,255,12});
-        text("WIDGET SETTINGS / ZR",widgetSettings.x+12,widgetSettings.y+10,1,WHITE,
+        text("WIDGET SETTINGS / ZR",widgetSettings.x+12,widgetSettings.y+16,1,WHITE,
             widgetSettings.x+widgetSettings.width-4);
         for(int i=0;i<3;++i) {
-            const int hx=850+i*126;
-            uiButton(hx,571,43,28,8,desknx::ui::ButtonVariant::Chip,
-                Color{34,45,63,255},Color{255,255,255,12});
-            text(normalHints[i].key,hx+4,581,1,BLUE,hx+40);
-            text(normalHints[i].action,hx+49,581,1,MUTED,hx+120);
+            const auto button=desknx::ui::WorkspaceFooterLayout::widgetActionButton(i);
+            uiButton(button.x,button.y,button.width,button.height,10,
+                desknx::ui::ButtonVariant::Chip,Color{34,45,63,255},Color{255,255,255,12});
+            text(normalHints[i].key,button.x+8,button.y+16,1,BLUE,button.x+42);
+            text(normalHints[i].action,button.x+46,button.y+16,1,MUTED,button.x+button.width-5);
         }
     } else {
         const Hint* hints=dragging?dragHints:(editing?editHints:normalHints);
+        const bool resumeSelected=!editing&&!dragging&&selectedTileIndex>=0&&
+            isBackendSuspendedTile(d.tiles[static_cast<size_t>(selectedTileIndex)]);
         for(int i=0;i<4;++i) {
-            const int hx=642+i*148;
-            uiButton(hx,571,48,28,8,desknx::ui::ButtonVariant::Chip,
-                Color{34,45,63,255},Color{255,255,255,12});
-            text(hints[i].key,hx+5,581,1,BLUE,hx+43);
-            text(hints[i].action,hx+56,581,1,MUTED,hx+144);
+            const auto button=desknx::ui::WorkspaceFooterLayout::hintButton(i);
+            uiButton(button.x,button.y,button.width,button.height,10,
+                desknx::ui::ButtonVariant::Chip,Color{34,45,63,255},Color{255,255,255,12});
+            text(hints[i].key,button.x+10,button.y+16,1,BLUE,button.x+46);
+            text((resumeSelected?resumeHints:hints)[i].action,
+                button.x+50,button.y+16,1,
+                resumeSelected&&i==0?Color{255,203,117,255}:MUTED,
+                button.x+button.width-6);
         }
     }
     // Three dock treatments share the same geometry so touch hit targets and
@@ -8550,10 +8555,28 @@ void touchInput(const SDL_Event&e) {
                     case desknx::ui::WorkspaceFooterAction::RemoveTile:removeTile();break;
                     case desknx::ui::WorkspaceFooterAction::None:break;
                 }
-            } else if(!editing&&!dragging&&validDesk&&selected>=0&&
-                desknx::ui::WorkspaceFooterLayout::widgetSettingsButton.contains(x,y)&&
-                isWidgetKind(desks[static_cast<std::size_t>(deskIndex)].tiles[static_cast<std::size_t>(selected)].kind)) {
-                openWidgetEditor();
+            } else if(!editing&&!dragging&&validDesk) {
+                const bool widget=selected>=0&&isWidgetKind(
+                    desks[static_cast<std::size_t>(deskIndex)].tiles[static_cast<std::size_t>(selected)].kind);
+                if(widget&&desknx::ui::WorkspaceFooterLayout::widgetSettingsButton.contains(x,y)) {
+                    openWidgetEditor();
+                } else if(widget) {
+                    for(int i=0;i<3;++i) {
+                        if(desknx::ui::WorkspaceFooterLayout::widgetActionButton(i).contains(x,y)) {
+                            keyInput(i==0?HidNpadButton_A:(i==1?HidNpadButton_Y:HidNpadButton_X),false);
+                            break;
+                        }
+                    }
+                } else {
+                    for(int i=0;i<4;++i) {
+                        if(desknx::ui::WorkspaceFooterLayout::hintButton(i).contains(x,y)) {
+                            const u64 actionKeys[]={HidNpadButton_A,HidNpadButton_Y,
+                                HidNpadButton_X,HidNpadButton_StickL};
+                            keyInput(actionKeys[i],false);
+                            break;
+                        }
+                    }
+                }
             }
             return;
         }
@@ -8797,8 +8820,24 @@ void touchInput(const SDL_Event&e) {
                     openList();
                 }
             } else if(i>=0) {
-                launch(d.tiles[static_cast<size_t>(i)]);
+                const Tile selectedTile=d.tiles[static_cast<size_t>(i)];
+                const bool deliberateDoubleTap=lastHomeTapDesk==deskIndex&&
+                    lastHomeTapX==selectedTile.x&&lastHomeTapY==selectedTile.y&&
+                    static_cast<Uint32>(SDL_GetTicks()-lastHomeTapTick)<=420;
+                if(deliberateDoubleTap) {
+                    lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
+                    lastHomeTapTick=0;
+                    launch(selectedTile);
+                } else {
+                    lastHomeTapX=selectedTile.x;
+                    lastHomeTapY=selectedTile.y;
+                    lastHomeTapDesk=deskIndex;
+                    lastHomeTapTick=SDL_GetTicks();
+                    setStatus(languageRussian?"ВЫБРАНО — НАЖМИТЕ ЕЩЁ РАЗ ДЛЯ ЗАПУСКА":
+                        "SELECTED — TAP AGAIN TO OPEN",1800);
+                }
             } else {
+                lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
                 openList();
             }
             return;
