@@ -1568,7 +1568,7 @@ void roundRect(int x,int y,int w,int h,int radius,Color c) {
             ((c.r>c.g*1.25&&c.r>c.b*1.25)||
              (c.g>c.r*1.25&&c.g>c.b*1.25)||
              (c.b>c.r*1.25&&c.b>c.g*1.25));
-        if(luminance<112&&!saturatedAccent) {
+        if(c.a>=160&&luminance<112&&!saturatedAccent) {
             classicPanel(x,y,w,h,true,Color{192,192,192,255});
             return;
         }
@@ -4177,8 +4177,12 @@ void drawTileIcon(const Tile&t,int x,int y,int size,bool highPriority=false) {
             outline(x,y,size,size,Color{255,255,255,64});return;
         }
     }
-    roundRect(x,y,size,size,std::max(8,size/5),c);
-    roundRect(x+1,y+1,size-2,size-2,std::max(7,size/5-1),Color{255,255,255,18});
+    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
+        classicPanel(x,y,size,size,false,Color{192,192,192,255});
+    } else {
+        roundRect(x,y,size,size,std::max(8,size/5),c);
+        roundRect(x+1,y+1,size-2,size-2,std::max(7,size/5-1),Color{255,255,255,18});
+    }
     std::string mark=initials(t.title);int s=size>=70?3:2;int w=static_cast<int>(mark.size())*6*s-s;
     text(mark,x+(size-w)/2,y+(size-7*s)/2,s,WHITE,x+size-2);
 }
