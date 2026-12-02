@@ -1564,10 +1564,10 @@ void roundRect(int x,int y,int w,int h,int radius,Color c) {
                                     static_cast<int>(c.b)});
         const int luminance=(static_cast<int>(c.r)*3+
             static_cast<int>(c.g)*6+static_cast<int>(c.b))/10;
-        const bool saturatedAccent=(maximum-minimum>=48)&&
-            ((c.r>c.g*1.5&&c.r>c.b*1.5)||
-             (c.g>c.r*1.5&&c.g>c.b*1.5)||
-             (c.b>c.r*1.5&&c.b>c.g*1.5));
+        const bool saturatedAccent=(maximum-minimum>=35)&&
+            ((c.r>c.g*1.25&&c.r>c.b*1.25)||
+             (c.g>c.r*1.25&&c.g>c.b*1.25)||
+             (c.b>c.r*1.25&&c.b>c.g*1.25));
         if(luminance<112&&!saturatedAccent) {
             classicPanel(x,y,w,h,true,Color{192,192,192,255});
             return;
@@ -5522,7 +5522,7 @@ void drawScreen() {
     if(emptyDesktopSurface&&!gSurfaceManager.hasBlockingSurface()) {
         softCard(350,248,580,204,Color{19,29,43,250},Color{255,255,255,38});
         roundRect(386,276,50,50,15,Color{38,76,119,255});
-        drawSystemIcon(desknx::ui::IconId::Library,399,289,24,WHITE);
+        drawSystemIcon(desknx::ui::IconId::Library,399,289,24,Color{255,255,255,255});
         text("THIS DESKTOP IS EMPTY",456,276,3,WHITE,890);
         text("Add games, homebrew or widgets to build your workspace.",
              456,319,2,MUTED,890);
@@ -5977,7 +5977,7 @@ void drawScreen() {
         roundRect(838,108,78,30,9,Color{49,52,61,255});
         text("B BACK",850,118,1,WHITE,912);
         roundRect(924,108,88,30,9,Color{10,132,255,255});
-        text("LAUNCH",936,118,1,WHITE,1006);
+        text("LAUNCH",936,118,1,Color{255,255,255,255},1006);
         text("TAP TO SELECT     A / LAUNCH BUTTON TO START",282,153,1,MUTED,850);
         if(entries.empty()) {
             text(recentGamesOnly?"NO RECENT GAMES YET":"NO RECENT LAUNCHES YET",310,245,2,WHITE,970);
@@ -6146,7 +6146,7 @@ void drawScreen() {
             roundRect(item.x+14,item.y+14,54,54,16,
                 systemMenuIndex==static_cast<int>(toolIndex)?
                 Color{54,108,171,255}:Color{38,51,71,255});
-            drawSystemIcon(item.icon,item.x+25,item.y+25,32,WHITE);
+            drawSystemIcon(item.icon,item.x+25,item.y+25,32,Color{255,255,255,255});
             text(item.title,item.x+82,item.y+23,2,WHITE,item.x+278);
             text(item.subtitle,item.x+16,item.y+91,1,MUTED,item.x+278);
         }
@@ -6416,7 +6416,7 @@ void drawScreen() {
         text(browsingAlbum?"NINTENDO ALBUM":"MEDIA LIBRARY",266,128,1,MUTED,1000);
         if(mediaPickerType==MediaPickerType::WorkspaceBackground) {
             roundRect(782,86,132,34,10,Color{38,76,119,255});
-            text(browsingAlbum?"MEDIA":"ALBUM",808,98,1,WHITE,908);
+            text(browsingAlbum?"MEDIA":"ALBUM",808,98,1,Color{255,255,255,255},908);
         }
         roundRect(930,86,92,34,10,Color{54,57,66,255});
         text("B  BACK",944,98,1,WHITE,1012);
@@ -6646,7 +6646,7 @@ void drawScreen() {
             const int y=194+i*68;
             const bool selected=i==quickSettingsIndex;
             roundRect(326,y,628,58,12,selected?Color{40,72,111,255}:Color{24,37,54,255});
-            text(labels[i],348,y+10,1,MUTED,680);
+            text(labels[i],348,y+10,1,selected?Color{255,255,255,255}:MUTED,680);
             text(values[i],348,y+29,2,selected?Color{255,255,255,255}:
                 (i==1&&quickAirplaneMode?Color{255,190,96,255}:
                  (i==0&&!quickSoundMuted?GREEN:BLUE)),748);
