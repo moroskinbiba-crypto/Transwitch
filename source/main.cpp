@@ -396,6 +396,9 @@ std::string widgetPickerPreviousQuery;
 SDL_FingerID catalogueTouchFingerId=0;
 bool catalogueTouchActive=false, catalogueTouchMoved=false;
 bool touchPressActive=false;
+// A normal-mode tile tap selects; a deliberate second tap opens it.
+int lastHomeTapX=-1,lastHomeTapY=-1,lastHomeTapDesk=-1;
+Uint32 lastHomeTapTick=0;
 SDL_FingerID touchPressFingerId=0;
 int touchPressStartX=0, touchPressStartY=0;
 int touchDragOffsetX=0, touchDragOffsetY=0;
