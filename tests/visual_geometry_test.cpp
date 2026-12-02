@@ -1,4 +1,5 @@
 #include <desknx/VisualGeometry.hpp>
+#include <desknx/VisualContracts.hpp>
 #include <desknx/DottedGrid.hpp>
 #include <algorithm>
 #include <cassert>
