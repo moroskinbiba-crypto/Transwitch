@@ -5317,8 +5317,7 @@ void drawScreen() {
     text(battery>=0?std::to_string(battery)+"%":"BAT --",1158,43,1,
          battery>=20?GREEN:RED,1198);
 
-    // A flat framed workspace surface and persistent 6x3 grid are SOCOMA's
-    // structural baseline; v0.1 keeps its original single glass card.
+    // SOCOMA keeps a flat framed workspace; Windows 98 renders it as a classic window.
     if(themePolicy.flatSurfaces) {
         rect(56,96,1168,454,Color{6,14,21,174});
         outline(56,96,1168,454,Color{43,79,96,185});
@@ -5435,14 +5434,16 @@ void drawScreen() {
     }
     // Three dock treatments share the same geometry so touch hit targets and
     // workspace switching never depend on the selected visual style.
-    const auto dockSurface=desknx::ui::WorkspaceDockLayout::surface(dockStyle);
+    const int effectiveDockStyle=themePolicy.windowsClassic?0:
+        (themePolicy.flatSurfaces?1:dockStyle);
+    const auto dockSurface=desknx::ui::WorkspaceDockLayout::surface(effectiveDockStyle);
     if(themePolicy.windowsClassic) {
         rect(0,620,SW,100,Color{192,192,192,255});
         rect(0,620,SW,1,Color{255,255,255,255});
         rect(0,621,SW,2,Color{223,223,223,255});
         classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
                      false,Color{192,192,192,255});
-    } else if(dockStyle==1) {
+    } else if(effectiveDockStyle==1) {
         rect(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
             Color{10,20,31,static_cast<Uint8>((static_cast<unsigned int>(surfaceOpacity)*220u)/255u)});
         rect(dockSurface.x,dockSurface.y,dockSurface.width,2,BLUE);
@@ -5456,16 +5457,16 @@ void drawScreen() {
     const int deskStart=visibleStart();
     for(int slot=0;slot<VisibleDeskTabs&&deskStart+slot<static_cast<int>(desks.size());++slot) {
         const int index=deskStart+slot;
-        const auto bounds=desknx::ui::WorkspaceDockLayout::tab(slot,dockStyle);
+        const auto bounds=desknx::ui::WorkspaceDockLayout::tab(slot,effectiveDockStyle);
         const bool active=index==deskIndex;
-        if(dockStyle==1) {
+        if(effectiveDockStyle==1) {
             uiButton(bounds.x,bounds.y,bounds.width,bounds.height,6,
                 desknx::ui::ButtonVariant::Solid,
                 Color{static_cast<Uint8>(themeIndex==1?27:35),53,static_cast<Uint8>(themeIndex==1?68:78),static_cast<Uint8>(active?255:0)},
                 Color{0,0,0,0},active,false,BLUE);
             if(active)gUiComponents.divider(bounds.x+12,bounds.y+bounds.height+1,
                 bounds.width-24,SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
-        } else if(dockStyle==2) {
+        } else if(effectiveDockStyle==2) {
             uiButton(bounds.x,bounds.y,bounds.width,bounds.height,22,desknx::ui::ButtonVariant::Glass,
                 active?Color{51,89,112,210}:Color{255,255,255,12},Color{103,184,225,130},active);
         } else {
@@ -5473,7 +5474,7 @@ void drawScreen() {
                 active?Color{53,91,139,255}:Color{34,43,58,235},Color{144,189,244,110},active);
         }
         text(desks[static_cast<size_t>(index)].name,bounds.x+12,
-            bounds.y+(dockStyle==1?16:17),1,active?WHITE:MUTED,bounds.x+bounds.width-8);
+            bounds.y+(effectiveDockStyle==1?16:17),1,active?WHITE:MUTED,bounds.x+bounds.width-8);
     }
     const auto addWorkspace=desknx::ui::WorkspaceDockLayout::addButton;
     const bool canAddWorkspace=desks.size()<static_cast<size_t>(MAX_DESKS);
