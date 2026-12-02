@@ -152,7 +152,8 @@ struct WorkspaceFooterLayout {
     // Every visible footer action now has a >=44 px touch target.
     static constexpr ChromeRect surface{28,548,1224,66};
     static constexpr ChromeRect statusIndicator{48,578,7,7};
-    static constexpr ChromeRect statusLabel{68,575,552,18};
+    static constexpr ChromeRect statusLabel{68,568,552,18};
+    static constexpr ChromeRect globalHintLabel{68,590,552,14};
     static constexpr ChromeRect widgetSettingsButton{642,559,190,44};
     static constexpr ChromeRect tileSizeDecreaseButton{650,559,165,44};
     static constexpr ChromeRect tileSizeIncreaseButton{826,559,165,44};
