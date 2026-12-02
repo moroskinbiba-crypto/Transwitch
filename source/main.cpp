@@ -5323,7 +5323,8 @@ void drawScreen() {
         Color{37,47,62,230},Color{255,255,255,24});
     text("...",403,42,2,WHITE,431);
     softCard(448,24,374,48,Color{32,43,59,235},Color{255,255,255,24});
-    drawSystemIcon(desknx::ui::IconId::User,464,34,27,Color{215,228,246,255});
+    drawSystemIcon(desknx::ui::IconId::User,464,34,27,
+        themePolicy.windowsClassic?Color{64,64,64,255}:Color{215,228,246,255});
     text(selectedUserLabel,504,41,2,WHITE,710);
 #ifdef DESKNX_SYSTEM_APPLET
     text("CHANGE",732,43,1,BLUE,806);
@@ -5349,8 +5350,7 @@ void drawScreen() {
         classicPanel(56,96,1168,454,false,Color{192,192,192,255});
         rect(58,98,1164,27,Color{0,0,128,255});
         text("DeskNX - Workspace",76,107,2,Color{255,255,255,255},1050);
-        classicPanel(1181,101,17,18,false,Color{192,192,192,255});
-        text("X",1186,105,1,Color{0,0,0,255},1195);
+
     } else {
         softCard(56,96,1168,454,Color{25,35,49,186},Color{255,255,255,30});
     }
