@@ -148,13 +148,23 @@ struct ChromeRect {
 };
 enum class WorkspaceFooterAction { None,DecreaseTileSize,IncreaseTileSize,RemoveTile };
 struct WorkspaceFooterLayout {
-    static constexpr ChromeRect surface{28,558,1224,56};
-    static constexpr ChromeRect statusIndicator{48,576,7,7};
+    // The footer is deliberately separated from the workspace dock by 10 px.
+    // Every visible footer action now has a >=44 px touch target.
+    static constexpr ChromeRect surface{28,548,1224,66};
+    static constexpr ChromeRect statusIndicator{48,578,7,7};
     static constexpr ChromeRect statusLabel{68,575,552,18};
-    static constexpr ChromeRect widgetSettingsButton{642,571,190,28};
-    static constexpr ChromeRect tileSizeDecreaseButton{650,571,165,28};
-    static constexpr ChromeRect tileSizeIncreaseButton{826,571,165,28};
-    static constexpr ChromeRect removeTileButton{1002,571,228,28};
+    static constexpr ChromeRect widgetSettingsButton{642,559,190,44};
+    static constexpr ChromeRect tileSizeDecreaseButton{650,559,165,44};
+    static constexpr ChromeRect tileSizeIncreaseButton{826,559,165,44};
+    static constexpr ChromeRect removeTileButton{1002,559,228,44};
+    static constexpr ChromeRect hintButton(int index) noexcept {
+        const int slot=index<0?0:(index>3?3:index);
+        return {642+slot*148,559,140,44};
+    }
+    static constexpr ChromeRect widgetActionButton(int index) noexcept {
+        const int slot=index<0?0:(index>2?2:index);
+        return {842+slot*128,559,120,44};
+    }
     static constexpr WorkspaceFooterAction actionAt(int x,int y) noexcept {
         if(tileSizeDecreaseButton.contains(x,y))return WorkspaceFooterAction::DecreaseTileSize;
         if(tileSizeIncreaseButton.contains(x,y))return WorkspaceFooterAction::IncreaseTileSize;
