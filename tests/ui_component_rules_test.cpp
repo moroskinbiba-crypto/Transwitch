@@ -51,6 +51,12 @@ int main() {
     assert(activeSolid.drawFill && activeSolid.drawEdge);
     assert(!activeSolid.drawFocusRing);
 
+    const auto disabledSolid=resolveButtonPaint(
+        ButtonVariant::Solid,ButtonState{true,true,true,true,true});
+    assert(disabledSolid.drawFill);
+    assert(!disabledSolid.drawEdge && !disabledSolid.drawFocusRing);
+    assert(disabledSolid.alphaScale==112);
+
     const auto disabled=resolveButtonPaint(
         ButtonVariant::Chip,ButtonState{true,true,true,true,true});
     assert(disabled.drawFill && disabled.drawEdge);
