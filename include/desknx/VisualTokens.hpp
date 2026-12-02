@@ -55,6 +55,7 @@ struct ThemeTokens {
     int spaceMd{12};
     int spaceLg{16};
     int spaceXl{24};
+    // Shared minimum physical touch target for interactive controls.
     int minimumTouchTarget{44};
     int iconSm{16};
     int iconMd{24};
@@ -78,7 +79,9 @@ inline ThemeTokens normalizeThemeTokens(ThemeTokens tokens) noexcept {
     tokens.spaceMd = clampToken(tokens.spaceMd, tokens.spaceSm, 48);
     tokens.spaceLg = clampToken(tokens.spaceLg, tokens.spaceMd, 56);
     tokens.spaceXl = clampToken(tokens.spaceXl, tokens.spaceLg, 64);
-    tokens.minimumTouchTarget = clampToken(tokens.minimumTouchTarget, 32, 96);
+    // Never normalize below the accessibility baseline. A too-small viewport
+    // is handled by hit-target geometry, not by weakening this design token.
+    tokens.minimumTouchTarget = clampToken(tokens.minimumTouchTarget, 44, 96);
     tokens.iconSm = clampToken(tokens.iconSm, 12, 32);
     tokens.iconMd = clampToken(tokens.iconMd, tokens.iconSm, 40);
     tokens.iconLg = clampToken(tokens.iconLg, tokens.iconMd, 48);
