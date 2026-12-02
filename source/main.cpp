@@ -6173,8 +6173,8 @@ void drawScreen() {
             "ADD WIDGET TO WORKSPACE","WORKSPACE MANAGEMENT","TOGGLE EDIT / ARRANGE MODE",
             "RESCAN GAME LIBRARY","RESET APPEARANCE",
             languageRussian?"LANGUAGE: RUSSIAN":"LANGUAGE: ENGLISH",
-            "ICON STYLE","RUNTIME DIAGNOSTICS","HEADER CHROME (THEME)","WORKSPACE DOCK (THEME)",
-            "SURFACE OPACITY","SELECTION EFFECT","MOTION MODE"};
+            "ICON STYLE","RUNTIME DIAGNOSTICS","HEADER CHROME (FIXED)","WORKSPACE DOCK (FIXED)",
+            "SURFACE OPACITY (SOCOMA)","SELECTION EFFECT","MOTION MODE"};
         const char* iconStyles[]={"CLEAN SVG","SOFT SVG","SVG BADGE"};
         const char* selectionStyles[]={"OUTLINE","ACCENT RAIL","PULSE","CORNER BRACKETS"};
         const char* motionModes[]={"FULL","REDUCED","LOW POWER"};
@@ -6199,7 +6199,8 @@ void drawScreen() {
             if(i==12)text(iconStyles[static_cast<size_t>(iconStyle)],800,yy+14,1,BLUE,1024);
             if(i==14)text(themePolicy.windowsClassic?"CLASSIC CHROME":"TECHNICAL RAIL",800,yy+14,1,BLUE,1024);
             if(i==15)text(themePolicy.windowsClassic?"CLASSIC TASKBAR":"SEGMENTED DOCK",800,yy+14,1,BLUE,1024);
-            if(i==16)text(std::to_string(surfaceOpacity*100/255)+"%",800,yy+14,1,BLUE,1024);
+            if(i==16)text(themePolicy.windowsClassic?"FIXED / 100%":
+                std::to_string(surfaceOpacity*100/255)+"%",800,yy+14,1,BLUE,1024);
             if(i==17)text(selectionStyles[static_cast<size_t>(selectionStyle)],800,yy+14,1,BLUE,1024);
             if(i==18) {
                 const int motionIndex=std::max(0,std::min(2,static_cast<int>(gMotionController.mode())));
@@ -7503,6 +7504,11 @@ void activateAppSettings(int action) {
                     setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
                     break;
                 case 16: {
+                    if(themeIndex==0) {
+                        setStatus(languageRussian?"В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ":
+                            "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
+                        break;
+                    }
                     const int levels[]={64,112,160,208,255};
                     int pos=0;while(pos<4&&levels[pos]!=surfaceOpacity)++pos;
                     surfaceOpacity=levels[(pos+1)%5];
@@ -7949,6 +7955,11 @@ void keyInput(u64 keys, bool fromRepeat) {
                     setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
                     break;
                 case 16: {
+                    if(themeIndex==0) {
+                        setStatus(languageRussian?"В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ":
+                            "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
+                        break;
+                    }
                     const int levels[]={64,112,160,208,255};
                     int pos=0;while(pos<4&&levels[pos]!=surfaceOpacity)++pos;
                     surfaceOpacity=levels[(pos+direction+5)%5];
