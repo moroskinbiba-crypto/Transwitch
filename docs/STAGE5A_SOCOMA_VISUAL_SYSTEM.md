@@ -2,7 +2,7 @@
 
 ## Intent
 
-SOCOMA is no longer a recolour of the 0.1 Frosted Glass theme. It has its own surface grammar and composition. The 0.1 theme is deliberately left on its original rendering path.
+SOCOMA is a standalone flat modular visual system, not a recolour of Windows 98. Windows 98 replaces the former 0.1 Frosted Glass theme and uses a separate classic desktop visual grammar.
 
 ## SOCOMA visual rules
 
@@ -17,7 +17,8 @@ SOCOMA is no longer a recolour of the 0.1 Frosted Glass theme. It has its own su
 
 ## Compatibility and non-goals
 
-- `themeIndex=0` (0.1) keeps the old glass surface path, rounded cards and original button geometry.
+- `themeIndex=0` selects Windows 98: teal desktop, silver bevelled chrome, navy title bars and classic taskbar.
+- `themeIndex=1` selects SOCOMA: flat dark panels, compact square controls, accent rails and segmented workspace navigation.
 - The accent colour remains independently configurable.
 - The patch does not move interaction targets or change controller/touch action routing.
 - Existing saved workspace positions, artwork, widget configuration and desktop order are not migrated or reset.
