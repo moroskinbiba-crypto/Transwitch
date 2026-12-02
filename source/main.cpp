@@ -5277,10 +5277,14 @@ void drawScreen() {
                           (BLUE).g,
                           (BLUE).b,255});
         }
-        drawSystemIcon(item.icon,x+12,31,24,item.active?WHITE:Color{204,214,228,255});
+        const Color toolIconColor=themePolicy.windowsClassic
+            ?Color{64,64,64,255}:(item.active?WHITE:Color{204,214,228,255});
+        const Color toolTextColor=themePolicy.windowsClassic
+            ?Color{0,0,0,255}:(item.active?WHITE:Color{179,191,207,255});
+        drawSystemIcon(item.icon,x+12,31,24,toolIconColor);
         const int labelWidth=static_cast<int>(std::string(item.label).size())*6;
         text(item.label,x+std::max(5,(ToolbarButtonWidth-labelWidth)/2),56,1,
-             item.active?WHITE:Color{179,191,207,255},x+ToolbarButtonWidth-4);
+             toolTextColor,x+ToolbarButtonWidth-4);
     }
     // Compact overflow button keeps the quick tools reachable by touch without
     // restoring a fourth top-level navigation destination.
