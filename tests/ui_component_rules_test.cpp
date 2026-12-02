@@ -47,9 +47,16 @@ int main() {
     assert(pressed.alphaScale==224);
 
     const auto disabled=resolveButtonPaint(
-        ButtonVariant::Chip,ButtonState{true,true,true,false,true});
-    assert(disabled.drawFill && disabled.drawFocusRing);
+        ButtonVariant::Chip,ButtonState{true,true,true,true,true});
+    assert(disabled.drawFill && disabled.drawEdge);
+    assert(!disabled.drawFocusRing);
     assert(disabled.alphaScale==112);
+
+    const auto disabledRail=resolveButtonPaint(
+        ButtonVariant::Rail,ButtonState{true,true,true,true,true});
+    assert(!disabledRail.drawFill && !disabledRail.drawAccentRail);
+    assert(!disabledRail.drawFocusRing);
+    assert(disabledRail.alphaScale==112);
 
     std::cout << "UI component rules tests passed\n";
     return 0;

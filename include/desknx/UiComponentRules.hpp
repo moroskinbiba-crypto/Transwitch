@@ -29,39 +29,45 @@ struct ButtonPaintRules {
 };
 
 // Pure presentation rules: the same state always resolves to the same paint.
-// Hit rectangles, input ownership and key mappings remain outside this layer.
+// Disabled controls cannot appear active, hovered, pressed or focused. Hit
+// rectangles, input ownership and key mappings remain outside this layer.
 constexpr ButtonPaintRules resolveButtonPaint(
     ButtonVariant variant, ButtonState state) {
+    const bool active = state.active && !state.disabled;
+    const bool focused = state.focused && !state.disabled;
+    const bool hovered = state.hovered && !state.disabled;
+    const bool pressed = state.pressed && !state.disabled;
+
     ButtonPaintRules result{};
     switch (variant) {
         case ButtonVariant::Glass:
             result.drawFill = true;
-            result.drawEdge = state.active || state.focused || state.hovered;
-            result.drawFocusRing = state.focused;
+            result.drawEdge = active || focused || hovered;
+            result.drawFocusRing = focused;
             break;
         case ButtonVariant::Rail:
-            result.drawFill = state.active || state.hovered;
-            result.drawAccentRail = state.active;
-            result.drawFocusRing = state.focused;
+            result.drawFill = active || hovered;
+            result.drawAccentRail = active;
+            result.drawFocusRing = focused;
             break;
         case ButtonVariant::Minimal:
-            result.drawFill = state.active || state.hovered;
-            result.drawAccentRail = state.active;
-            result.drawFocusRing = state.focused;
+            result.drawFill = active || hovered;
+            result.drawAccentRail = active;
+            result.drawFocusRing = focused;
             break;
         case ButtonVariant::Chip:
             result.drawFill = true;
             result.drawEdge = true;
-            result.drawFocusRing = state.focused;
+            result.drawFocusRing = focused;
             break;
         case ButtonVariant::Solid:
             result.drawFill = true;
-            result.drawEdge = state.focused;
-            result.drawFocusRing = state.focused;
+            result.drawEdge = focused;
+            result.drawFocusRing = focused;
             break;
     }
-    if (state.pressed) result.alphaScale = 224;
     if (state.disabled) result.alphaScale = 112;
+    else if (pressed) result.alphaScale = 224;
     return result;
 }
 
