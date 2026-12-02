@@ -5319,6 +5319,15 @@ void drawScreen() {
     text(show?statusText:(editing?"ARRANGE MODE  /  EMPTY CELLS STAY EMPTY":"READY"),
         footer.statusLabel.x,footer.statusLabel.y,1,show?WHITE:MUTED,
         footer.statusLabel.x+footer.statusLabel.width);
+    if(!dragging) {
+        const char* globalHints=languageRussian
+            ?(editing?"− УДАЛИТЬ   R3 СТОЛЫ   + НОВЫЙ СТОЛ":
+                      "− ПИТАНИЕ   R3 СТОЛЫ   + НОВЫЙ СТОЛ")
+            :(editing?"− REMOVE   R3 WORKSPACES   + NEW DESK":
+                      "− POWER   R3 WORKSPACES   + NEW DESK");
+        text(globalHints,footer.globalHintLabel.x,footer.globalHintLabel.y,1,MUTED,
+            footer.globalHintLabel.x+footer.globalHintLabel.width);
+    }
     struct Hint { const char* key; const char* action; };
     const Hint normalHints[]={{"A","OPEN"},{"Y","ADD"},{"X","EDIT"},{"L3","QUICK MENU"}};
     const Hint resumeHints[]={{"A","RESUME"},{"Y","ADD"},{"X","EDIT"},{"L3","QUICK MENU"}};
