@@ -56,7 +56,9 @@ public:
         }
 
         if (components_) {
-            ok = components_->surface(bounds, fill, edge, radius, true,
+            // Square classic artwork frames avoid the three-layer shadow
+            // path; rounded SOCOMA artwork keeps its restrained elevation.
+            ok = components_->surface(bounds, fill, edge, radius, radius > 0,
                                       surfaceOpacity) && ok;
         } else if (renderer_) {
             ok = fillRounded(bounds, radius, fill) && ok;
