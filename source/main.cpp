@@ -133,7 +133,7 @@ std::array<Color,12> COLORS{{
     {218,105,133,255},{79,169,206,255},{147,171,94,255},{113,130,158,255},
     {242,85,65,255},{45,212,191,255},{236,72,153,255},{250,204,21,255}
 }};
-int themeIndex=0; // 0 = v0.1, 1 = SOCOMA; accent colours are independent.
+int themeIndex=0; // 0 = Windows 98, 1 = SOCOMA; accent colours are independent.
 int accentColorIndex=-1; // -1 = follow selected theme, 0..11 = explicit palette colour.
 bool languageRussian=true;
 int iconStyle=0; // 0 clean SVG, 1 soft SVG, 2 SVG badge
@@ -963,15 +963,16 @@ void outline(int x,int y,int w,int h,Color c) {
 }
 
 void applyThemePalette() {
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        BG={7,13,20,255}; THEME_TOP={16,29,42,255}; THEME_BOTTOM={7,16,25,255};
-        MUTED={160,177,191,255}; BLUE={101,184,225,255};
-        GREEN={125,194,159,255}; RED={232,123,104,255};
+    const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
+    if(policy.flatSurfaces) {
+        BG={8,15,22,255}; THEME_TOP={9,19,28,255}; THEME_BOTTOM={8,15,22,255};
+        MUTED={151,170,184,255}; BLUE={91,177,210,255};
+        GREEN={112,190,154,255}; RED={221,118,108,255};
     } else {
         themeIndex=0;
-        BG={63,69,78,255}; THEME_TOP={74,79,89,255}; THEME_BOTTOM={45,91,137,255};
-        MUTED={215,222,231,255}; BLUE={193,147,255,255};
-        GREEN={73,173,12,255}; RED={255,115,123,255};
+        BG={0,128,128,255}; THEME_TOP={0,0,128,255}; THEME_BOTTOM={0,0,128,255};
+        MUTED={64,64,64,255}; BLUE={0,0,128,255};
+        GREEN={0,128,0,255}; RED={128,0,0,255};
     }
     if(accentColorIndex>=0 && accentColorIndex<static_cast<int>(COLORS.size()))
         BLUE=COLORS[static_cast<size_t>(accentColorIndex)];
@@ -986,7 +987,7 @@ Color focusAccent() {
 }
 
 const char* themeName(int index) {
-    static const char* const names[]={"0.1","SOCOMA"};
+    static const char* const names[]={"Windows 98","SOCOMA"};
     return names[index==1?1:0];
 }
 const char* accentColorName(int index) {
@@ -1595,27 +1596,52 @@ void roundRect(int x,int y,int w,int h,int radius,Color c) {
     }
 }
 Color themeSurfaceTint(Color source) {
-    const Color target=themeIndex==1?Color{17,37,52,255}:Color{112,132,154,255};
-    const unsigned amount=themeIndex==1?22u:34u;
+    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic)return source;
+    const Color target=Color{17,37,52,255};
+    const unsigned amount=22u;
     const auto mix=[&](Uint8 from,Uint8 to){return static_cast<Uint8>((static_cast<unsigned>(from)*(255u-amount)+static_cast<unsigned>(to)*amount+127u)/255u);};
     source.r=mix(source.r,target.r);source.g=mix(source.g,target.g);source.b=mix(source.b,target.b);return source;
 }
 Color themeEdgeTint(Color source) {
-    const Color target=themeIndex==1?Color{116,166,194,255}:Color{204,220,237,255};
-    const unsigned amount=themeIndex==1?42u:48u;
+    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic)return source;
+    const Color target=Color{116,166,194,255};
+    const unsigned amount=42u;
     const auto mix=[&](Uint8 from,Uint8 to){return static_cast<Uint8>((static_cast<unsigned>(from)*(255u-amount)+static_cast<unsigned>(to)*amount+127u)/255u);};
     source.r=mix(source.r,target.r);source.g=mix(source.g,target.g);source.b=mix(source.b,target.b);return source;
 }
+void classicPanel(int x,int y,int w,int h,bool sunken=false,
+                  Color face=Color{192,192,192,255}) {
+    if(w<=0||h<=0)return;
+    const Color outerLight=sunken?Color{128,128,128,255}:Color{255,255,255,255};
+    const Color innerLight=sunken?Color{64,64,64,255}:Color{223,223,223,255};
+    const Color outerDark=sunken?Color{255,255,255,255}:Color{128,128,128,255};
+    const Color innerDark=sunken?Color{223,223,223,255}:Color{64,64,64,255};
+    rect(x,y,w,h,face);
+    rect(x,y,w,1,outerLight); rect(x,y,1,h,outerLight);
+    if(w>1)rect(x+w-1,y,1,h,outerDark);
+    if(h>1)rect(x,y+h-1,w,1,outerDark);
+    if(w>3&&h>3) {
+        rect(x+1,y+1,w-2,1,innerLight);
+        rect(x+1,y+1,1,h-2,innerLight);
+        rect(x+w-2,y+1,1,h-2,innerDark);
+        rect(x+1,y+h-2,w-2,1,innerDark);
+    }
+}
+
 void softCard(int x,int y,int w,int h,Color fill,Color edge=Color{255,255,255,20}) {
     fill=themeSurfaceTint(fill);edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
+    const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
+    if(policy.windowsClassic) {
+        (void)fill;(void)edge;
+        classicPanel(x,y,w,h,false,Color{192,192,192,255});
+        return;
+    }
+    if(policy.flatSurfaces) {
         const int opacity=std::max(0,std::min(255,surfaceOpacity));
         fill.a=static_cast<Uint8>((static_cast<unsigned>(fill.a)*opacity)/255u);
         edge.a=static_cast<Uint8>((static_cast<unsigned>(edge.a)*opacity)/255u);
-        rect(x,y+3,w,h,Color{0,0,0,42});
         rect(x,y,w,h,fill);
         outline(x,y,w,h,edge);
-        rect(x,y,w,2,Color{BLUE.r,BLUE.g,BLUE.b,static_cast<Uint8>((static_cast<unsigned>(BLUE.a)*opacity)/255u)});
         return;
     }
     const SDL_Rect bounds{x,y,w,h};
@@ -1668,15 +1694,18 @@ void uiButton(int x,int y,int w,int h,int radius,
               bool active=false,bool focused=false,Color accent=BLUE) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).squareButtons) {
-        // SOCOMA uses a strict action grid: flat, square-cornered controls
-        // with an explicit active border instead of translucent glass chips.
+    const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
+    if(policy.windowsClassic) {
+        classicPanel(x,y,w,h,active,Color{192,192,192,255});
+        if(focused&&w>10&&h>10)
+            outline(x+4,y+4,w-8,h-8,Color{0,0,0,255});
+        return;
+    }
+    if(policy.squareButtons) {
         radius=std::min(radius,4);
         variant=desknx::ui::ButtonVariant::Solid;
-        if(active||focused)
-            edge=Color{accent.r,accent.g,accent.b,220};
-        else
-            edge=Color{79,111,128,165};
+        edge=(active||focused)?Color{accent.r,accent.g,accent.b,220}
+                              :Color{61,91,108,190};
     }
     const SDL_Rect bounds{x,y,w,h};
     (void)gUiComponents.button(bounds,variant,
@@ -4235,12 +4264,13 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
     SDL_Texture* texture=gIconCache.get(
         tile,desknx::artwork::tileRenderPriority(selected));
     const auto mode=static_cast<desknx::artwork::FitMode>(workspace.artworkMode);
+    const int tileRadius=desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic?0:UiCornerRadius;
     const bool artworkDrawn=texture&&gTileRenderer.artworkImage(
         texture,viewport,mode,
-        SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},UiCornerRadius);
+        SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},tileRadius);
     if(!artworkDrawn) {
         roundRect(viewport.x,viewport.y,viewport.w,viewport.h,
-                  UiCornerRadius,fallback);
+                  tileRadius,fallback);
         const std::string mark=initials(tile.title);
         const int scale=std::max(2,std::min(5,bounds.h/24));
         const int width=static_cast<int>(mark.size())*6*scale-scale;
@@ -4249,14 +4279,14 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
     }
 
     const auto titleMetrics=desknx::ui::TileRenderer::labelLayout(
-        viewport.w,viewport.h,false,UiCornerRadius);
+        viewport.w,viewport.h,false,tileRadius);
     const auto& titleLines=cachedTileTitleLines(
         tile.title,static_cast<std::size_t>(titleMetrics.maxCharacters));
     const auto labelMetrics=desknx::ui::TileRenderer::labelLayout(
-        viewport.w,viewport.h,titleLines.size()>1,UiCornerRadius);
+        viewport.w,viewport.h,titleLines.size()>1,tileRadius);
     const int stripHeight=labelMetrics.stripHeight;
     const int overlay=desknx::ui::clampTileLabelOpacity(workspace.labelOpacity);
-    if(!gTileRenderer.labelScrim(viewport,titleLines.size()>1,overlay,UiCornerRadius)&&overlay>0)
+    if(!gTileRenderer.labelScrim(viewport,titleLines.size()>1,overlay,tileRadius)&&overlay>0)
         rect(viewport.x,viewport.y+viewport.h-stripHeight,viewport.w,stripHeight,
              Color{5,9,16,static_cast<Uint8>(overlay)});
     const int titleCenter=bounds.x+bounds.w/2;
@@ -4275,7 +4305,7 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
 
     // A private mask texture preserves rounded corners for both cover and
     // contain images without changing the artwork's source crop.
-    (void)gTileRenderer.maskRoundedCorners(viewport,UiCornerRadius,
+    (void)gTileRenderer.maskRoundedCorners(viewport,tileRadius,
         SDL_Color{cornerFill.r,cornerFill.g,cornerFill.b,cornerFill.a});
 
     if(isBackendSuspendedTile(tile)) {
@@ -4312,13 +4342,17 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
     const Color widgetFill=themeIndex==1&&t.kind!=Kind::Game&&t.kind!=Kind::Nro
         ?Color{13,29,41,236}:fill;
     const Color widgetEdge=selected?Color{92,164,255,210}:Color{255,255,255,18};
+    const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
     if(artworkTile) {
+        const int tileRadius=themePolicy.windowsClassic?0:UiCornerRadius;
         (void)gTileRenderer.artworkFrame(r,
             SDL_Color{widgetFill.r,widgetFill.g,widgetFill.b,widgetFill.a},
             SDL_Color{widgetEdge.r,widgetEdge.g,widgetEdge.b,widgetEdge.a},
             SDL_Color{accent.r,accent.g,accent.b,accent.a},
-            selected,surfaceOpacity,UiCornerRadius);
-    } else if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
+            selected&&!themePolicy.windowsClassic,surfaceOpacity,tileRadius);
+    } else if(themePolicy.windowsClassic) {
+        classicPanel(r.x,r.y,r.w,r.h,selected,Color{192,192,192,255});
+    } else if(themePolicy.flatSurfaces) {
         const int opacity=std::max(0,std::min(255,surfaceOpacity));
         Color flatFill=widgetFill,flatEdge=widgetEdge;
         flatFill.a=static_cast<Uint8>((static_cast<unsigned>(flatFill.a)*opacity)/255u);
@@ -5161,7 +5195,10 @@ void drawScreen() {
         THEME_TOP.r,THEME_TOP.g,THEME_TOP.b,THEME_TOP.a};
     const SDL_Color gradientBottom{
         THEME_BOTTOM.r,THEME_BOTTOM.g,THEME_BOTTOM.b,THEME_BOTTOM.a};
-    if(!gVisualEngine.drawVerticalGradient(gradientTop,gradientBottom)) {
+    const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
+    if(themePolicy.windowsClassic||themePolicy.flatSurfaces) {
+        rect(0,0,SW,SH,BG);
+    } else if(!gVisualEngine.drawVerticalGradient(gradientTop,gradientBottom)) {
         // Keep a resilient fallback if surface/texture allocation fails.
         for(int band=0;band<24;++band) {
             const double t=static_cast<double>(band)/23.0;
@@ -5181,12 +5218,14 @@ void drawScreen() {
 
     // SOCOMA is a separate layout language, not a palette variation: a
     // technical top rail, rectangular controls and a visible modular desktop.
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
+    if(themePolicy.flatSurfaces) {
         rect(0,0,SW,86,Color{6,12,18,255});
         rect(0,84,SW,2,BLUE);
+    } else if(themePolicy.windowsClassic) {
+        classicPanel(8,8,SW-16,76,false,Color{192,192,192,255});
     }
-    // Three interchangeable header compositions. The same hit targets and
-    // controller mappings are retained; SOCOMA overrides only their visual skin.
+    // Theme changes affect paint only; header hit targets and controller
+    // mappings remain identical across both visual systems.
     const Color headerSurface=themeIndex==1
         ?Color{12,24,36,232}:Color{24,32,45,224};
     const Color headerRailSurface=themeIndex==1
@@ -5194,7 +5233,11 @@ void drawScreen() {
             (static_cast<unsigned int>(surfaceOpacity)*232u)/255u)}
         :Color{24,32,45,static_cast<Uint8>(
             (static_cast<unsigned int>(surfaceOpacity)*224u)/255u)};
-    if(headerStyle==0) {
+    if(themePolicy.windowsClassic) {
+        softCard(56,16,1168,64,headerSurface,Color{255,255,255,28});
+    } else if(themePolicy.flatSurfaces) {
+        // SOCOMA's full-width technical rail is the header surface.
+    } else if(headerStyle==0) {
         softCard(56,16,1168,64,headerSurface,Color{255,255,255,28});
     } else if(headerStyle==1) {
         rect(0,0,SW,82,headerRailSurface);
@@ -5274,10 +5317,16 @@ void drawScreen() {
 
     // A flat framed workspace surface and persistent 6x3 grid are SOCOMA's
     // structural baseline; v0.1 keeps its original single glass card.
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
+    if(themePolicy.flatSurfaces) {
         rect(56,96,1168,454,Color{6,14,21,174});
         outline(56,96,1168,454,Color{43,79,96,185});
         rect(56,96,1168,3,BLUE);
+    } else if(themePolicy.windowsClassic) {
+        classicPanel(56,96,1168,454,false,Color{192,192,192,255});
+        rect(58,98,1164,27,Color{0,0,128,255});
+        text("DeskNX - Workspace",76,107,2,Color{255,255,255,255},1050);
+        classicPanel(1181,101,17,18,false,Color{192,192,192,255});
+        text("X",1186,105,1,Color{0,0,0,255},1195);
     } else {
         softCard(56,96,1168,454,Color{25,35,49,186},Color{255,255,255,30});
     }
@@ -5385,7 +5434,13 @@ void drawScreen() {
     // Three dock treatments share the same geometry so touch hit targets and
     // workspace switching never depend on the selected visual style.
     const auto dockSurface=desknx::ui::WorkspaceDockLayout::surface(dockStyle);
-    if(dockStyle==1) {
+    if(themePolicy.windowsClassic) {
+        rect(0,620,SW,100,Color{192,192,192,255});
+        rect(0,620,SW,1,Color{255,255,255,255});
+        rect(0,621,SW,2,Color{223,223,223,255});
+        classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
+                     false,Color{192,192,192,255});
+    } else if(dockStyle==1) {
         rect(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
             Color{10,20,31,static_cast<Uint8>((static_cast<unsigned int>(surfaceOpacity)*220u)/255u)});
         rect(dockSurface.x,dockSurface.y,dockSurface.width,2,BLUE);
@@ -7403,7 +7458,7 @@ void activateAppSettings(int action) {
             gIconCache.setCustomIconPackDir("");
             applyThemePalette();
             scheduleLauncherSettingsSave(0);
-            setStatus("APPEARANCE RESET TO V0.1");
+            setStatus("APPEARANCE RESET TO WINDOWS 98");
             break;
         case 11:
             languageRussian=!languageRussian;
