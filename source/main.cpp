@@ -996,18 +996,6 @@ const char* accentColorName(int index) {
     if(index<0||index>=static_cast<int>(COLORS.size()))return languageRussian?"Авто":"Auto";
     return languageRussian?namesRu[index]:namesEn[index];
 }
-const char* headerStyleName(int value) {
-    static const char* const namesEn[]={"Glass","Tactical rail","Minimal"};
-    static const char* const namesRu[]={"Стекло","Тактическая","Минимальная"};
-    const int index=std::max(0,std::min(2,value));
-    return languageRussian?namesRu[index]:namesEn[index];
-}
-const char* dockStyleName(int value) {
-    static const char* const namesEn[]={"Glass dock","Segmented rail","Floating"};
-    static const char* const namesRu[]={"Стеклянный","Сегментный","Плавающий"};
-    const int index=std::max(0,std::min(2,value));
-    return languageRussian?namesRu[index]:namesEn[index];
-}
 const char* selectionStyleName(int value) {
     static const char* const namesEn[]={"Outline","Accent rail","Pulse","Corner brackets"};
     static const char* const namesRu[]={"Контур","Акцент","Пульс","Углы"};
@@ -6151,8 +6139,6 @@ void drawScreen() {
             "ICON STYLE","RUNTIME DIAGNOSTICS","HEADER STYLE","DOCK STYLE",
             "SURFACE OPACITY","SELECTION EFFECT","MOTION MODE"};
         const char* iconStyles[]={"CLEAN SVG","SOFT SVG","SVG BADGE"};
-        const char* headerStyles[]={"GLASS BAR","TACTICAL RAIL","MINIMAL FLOAT"};
-        const char* dockStyles[]={"GLASS DOCK","SEGMENTED RAIL","FLOATING DOCK"};
         const char* selectionStyles[]={"OUTLINE","ACCENT RAIL","PULSE","CORNER BRACKETS"};
         const char* motionModes[]={"FULL","REDUCED","LOW POWER"};
         constexpr int VisibleSettingsRows=8;
@@ -7922,8 +7908,9 @@ void keyInput(u64 keys, bool fromRepeat) {
                 case 3: cycleTheme(direction); break;
                 case 4: cycleAccent(direction); break;
                 case 12: iconStyle=(iconStyle+direction+3)%3; break;
-                case 14: headerStyle=(headerStyle+direction+3)%3; break;
-                case 15: dockStyle=(dockStyle+direction+3)%3; break;
+                case 14: case 15:
+                    setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
+                    break;
                 case 16: {
                     const int levels[]={64,112,160,208,255};
                     int pos=0;while(pos<4&&levels[pos]!=surfaceOpacity)++pos;
