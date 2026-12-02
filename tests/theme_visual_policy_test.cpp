@@ -29,6 +29,10 @@ int main() {
     const auto unknown = desknx::ui::ThemePolicyForIndex(99);
     assert(unknown.windowsClassic);
     assert(unknown.beveledControls);
+
+    assert(desknx::ui::WorkspaceDockStyleForTheme(0) == 0);
+    assert(desknx::ui::WorkspaceDockStyleForTheme(1) == 1);
+    assert(desknx::ui::WorkspaceDockStyleForTheme(99) == 0);
     std::puts("theme_visual_policy_test: ok");
     return 0;
 }
