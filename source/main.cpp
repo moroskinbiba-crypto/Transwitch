@@ -4328,7 +4328,7 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
                 SDL_Rect{viewport.x+8,viewport.y+8,badgeWidth,25},
                 SDL_Color{5,18,15,224},SDL_Color{0,0,0,0},13);
             roundRect(viewport.x+15,viewport.y+16,9,9,5,GREEN);
-            text(count,viewport.x+29,viewport.y+15,1,WHITE,
+            text(count,viewport.x+29,viewport.y+15,1,Color{255,255,255,255},
                  viewport.x+badgeWidth-5);
         }
     }
@@ -5447,7 +5447,7 @@ void drawScreen() {
         rect(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
             Color{10,20,31,static_cast<Uint8>((static_cast<unsigned int>(surfaceOpacity)*220u)/255u)});
         rect(dockSurface.x,dockSurface.y,dockSurface.width,2,BLUE);
-    } else if(dockStyle==2) {
+    } else if(effectiveDockStyle==2) {
         softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
             Color{13,24,36,226},Color{255,255,255,34});
     } else {
@@ -6174,8 +6174,8 @@ void drawScreen() {
             if(i==5)text(steamGridDbApiKey.empty()?"NOT CONFIGURED":"CONFIGURED",
                 800,yy+14,1,steamGridDbApiKey.empty()?MUTED:GREEN,1024);
             if(i==12)text(iconStyles[static_cast<size_t>(iconStyle)],800,yy+14,1,BLUE,1024);
-            if(i==14)text(headerStyles[static_cast<size_t>(headerStyle)],800,yy+14,1,BLUE,1024);
-            if(i==15)text(dockStyles[static_cast<size_t>(dockStyle)],800,yy+14,1,BLUE,1024);
+            if(i==14)text(themePolicy.windowsClassic?"CLASSIC CHROME":"TECHNICAL RAIL",800,yy+14,1,BLUE,1024);
+            if(i==15)text(themePolicy.windowsClassic?"CLASSIC TASKBAR":"SEGMENTED DOCK",800,yy+14,1,BLUE,1024);
             if(i==16)text(std::to_string(surfaceOpacity*100/255)+"%",800,yy+14,1,BLUE,1024);
             if(i==17)text(selectionStyles[static_cast<size_t>(selectionStyle)],800,yy+14,1,BLUE,1024);
             if(i==18) {
@@ -7476,8 +7476,9 @@ void activateAppSettings(int action) {
         case 18: {
             switch(action) {
                 case 12: iconStyle=(iconStyle+1)%3; break;
-                case 14: headerStyle=(headerStyle+1)%3; break;
-                case 15: dockStyle=(dockStyle+1)%3; break;
+                case 14: case 15:
+                    setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
+                    break;
                 case 16: {
                     const int levels[]={64,112,160,208,255};
                     int pos=0;while(pos<4&&levels[pos]!=surfaceOpacity)++pos;
