@@ -12,6 +12,30 @@ using desknx::visual::geometry::SpanRect;
 using desknx::visual::geometry::roundedFillSpans;
 
 int main() {
+    // Home context controls remain clear of the dock and provide full-size
+    // touch targets for the normal and widget-specific action sets.
+    {
+        using desknx::ui::WorkspaceFooterLayout;
+        assert(WorkspaceFooterLayout::surface.y==548);
+        assert(WorkspaceFooterLayout::surface.y+WorkspaceFooterLayout::surface.height==614);
+        for(int i=0;i<4;++i) {
+            const auto button=WorkspaceFooterLayout::hintButton(i);
+            assert(button.width==140&&button.height==44);
+            assert(button.y==559);
+            assert(button.x>=642&&button.x+button.width<=1230);
+        }
+        for(int i=0;i<3;++i) {
+            const auto button=WorkspaceFooterLayout::widgetActionButton(i);
+            assert(button.width==120&&button.height==44);
+            assert(button.y==559);
+            assert(button.x>=842&&button.x+button.width<=1230);
+        }
+        assert(WorkspaceFooterLayout::widgetSettingsButton.height==44);
+        assert(WorkspaceFooterLayout::tileSizeDecreaseButton.height==44);
+        assert(WorkspaceFooterLayout::tileSizeIncreaseButton.height==44);
+        assert(WorkspaceFooterLayout::removeTileButton.height==44);
+    }
+
     // The editor's dotted borders are a deterministic rect list, suitable
     // for one SDL_RenderFillRects batch per frame.
     {
