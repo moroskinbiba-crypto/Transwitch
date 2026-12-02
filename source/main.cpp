@@ -1568,7 +1568,7 @@ void roundRect(int x,int y,int w,int h,int radius,Color c) {
             ((c.r>c.g*1.25&&c.r>c.b*1.25)||
              (c.g>c.r*1.25&&c.g>c.b*1.25)||
              (c.b>c.r*1.25&&c.b>c.g*1.25));
-        if(c.a>=160&&luminance<112&&!saturatedAccent) {
+        if(w>=24&&h>=16&&c.a>=160&&luminance<112&&!saturatedAccent) {
             classicPanel(x,y,w,h,true,Color{192,192,192,255});
             return;
         }
