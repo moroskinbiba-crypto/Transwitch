@@ -444,6 +444,8 @@ bool workspaceSwitchPending=false;
 void markWorkspaceSwitchBegin() {
     workspaceSwitchStartedAt=SDL_GetPerformanceCounter();
     workspaceSwitchPending=true;
+    lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
+    lastHomeTapTick=0;
 }
 Uint32 lastDiagnosticsRefresh=0;
 std::uint64_t diagnosticsCacheBytes=0;
