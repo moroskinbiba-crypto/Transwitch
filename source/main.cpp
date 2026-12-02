@@ -1553,8 +1553,26 @@ void applyMediaPickerSelection(int index) {
     mediaPickerOpen=false;
 }
 
+void classicPanel(int x,int y,int w,int h,bool sunken,Color face);
+
 void roundRect(int x,int y,int w,int h,int radius,Color c) {
     if(w<=0||h<=0) return;
+    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
+        const int maximum=std::max({static_cast<int>(c.r),static_cast<int>(c.g),
+                                    static_cast<int>(c.b)});
+        const int minimum=std::min({static_cast<int>(c.r),static_cast<int>(c.g),
+                                    static_cast<int>(c.b)});
+        const int luminance=(static_cast<int>(c.r)*3+
+            static_cast<int>(c.g)*6+static_cast<int>(c.b))/10;
+        const bool saturatedAccent=(maximum-minimum>=48)&&
+            ((c.r>c.g*1.5&&c.r>c.b*1.5)||
+             (c.g>c.r*1.5&&c.g>c.b*1.5)||
+             (c.b>c.r*1.5&&c.b>c.g*1.5));
+        if(luminance<112&&!saturatedAccent) {
+            classicPanel(x,y,w,h,true,Color{192,192,192,255});
+            return;
+        }
+    }
     if(gVisualEngine.ready() &&
        gVisualEngine.fillRoundedRect(
            x,y,w,h,radius,SDL_Color{c.r,c.g,c.b,c.a}))
@@ -4611,7 +4629,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
                     text(names[i],x+7,y+7,1,MUTED,x+cellW-5);
                     text(values[i],x+7,y+cellH/2-1,1,
-                         i<2?WHITE:BLUE,x+cellW-5);
+                         i<2?Color{255,255,255,255}:BLUE,x+cellW-5);
                 }
             } else {
                 if(config.style==2) {
@@ -4834,7 +4852,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                         roundRect(dx,safeY-2,std::max(14,cellW-3),18,5,
                                   Color{42,91,145,255});
                     text(std::to_string(day),dx+3,safeY+2,1,
-                         day==current.tm_mday?WHITE:MUTED,right);
+                         day==current.tm_mday?Color{255,255,255,255}:MUTED,right);
                 }
                 text(languageRussian?"ТЕКУЩАЯ ДАТА":"CURRENT DATE",
                      left,metrics.clampY(bottom-12,8),1,accent,right);
@@ -5287,9 +5305,9 @@ void drawScreen() {
                           (BLUE).b,255});
         }
         const Color toolIconColor=themePolicy.windowsClassic
-            ?Color{64,64,64,255}:(item.active?WHITE:Color{204,214,228,255});
+            ?Color{64,64,64,255}:(item.active?Color{255,255,255,255}:Color{204,214,228,255});
         const Color toolTextColor=themePolicy.windowsClassic
-            ?Color{0,0,0,255}:(item.active?WHITE:Color{179,191,207,255});
+            ?Color{0,0,0,255}:(item.active?Color{255,255,255,255}:Color{179,191,207,255});
         drawSystemIcon(item.icon,x+12,31,24,toolIconColor);
         const int labelWidth=static_cast<int>(std::string(item.label).size())*6;
         text(item.label,x+std::max(5,(ToolbarButtonWidth-labelWidth)/2),56,1,
@@ -5373,7 +5391,7 @@ void drawScreen() {
     roundRect(footer.statusIndicator.x,footer.statusIndicator.y,
         footer.statusIndicator.width,footer.statusIndicator.height,4,show?BLUE:GREEN);
     text(show?statusText:(editing?"ARRANGE MODE  /  EMPTY CELLS STAY EMPTY":"READY"),
-        footer.statusLabel.x,footer.statusLabel.y,1,show?WHITE:MUTED,
+        footer.statusLabel.x,footer.statusLabel.y,1,show?Color{255,255,255,255}:MUTED,
         footer.statusLabel.x+footer.statusLabel.width);
     if(!dragging) {
         const char* globalHints=languageRussian
@@ -5474,7 +5492,7 @@ void drawScreen() {
                 active?Color{53,91,139,255}:Color{34,43,58,235},Color{144,189,244,110},active);
         }
         text(desks[static_cast<size_t>(index)].name,bounds.x+12,
-            bounds.y+(effectiveDockStyle==1?16:17),1,active?WHITE:MUTED,bounds.x+bounds.width-8);
+            bounds.y+(effectiveDockStyle==1?16:17),1,active?Color{255,255,255,255}:MUTED,bounds.x+bounds.width-8);
     }
     const auto addWorkspace=desknx::ui::WorkspaceDockLayout::addButton;
     const bool canAddWorkspace=desks.size()<static_cast<size_t>(MAX_DESKS);
@@ -5697,7 +5715,7 @@ void drawScreen() {
                         drawTileIcon(iconTile,x+(cardW-66)/2,y+7,66,selectedCard);
                         if(selectedCard)outline(x+1,y+1,cardW-2,cardH-2,focusAccent());
                         textCentered(candidate.title,x+cardW/2,y+79,2,
-                            selectedCard?WHITE:Color{201,211,225,255},x+8,x+cardW-8);
+                            selectedCard?Color{255,255,255,255}:Color{201,211,225,255},x+8,x+cardW-8);
                         textCentered(appBadge,x+cardW/2,y+101,1,badgeColor,x+8,x+cardW-8);
                     }
                 }
@@ -5819,7 +5837,7 @@ void drawScreen() {
             text(std::to_string(listIndex+1)+" OF "+std::to_string(available.size()),
                  mx+800,my+438,1,MUTED,mx+mw-30);
             roundRect(mx+792,my+462,228,38,11,Color{49,119,199,255});
-            text("A  ADD TO WORKSPACE",mx+823,my+475,1,WHITE,mx+mw-30);
+            text("A  ADD TO WORKSPACE",mx+823,my+475,1,Color{255,255,255,255},mx+mw-30);
             const int actionY=my+508;
             if(selected.kind==Kind::Game) {
                 const bool selectedFavorite=isFavoriteTitleId(selected.data);
@@ -5867,7 +5885,7 @@ void drawScreen() {
             const int yy=238+i*44;
             if(i==workspaceMenuIndex)roundRect(390,yy,500,38,10,Color{45,61,82,255});
             const Color labelColor=(i==1&&!canMoveTile)?Color{91,101,118,255}:
-                                   (i==workspaceMenuIndex?WHITE:MUTED);
+                                   (i==workspaceMenuIndex?Color{255,255,255,255}:MUTED);
             text(actions[i],412,yy+12,1,labelColor,875);
         }
         text("EDIT MODE: SELECT A TILE BEFORE MOVING IT",390,512,1,MUTED,900);
@@ -5896,7 +5914,7 @@ void drawScreen() {
         for(int i=0;i<7;++i) {
             const int yy=216+i*48;
             if(i==workspaceSettingsIndex)roundRect(340,yy,600,40,10,Color{35,61,93,255});
-            text(labels[i],360,yy+8,1,i==workspaceSettingsIndex?WHITE:MUTED,700);
+            text(labels[i],360,yy+8,1,i==workspaceSettingsIndex?Color{255,255,255,255}:MUTED,700);
             text(values[i],710,yy+8,1,i==workspaceSettingsIndex?BLUE:MUTED,920);
         }
         text("COVER FILLS THE TILE; CONTAIN SHOWS THE WHOLE IMAGE",346,568,1,MUTED,930);
@@ -5916,7 +5934,7 @@ void drawScreen() {
             if(selected)roundRect(360,yy,560,29,8,Color{45,61,82,255});
             else if(current)roundRect(360,yy,560,29,8,Color{30,43,60,255});
             text(desks[i].name,382,yy+9,1,
-                 selected?WHITE:(current?BLUE:MUTED),760);
+                 selected?Color{255,255,255,255}:(current?BLUE:MUTED),760);
             const std::string detail=current?"CURRENT":
                 std::to_string(desks[i].tiles.size())+" ITEMS";
             text(detail,804,yy+9,1,current?BLUE:MUTED,902);
@@ -5941,7 +5959,7 @@ void drawScreen() {
             dialog.primaryButton.width,dialog.primaryButton.height,12,Color{112,38,42,255});
         outline(dialog.primaryButton.x,dialog.primaryButton.y,
             dialog.primaryButton.width,dialog.primaryButton.height,Color{255,69,58,130});
-        text("DELETE",dialog.primaryLabelX,dialog.primaryLabelY,2,WHITE,
+        text("DELETE",dialog.primaryLabelX,dialog.primaryLabelY,2,Color{255,255,255,255},
             dialog.primaryButton.x+dialog.primaryButton.width-15);
         roundRect(dialog.secondaryButton.x,dialog.secondaryButton.y,
             dialog.secondaryButton.width,dialog.secondaryButton.height,12,Color{54,57,66,255});
@@ -5973,7 +5991,7 @@ void drawScreen() {
                 if(row==recentIndex)roundRect(278,yy,724,35,9,Color{45,61,82,255});
                 Tile iconTile{entry.kind,entry.title,entry.data,0,0,1,1,row%12};
                 drawTileIcon(iconTile,290,yy+4,27,row==recentIndex);
-                text(entry.title,330,yy+8,2,row==recentIndex?WHITE:MUTED,850);
+                text(entry.title,330,yy+8,2,row==recentIndex?Color{255,255,255,255}:MUTED,850);
                 text(entry.kind==Kind::Game?"GAME":"HOMEBREW",870,yy+11,1,
                      row==recentIndex?BLUE:MUTED,990);
             }
@@ -6003,7 +6021,7 @@ void drawScreen() {
                 const int yy=190+row*39;
                 if(index==favoritesIndex)roundRect(278,yy,724,35,9,Color{45,61,82,255});
                 drawTileIcon(game,290,yy+4,27,index==favoritesIndex);
-                text(game.title,330,yy+8,2,index==favoritesIndex?WHITE:MUTED,950);
+                text(game.title,330,yy+8,2,index==favoritesIndex?Color{255,255,255,255}:MUTED,950);
                 text("★",970,yy+8,2,GREEN,996);
             }
             text(std::to_string(favoritesView.size())+" FAVORITES SAVED",
@@ -6052,7 +6070,7 @@ void drawScreen() {
                 else if(row==refreshRow)label="REFRESH RATE";
                 else if(row==itemCountRow)label="ITEM COUNT";
                 else label="FINISH";
-                text(label,316,y+15,1,selected?WHITE:MUTED,660);
+                text(label,316,y+15,1,selected?Color{255,255,255,255}:MUTED,660);
                 text(values[row],700,y+14,1,selected?GREEN:BLUE,876);
                 if(row<finishRow) {
                     roundRect(896,y+6,38,32,8,Color{46,58,75,255});
@@ -6090,7 +6108,7 @@ void drawScreen() {
                 roundRect(284,yy+2,26,24,8,Color{32,66,91,255});
                 text(std::to_string(i+1),292,yy+9,1,BLUE,305);
                 text(popular.games[i].title?popular.games[i].title:"Unknown game",
-                     326,yy+8,2,selected?WHITE:MUTED,900);
+                     326,yy+8,2,selected?Color{255,255,255,255}:MUTED,900);
                 text(std::to_string(popular.games[i].players)+" ONLINE",
                      908,yy+10,1,GREEN,996);
             }
@@ -6166,7 +6184,7 @@ void drawScreen() {
             const bool selected=i==appSettingsIndex;
             if(selected)roundRect(242,yy,796,42,11,Color{35,61,93,255});
             else softCard(242,yy,796,42,Color{23,33,48,190},Color{255,255,255,10});
-            text(actions[i],264,yy+12,2,selected?WHITE:MUTED,765);
+            text(actions[i],264,yy+12,2,selected?Color{255,255,255,255}:MUTED,765);
             if(i==3)text(themeName(themeIndex),800,yy+14,1,BLUE,1024);
             if(i==4)text(accentColorName(accentColorIndex),800,yy+14,1,BLUE,1024);
             if(i==5)text(steamGridDbApiKey.empty()?"NOT CONFIGURED":"CONFIGURED",
@@ -6418,7 +6436,7 @@ void drawScreen() {
             const char* entryType=entry.directory?"FOLDER":
                 (mediaPickerType==MediaPickerType::Font?"FONT":"IMAGE");
             text(entryType,278,yy+10,1,entry.directory?BLUE:MUTED,370);
-            text(entry.name,388,yy+10,1,index==mediaPickerIndex?WHITE:MUTED,1004);
+            text(entry.name,388,yy+10,1,index==mediaPickerIndex?Color{255,255,255,255}:MUTED,1004);
         }
         text(std::to_string(mediaPickerIndex+1)+" / "+std::to_string(mediaPickerEntries.size())+
              "    A OPEN / APPLY",266,590,1,MUTED,650);
@@ -6437,10 +6455,10 @@ void drawScreen() {
         for(int i=0;i<3;++i){
             int yy=294+i*44;
             if(i==powerIndex)roundRect(442,yy-5,396,38,9,Color{45,61,82,255});
-            text(kPowerItems[i],460,yy+2,2,i==powerIndex?WHITE:MUTED,810);
+            text(kPowerItems[i],460,yy+2,2,i==powerIndex?Color{255,255,255,255}:MUTED,810);
         }
         roundRect(590,432,248,42,11,Color{10,132,255,255});
-        text("EXECUTE",674,445,2,WHITE,820);
+        text("EXECUTE",674,445,2,Color{255,255,255,255},820);
         text("SELECT AN ACTION FIRST",440,478,1,MUTED,820);
     }
     if(gSurfaceManager.contains(SurfaceId::UserPicker)) {
@@ -6466,7 +6484,7 @@ void drawScreen() {
                     roundRect(370,yy,540,40,10,Color{28,47,66,255});
                 drawSystemIcon(desknx::ui::IconId::User,386,yy+8,24,active?BLUE:MUTED);
                 text(consoleUsers[i].nickname,424,yy+13,2,
-                     static_cast<int>(i)==userPickerIndex?WHITE:MUTED,790);
+                     static_cast<int>(i)==userPickerIndex?Color{255,255,255,255}:MUTED,790);
                 if(active)text("ACTIVE",816,yy+14,1,GREEN,898);
             }
         }
@@ -6502,7 +6520,7 @@ void drawScreen() {
                     const bool selected=index==steamGridDbMatchIndex;
                     roundRect(126,y,1028,40,10,selected?Color{40,72,111,255}:Color{25,35,49,255});
                     text(sgdb.games[static_cast<size_t>(index)].name,150,y+12,1,
-                        selected?WHITE:MUTED,880);
+                        selected?Color{255,255,255,255}:MUTED,880);
                     char score[24]{};
                     std::snprintf(score,sizeof(score),"%u%%",
                         static_cast<unsigned>(std::max(0.0f,std::min(1.0f,
@@ -6512,7 +6530,7 @@ void drawScreen() {
             }
             text(sgdb.message,130,590,1,MUTED,780);
             roundRect(842,574,160,42,11,Color{37,80,128,255});
-            text("A  SELECT",878,588,1,WHITE,990);
+            text("A  SELECT",878,588,1,Color{255,255,255,255},990);
             roundRect(1016,574,136,42,11,Color{34,45,62,255});
             text("Y  SEARCH",1040,588,1,WHITE,1140);
             text("UP / DOWN  SELECT MATCH",132,635,1,BLUE,520);
@@ -6528,7 +6546,7 @@ void drawScreen() {
                 roundRect(x,188,238,38,10,i==steamGridDbKindIndex?
                     Color{42,82,126,255}:Color{29,39,54,255});
                 text(steamGridDbKindLabel(i),x+18,200,1,
-                    i==steamGridDbKindIndex?WHITE:(cached?GREEN:MUTED),x+220);
+                    i==steamGridDbKindIndex?Color{255,255,255,255}:(cached?GREEN:MUTED),x+220);
                 if(cached)roundRect(x+208,202,8,8,4,GREEN);
             }
             sidePanelCard(108,238,382,316,Color{22,31,45,255},Color{255,255,255,18});
@@ -6541,7 +6559,7 @@ void drawScreen() {
                     if(i==steamGridDbKindIndex)
                         roundRect(126,y-5,340,38,9,Color{40,68,101,255});
                     text(steamGridDbKindLabel(i),148,y+7,1,
-                        i==steamGridDbKindIndex?WHITE:(cached?GREEN:MUTED),290);
+                        i==steamGridDbKindIndex?Color{255,255,255,255}:(cached?GREEN:MUTED),290);
                     text(cached?"DOWNLOADED":"NOT CACHED",312,y+7,1,
                         cached?GREEN:MUTED,456);
                 }
@@ -6563,7 +6581,7 @@ void drawScreen() {
                     char dimensions[48]{};
                     std::snprintf(dimensions,sizeof(dimensions),"%dx%d",
                         asset.width,asset.height);
-                    text(dimensions,141,y+9,1,selected?WHITE:MUTED,225);
+                    text(dimensions,141,y+9,1,selected?Color{255,255,255,255}:MUTED,225);
                     text(std::to_string(asset.score),385,y+9,1,
                         selected?GREEN:MUTED,458);
                 }
@@ -6597,7 +6615,7 @@ void drawScreen() {
             roundRect(854,574,318,42,11,
                 steamGridDbOfflineFallback?Color{30,105,79,255}:Color{37,80,128,255});
             text(steamGridDbOfflineFallback?"A  USE CACHED TYPE":"A  APPLY SELECTED",
-                steamGridDbOfflineFallback?886:884,588,1,WHITE,1150);
+                steamGridDbOfflineFallback?886:884,588,1,Color{255,255,255,255},1150);
             text("LEFT / RIGHT  ART TYPE     UP / DOWN  IMAGE",112,635,1,BLUE,700);
         }
     }
@@ -6629,7 +6647,7 @@ void drawScreen() {
             const bool selected=i==quickSettingsIndex;
             roundRect(326,y,628,58,12,selected?Color{40,72,111,255}:Color{24,37,54,255});
             text(labels[i],348,y+10,1,MUTED,680);
-            text(values[i],348,y+29,2,selected?WHITE:
+            text(values[i],348,y+29,2,selected?Color{255,255,255,255}:
                 (i==1&&quickAirplaneMode?Color{255,190,96,255}:
                  (i==0&&!quickSoundMuted?GREEN:BLUE)),748);
             if(i==4&&quickBrightnessAvailable) {
