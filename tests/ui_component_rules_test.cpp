@@ -46,6 +46,17 @@ int main() {
         ButtonVariant::Solid,ButtonState{false,false,false,false,true});
     assert(pressed.alphaScale==224);
 
+    const auto activeSolid=resolveButtonPaint(
+        ButtonVariant::Solid,ButtonState{true,false,false,false,false});
+    assert(activeSolid.drawFill && activeSolid.drawEdge);
+    assert(!activeSolid.drawFocusRing);
+
+    const auto disabledSolid=resolveButtonPaint(
+        ButtonVariant::Solid,ButtonState{true,true,true,true,true});
+    assert(disabledSolid.drawFill);
+    assert(!disabledSolid.drawEdge && !disabledSolid.drawFocusRing);
+    assert(disabledSolid.alphaScale==112);
+
     const auto disabled=resolveButtonPaint(
         ButtonVariant::Chip,ButtonState{true,true,true,true,true});
     assert(disabled.drawFill && disabled.drawEdge);

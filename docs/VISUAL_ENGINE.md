@@ -6,7 +6,7 @@ Visual Engine 1.0 is the native 2D rendering and component foundation for DeskNX
 
 This is a rendering foundation, not a replacement for the launcher application model. Input ownership, hit testing, workspace placement, application discovery, title launching, account selection, IPC, persistence and service polling remain in their existing subsystems. The engine receives bounds and visual state; it does not decide what a control does.
 
-The existing 0.1 and SOCOMA themes are not changed by this engine milestone. A separate visual showcase theme will be built only after the engine contract is stable.
+The engine remains shared by two independent visual systems: Windows 98 (which replaces 0.1) and SOCOMA. Theme policy selects the surface grammar; the renderer and interaction contracts stay common.
 
 ## Layered architecture
 
@@ -77,8 +77,8 @@ Status: in progress.
 - [x] Move image fit, clipping, rounded-corner masking and reusable badge shells behind TileRenderer.
 - [x] Migrate library game/homebrew artwork cards to the same TileRenderer contract.
 - [x] Add host coverage for cover/contain/stretch math and library-card title layout.
-- [ ] Add rendered screenshot fixtures for all tile sizes and both legacy themes.
-- [ ] Verify cover crop, label contrast, focus and selection styles on console.
+- [ ] Add rendered screenshot fixtures for all tile sizes in Windows 98 and SOCOMA.
+- [ ] Verify cover crop, label contrast, focus and selection styles in both themes on console.
 
 ### VE-3 — windows and motion integration
 
@@ -94,8 +94,8 @@ Status: in progress.
 - [ ] Capture per-frame renderer metrics and texture counts on Switch.
 - [ ] Measure 1×1, 2×1, 2×2, 3×2 and 2×3 tile/widget layouts.
 - [ ] Test memory pressure, missing SD assets, software renderer fallback and sleep/resume.
-- [ ] Only after these gates, build the independent showcase theme.
+- [ ] Only after these gates, consider additional theme concepts.
 
 ## Explicitly deferred
 
-Gaussian blur, shader effects, OpenGL ES/Vulkan migration, the new showcase theme, wholesale redesign of library/settings, and changes to application/backend behavior are intentionally outside the current VE-2 slice.
+Gaussian blur, shader effects, OpenGL ES/Vulkan migration, additional theme concepts, wholesale redesign of library/settings, and changes to application/backend behavior are intentionally outside the current VE-2 slice.

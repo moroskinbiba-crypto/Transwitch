@@ -62,7 +62,7 @@ constexpr ButtonPaintRules resolveButtonPaint(
             break;
         case ButtonVariant::Solid:
             result.drawFill = true;
-            result.drawEdge = focused;
+            result.drawEdge = active || focused;
             result.drawFocusRing = focused;
             break;
     }
