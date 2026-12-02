@@ -4,25 +4,31 @@
 #include <cstdio>
 
 int main() {
-    const auto legacy = desknx::ui::ThemePolicyForIndex(0);
-    assert(!legacy.flatSurfaces);
-    assert(!legacy.squareButtons);
-    assert(!legacy.persistentWorkspaceGrid);
-    assert(!legacy.accentRails);
-    assert(legacy.maximumButtonRadius == 16);
-    assert(legacy.maximumSurfaceRadius == 16);
+    const auto windows98 = desknx::ui::ThemePolicyForIndex(0);
+    assert(windows98.windowsClassic);
+    assert(!windows98.flatSurfaces);
+    assert(!windows98.squareButtons);
+    assert(!windows98.persistentWorkspaceGrid);
+    assert(!windows98.accentRails);
+    assert(windows98.beveledControls);
+    assert(windows98.classicTaskbar);
+    assert(windows98.maximumButtonRadius == 0);
+    assert(windows98.maximumSurfaceRadius == 0);
 
     const auto socoma = desknx::ui::ThemePolicyForIndex(1);
+    assert(!socoma.windowsClassic);
     assert(socoma.flatSurfaces);
     assert(socoma.squareButtons);
     assert(socoma.persistentWorkspaceGrid);
     assert(socoma.accentRails);
+    assert(!socoma.beveledControls);
+    assert(!socoma.classicTaskbar);
     assert(socoma.maximumButtonRadius == 4);
     assert(socoma.maximumSurfaceRadius == 0);
 
     const auto unknown = desknx::ui::ThemePolicyForIndex(99);
-    assert(!unknown.flatSurfaces);
-    assert(!unknown.squareButtons);
+    assert(unknown.windowsClassic);
+    assert(unknown.beveledControls);
     std::puts("theme_visual_policy_test: ok");
     return 0;
 }
