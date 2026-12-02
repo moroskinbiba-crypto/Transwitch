@@ -124,7 +124,7 @@ constexpr const char* ALBUM_ROOT = "sdmc:/Nintendo/Album";
 
 struct Color { Uint8 r, g, b, a; };
 Color BG{10,14,22,255};
-constexpr Color WHITE{246,248,252,255};
+Color WHITE{246,248,252,255};
 Color MUTED{145,158,180,255}, BLUE{83,157,255,255};
 Color GREEN{52,211,153,255}, RED{255,99,112,255};
 Color THEME_TOP{16,27,44,255}, THEME_BOTTOM{9,17,31,255};
@@ -966,12 +966,12 @@ void applyThemePalette() {
     const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
     if(policy.flatSurfaces) {
         BG={8,15,22,255}; THEME_TOP={9,19,28,255}; THEME_BOTTOM={8,15,22,255};
-        MUTED={151,170,184,255}; BLUE={91,177,210,255};
+        WHITE={246,248,252,255}; MUTED={151,170,184,255}; BLUE={91,177,210,255};
         GREEN={112,190,154,255}; RED={221,118,108,255};
     } else {
         themeIndex=0;
         BG={0,128,128,255}; THEME_TOP={0,0,128,255}; THEME_BOTTOM={0,0,128,255};
-        MUTED={64,64,64,255}; BLUE={0,0,128,255};
+        WHITE={0,0,0,255}; MUTED={64,64,64,255}; BLUE={0,0,128,255};
         GREEN={0,128,0,255}; RED={128,0,0,255};
     }
     if(accentColorIndex>=0 && accentColorIndex<static_cast<int>(COLORS.size()))
@@ -1662,7 +1662,8 @@ void modalCard(int x,int y,int w,int h,Color fill,
                Color edge=Color{255,255,255,24},bool dialog=false) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
+    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces||
+       desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
         softCard(x,y,w,h,fill,edge);
         return;
     }
@@ -1679,7 +1680,8 @@ void sidePanelCard(int x,int y,int w,int h,Color fill,
                    Color edge=Color{255,255,255,20}) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
+    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces||
+       desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
         softCard(x,y,w,h,fill,edge);
         return;
     }
@@ -4275,7 +4277,7 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
         const int scale=std::max(2,std::min(5,bounds.h/24));
         const int width=static_cast<int>(mark.size())*6*scale-scale;
         text(mark,bounds.x+(bounds.w-width)/2,
-             bounds.y+(bounds.h-7*scale)/2,scale,WHITE,bounds.x+bounds.w-8);
+             bounds.y+(bounds.h-7*scale)/2,scale,Color{255,255,255,255},bounds.x+bounds.w-8);
     }
 
     const auto titleMetrics=desknx::ui::TileRenderer::labelLayout(
@@ -4293,14 +4295,14 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
     if(titleLines.size()==1) {
         textCentered(titleLines[0],titleCenter,
             bounds.y+bounds.h-stripHeight+labelMetrics.firstLineOffset,
-            2,WHITE,bounds.x+10,bounds.x+bounds.w-10);
+            2,Color{255,255,255,255},bounds.x+10,bounds.x+bounds.w-10);
     } else {
         textCentered(titleLines[0],titleCenter,
             bounds.y+bounds.h-stripHeight+labelMetrics.firstLineOffset,
-            2,WHITE,bounds.x+10,bounds.x+bounds.w-10);
+            2,Color{255,255,255,255},bounds.x+10,bounds.x+bounds.w-10);
         textCentered(titleLines[1],titleCenter,
             bounds.y+bounds.h-stripHeight+labelMetrics.secondLineOffset,
-            2,WHITE,bounds.x+10,bounds.x+bounds.w-10);
+            2,Color{255,255,255,255},bounds.x+10,bounds.x+bounds.w-10);
     }
 
     // A private mask texture preserves rounded corners for both cover and
