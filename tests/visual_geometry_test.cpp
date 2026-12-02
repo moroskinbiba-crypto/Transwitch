@@ -50,7 +50,8 @@ int main() {
 
         assert(makeHitTarget(SpanRect{0, 0, 0, 10}, 44, 44, viewport).w == 0);
     }
-\n    SpanRect spans[MaxRoundedFillSpans]{};
+
+    SpanRect spans[MaxRoundedFillSpans]{};
     std::size_t count = roundedFillSpans(7, 11, 100, 40, 0, spans, MaxRoundedFillSpans);
     assert(count == 1);
     assert(spans[0].x == 7 && spans[0].y == 11);
