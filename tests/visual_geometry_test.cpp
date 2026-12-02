@@ -18,6 +18,8 @@ int main() {
         using desknx::ui::WorkspaceFooterLayout;
         assert(WorkspaceFooterLayout::surface.y==548);
         assert(WorkspaceFooterLayout::surface.y+WorkspaceFooterLayout::surface.height==614);
+        assert(WorkspaceFooterLayout::statusLabel.inside(WorkspaceFooterLayout::surface));
+        assert(WorkspaceFooterLayout::globalHintLabel.inside(WorkspaceFooterLayout::surface));
         for(int i=0;i<4;++i) {
             const auto button=WorkspaceFooterLayout::hintButton(i);
             assert(button.width==140&&button.height==44);
