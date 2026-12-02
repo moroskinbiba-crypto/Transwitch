@@ -5231,7 +5231,8 @@ void drawScreen() {
         :Color{24,32,45,static_cast<Uint8>(
             (static_cast<unsigned int>(surfaceOpacity)*224u)/255u)};
     if(themePolicy.windowsClassic) {
-        softCard(56,16,1168,64,headerSurface,Color{255,255,255,28});
+        // The outer classic panel is the header chrome; do not stack a second
+        // full-width panel over it.
     } else if(themePolicy.flatSurfaces) {
         // SOCOMA's full-width technical rail is the header surface.
     } else if(headerStyle==0) {
@@ -5255,7 +5256,8 @@ void drawScreen() {
         const auto& item=headerTools[i];
         const int x=toolbarButtonX(i);
         const Color activeColor=themeIndex==1?Color{35,75,94,255}:Color{48,82,124,255};
-        if(desknx::ui::ThemePolicyForIndex(themeIndex).squareButtons||headerStyle==0) {
+        if(themePolicy.windowsClassic||
+           desknx::ui::ThemePolicyForIndex(themeIndex).squareButtons||headerStyle==0) {
             uiButton(x,24,ToolbarButtonWidth,48,13,
                 desknx::ui::ButtonVariant::Glass,
                 item.active?activeColor:Color{37,47,62,230},
@@ -5433,8 +5435,7 @@ void drawScreen() {
     }
     // Three dock treatments share the same geometry so touch hit targets and
     // workspace switching never depend on the selected visual style.
-    const int effectiveDockStyle=themePolicy.windowsClassic?0:
-        (themePolicy.flatSurfaces?1:dockStyle);
+    const int effectiveDockStyle=desknx::ui::WorkspaceDockStyleForTheme(themeIndex);
     const auto dockSurface=desknx::ui::WorkspaceDockLayout::surface(effectiveDockStyle);
     if(themePolicy.windowsClassic) {
         rect(0,620,SW,100,Color{192,192,192,255});
@@ -6147,7 +6148,7 @@ void drawScreen() {
             "ADD WIDGET TO WORKSPACE","WORKSPACE MANAGEMENT","TOGGLE EDIT / ARRANGE MODE",
             "RESCAN GAME LIBRARY","RESET APPEARANCE",
             languageRussian?"LANGUAGE: RUSSIAN":"LANGUAGE: ENGLISH",
-            "ICON STYLE","RUNTIME DIAGNOSTICS","HEADER STYLE","DOCK STYLE",
+            "ICON STYLE","RUNTIME DIAGNOSTICS","HEADER CHROME (THEME)","WORKSPACE DOCK (THEME)",
             "SURFACE OPACITY","SELECTION EFFECT","MOTION MODE"};
         const char* iconStyles[]={"CLEAN SVG","SOFT SVG","SVG BADGE"};
         const char* selectionStyles[]={"OUTLINE","ACCENT RAIL","PULSE","CORNER BRACKETS"};
@@ -8800,11 +8801,13 @@ void touchInput(const SDL_Event&e) {
         if(dock.dragBand.contains(x,y)) {
             const int first=tabStart();
             const auto action=desknx::ui::WorkspaceDockLayout::actionAt(
-                x,y,dockStyle,first,static_cast<int>(desks.size()),MAX_DESKS);
+                x,y,desknx::ui::WorkspaceDockStyleForTheme(themeIndex),
+                first,static_cast<int>(desks.size()),MAX_DESKS);
             switch(action) {
                 case desknx::ui::WorkspaceDockAction::SelectWorkspace: {
                     const int slot=desknx::ui::WorkspaceDockLayout::tabSlotAt(
-                        x,y,dockStyle,first,static_cast<int>(desks.size()));
+                        x,y,desknx::ui::WorkspaceDockStyleForTheme(themeIndex),
+                        first,static_cast<int>(desks.size()));
                     const int target=first+slot;
                     if(target>=0&&target<static_cast<int>(desks.size())) {
                         const Uint32 now=SDL_GetTicks();
