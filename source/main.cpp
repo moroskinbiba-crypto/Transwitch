@@ -5188,7 +5188,6 @@ void drawScreen() {
     }
     gIconCache.beginFrame();
     refreshStorageStats();
-    rect(0,0,SW,SH,BG);
     const SDL_Color gradientTop{
         THEME_TOP.r,THEME_TOP.g,THEME_TOP.b,THEME_TOP.a};
     const SDL_Color gradientBottom{
