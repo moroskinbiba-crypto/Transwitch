@@ -1604,15 +1604,23 @@ void classicPanel(int x,int y,int w,int h,bool sunken=false,
     const Color innerLight=sunken?Color{64,64,64,255}:Color{223,223,223,255};
     const Color outerDark=sunken?Color{255,255,255,255}:Color{128,128,128,255};
     const Color innerDark=sunken?Color{223,223,223,255}:Color{64,64,64,255};
+    const auto batch=[](const SDL_Rect* items,std::size_t count,Color color) {
+        if(count==0)return;
+        if(gVisualEngine.ready()&&gVisualEngine.fillRects(items,count,
+                SDL_Color{color.r,color.g,color.b,color.a}))return;
+        for(std::size_t i=0;i<count;++i)
+            rect(items[i].x,items[i].y,items[i].w,items[i].h,color);
+    };
     rect(x,y,w,h,face);
-    rect(x,y,w,1,outerLight); rect(x,y,1,h,outerLight);
-    if(w>1)rect(x+w-1,y,1,h,outerDark);
-    if(h>1)rect(x,y+h-1,w,1,outerDark);
+    const SDL_Rect outerLightRects[]={{x,y,w,1},{x,y,1,h}};
+    const SDL_Rect outerDarkRects[]={{x+w-1,y,1,h},{x,y+h-1,w,1}};
+    batch(outerLightRects,2,outerLight);
+    batch(outerDarkRects,2,outerDark);
     if(w>3&&h>3) {
-        rect(x+1,y+1,w-2,1,innerLight);
-        rect(x+1,y+1,1,h-2,innerLight);
-        rect(x+w-2,y+1,1,h-2,innerDark);
-        rect(x+1,y+h-2,w-2,1,innerDark);
+        const SDL_Rect innerLightRects[]={{x+1,y+1,w-2,1},{x+1,y+1,1,h-2}};
+        const SDL_Rect innerDarkRects[]={{x+w-2,y+1,1,h-2},{x+1,y+h-2,w-2,1}};
+        batch(innerLightRects,2,innerLight);
+        batch(innerDarkRects,2,innerDark);
     }
 }
 
