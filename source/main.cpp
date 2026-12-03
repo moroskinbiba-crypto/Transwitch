@@ -8817,7 +8817,6 @@ void touchInput(const SDL_Event&e) {
             if(row>=0&&column>=0) {
                 const auto cardBounds=desknx::ui::LibraryCardGridLayout::card(row,column);
                 if(cardBounds.contains(x,y)) {
-                    const int cardX=cardBounds.x,cardY=cardBounds.y;
                     const auto& available=visibleCatalogueSnapshot();
                     const int index=desknx::library_grid::indexAt(
                         listOffset,row,column,static_cast<int>(available.size()));
@@ -8825,30 +8824,28 @@ void touchInput(const SDL_Event&e) {
                         const Candidate& candidate=available[static_cast<size_t>(index)];
                         const bool starTapped=candidate.kind==Kind::Game&&
                             desknx::ui::LibraryCardGridLayout::favoriteTarget(row,column).contains(x,y);
-                            if(starTapped) {
-                                (void)toggleFavorite(Tile{candidate.kind,candidate.title,
-                                    candidate.data,0,0,1,1,candidate.color});
-                                lastCatalogueTap=-1;
-                                catalogueTouchActive=false;
-                                catalogueTouchFingerId=0;
-                                return;
-                            }
-                            const Uint32 now=SDL_GetTicks();
-                            if(lastCatalogueTap==index&&now-lastCatalogueTapTick<=500) {
-                                listIndex=index;addSelected();lastCatalogueTap=-1;
-                                catalogueTouchActive=false;catalogueTouchFingerId=0;return;
-                            }
-                            listIndex=index;
-                            listOffset=desknx::library_grid::offsetForSelection(
-                                listIndex,static_cast<int>(available.size()));
-                            lastCatalogueTap=index;lastCatalogueTapTick=now;
-                            loadPlayStatsForSelection();
-                            catalogueTouchActive=true;catalogueTouchFingerId=e.tfinger.fingerId;
-                            catalogueTouchMoved=false;catalogueTouchStartY=y;catalogueTouchRow=row;
+                        if(starTapped) {
+                            (void)toggleFavorite(Tile{candidate.kind,candidate.title,
+                                candidate.data,0,0,1,1,candidate.color});
+                            lastCatalogueTap=-1;
+                            catalogueTouchActive=false;
+                            catalogueTouchFingerId=0;
+                            return;
                         }
+                        const Uint32 now=SDL_GetTicks();
+                        if(lastCatalogueTap==index&&now-lastCatalogueTapTick<=500) {
+                            listIndex=index;addSelected();lastCatalogueTap=-1;
+                            catalogueTouchActive=false;catalogueTouchFingerId=0;return;
+                        }
+                        listIndex=index;
+                        listOffset=desknx::library_grid::offsetForSelection(
+                            listIndex,static_cast<int>(available.size()));
+                        lastCatalogueTap=index;lastCatalogueTapTick=now;
+                        loadPlayStatsForSelection();
+                        catalogueTouchActive=true;catalogueTouchFingerId=e.tfinger.fingerId;
+                        catalogueTouchMoved=false;catalogueTouchStartY=y;catalogueTouchRow=row;
                     }
                 }
-                return;
             }
             return;
         }
