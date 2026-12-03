@@ -418,6 +418,7 @@ bool editing=false, dragging=false, listOpen=false, recentOpen=false, systemMenu
 int recentIndex=0, recentOffset=0, systemMenuIndex=0, appSettingsIndex=0, appSettingsOffset=0, appSettingsCategory=0, workspaceMenuIndex=0, workspaceSettingsIndex=0, workspacePickerIndex=0, lastWorkspaceTabTap=-1;
 bool resetAppearancePrompt=false;
 int resetAppearanceFocus=1;
+bool workspaceSettingsReturnToLauncher=false;
 bool nextendoOpen=false;
 int nextendoSelected=0;
 bool quickSettingsOpen=false;
@@ -7668,6 +7669,14 @@ void openUserProfile() {
     userPickerOpen=true;
 #endif
 }
+void closeWorkspaceSettingsMenu() {
+    workspaceSettingsMenu=false;
+    if(workspaceSettingsReturnToLauncher) {
+        workspaceSettingsReturnToLauncher=false;
+        appSettingsMenu=true;
+    }
+}
+
 void activateWorkspaceAppearance(int action) {
     if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))return;
     Workspace& desk=desks[static_cast<size_t>(deskIndex)];
@@ -7686,7 +7695,7 @@ void activateWorkspaceAppearance(int action) {
         case 5:
             desk.backgroundPath.clear();desk.backgroundFit=0;desk.artworkMode=0;
             desk.labelOpacity=196;desk.accentColor=-1;break;
-        case 6: workspaceSettingsMenu=false;return;
+        case 6: closeWorkspaceSettingsMenu();return;
         default:return;
     }
     layoutUserModified=true;
@@ -7843,6 +7852,7 @@ void activateAppSettings(int action) {
             refreshDiagnosticsSnapshot(true);
             break;
         case 19:
+            workspaceSettingsReturnToLauncher=true;
             workspaceSettingsMenu=true;
             workspaceSettingsIndex=0;
             setStatus(languageRussian
@@ -8313,7 +8323,7 @@ void keyInput(u64 keys, bool fromRepeat) {
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::WorkspaceSettings)) {
-        if(keys&HidNpadButton_B){workspaceSettingsMenu=false;return;}
+        if(keys&HidNpadButton_B){closeWorkspaceSettingsMenu();return;}
         if(keys&HidNpadButton_Up)workspaceSettingsIndex=(workspaceSettingsIndex+6)%7;
         if(keys&HidNpadButton_Down)workspaceSettingsIndex=(workspaceSettingsIndex+1)%7;
         if(keys&HidNpadButton_A)activateWorkspaceAppearance(workspaceSettingsIndex);
@@ -9041,7 +9051,7 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::WorkspaceSettings)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=842&&x<=934&&y>=132&&y<=164)workspaceSettingsMenu=false;
+        if(x>=842&&x<=934&&y>=132&&y<=164)closeWorkspaceSettingsMenu();
         else if(x>=340&&x<=940&&y>=216&&y<552) {
             const int row=(y-216)/48;
             if(row>=0&&row<7){workspaceSettingsIndex=row;activateWorkspaceAppearance(row);}
