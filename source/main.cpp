@@ -6261,10 +6261,10 @@ void drawScreen() {
 
         const char* categoryNamesRu[]={"ОФОРМЛЕНИЕ","РАБОЧИЕ СТОЛЫ","БИБЛИОТЕКА","СИСТЕМА"};
         const char* categoryNamesEn[]={"APPEARANCE","WORKSPACES","LIBRARY","SYSTEM"};
-        const char* categoryHintsRu[]={"ТЕМА, ОБОИ И ЗНАЧКИ","ПЛИТКИ И ВИДЖЕТЫ",
-            "ИГРЫ И ОБЛОЖКИ","ЯЗЫК И ДИАГНОСТИКА"};
-        const char* categoryHintsEn[]={"THEME, WALLPAPER, ICONS","TILES AND WIDGETS",
-            "GAMES AND ARTWORK","LANGUAGE AND DIAGNOSTICS"};
+        const char* categoryHintsRu[]={"ТЕМА И ЗНАЧКИ","ПЛИТКИ",
+            "ИГРЫ И ОБЛОЖКИ","ЯЗЫК И СТАТУС"};
+        const char* categoryHintsEn[]={"THEME & ICONS","TILES",
+            "GAMES & ART","LANGUAGE"};
         const desknx::ui::IconId categoryIcons[]={
             desknx::ui::IconId::Settings,desknx::ui::IconId::Home,
             desknx::ui::IconId::Library,desknx::ui::IconId::Monitor
@@ -6286,14 +6286,14 @@ void drawScreen() {
         }
 
         const char* categoryDescriptionsRu[]={
-            "ГЛОБАЛЬНЫЙ ВИД ЛАУНЧЕРА И ПОВЕДЕНИЕ ЭФФЕКТОВ",
-            "УПРАВЛЕНИЕ РАБОЧИМИ СТОЛАМИ И РЕЖИМОМ РЕДАКТИРОВАНИЯ",
-            "СКАНИРОВАНИЕ И КАТАЛОГ ОБЛОЖЕК",
+            "ОБОИ, ТЕМА И ВИЗУАЛЬНЫЕ ЭФФЕКТЫ",
+            "РАБОЧИЕ СТОЛЫ, ПЛИТКИ И ВИДЖЕТЫ",
+            "СКАНИРОВАНИЕ И ОБЛОЖКИ ИГР",
             "ЯЗЫК, ДИАГНОСТИКА И СБРОС ОФОРМЛЕНИЯ"
         };
         const char* categoryDescriptionsEn[]={
             "GLOBAL LAUNCHER APPEARANCE AND MOTION",
-            "WORKSPACE MANAGEMENT AND ARRANGE MODE",
+            "WORKSPACES, TILES AND WIDGETS",
             "LIBRARY SCANNING AND GAME ARTWORK",
             "LANGUAGE, DIAGNOSTICS AND APPEARANCE RESET"
         };
