@@ -5,7 +5,7 @@ int main() {
     using namespace desknx::ui;
 
     // Library toolbar paint bounds and touch actions are identical in both themes.
-    for (int theme : {0, 1}) {
+    for (int theme = 0; theme < 2; ++theme) {
         for (int i = 0; i < LibraryToolbarLayout::ButtonCount; ++i) {
             const auto bounds = LibraryToolbarLayout::button(i, theme);
             assert(bounds.width >= 44 && bounds.height == 44);
