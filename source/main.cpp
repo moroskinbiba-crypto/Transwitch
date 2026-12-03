@@ -6192,8 +6192,10 @@ void drawScreen() {
             const int valueRight=desknx::ui::LauncherSettingsLayout::hasCarousel(i,themeIndex)
                 ?desknx::ui::LauncherSettingsLayout::ValueTextRight:1024;
             const bool selected=i==appSettingsIndex;
-            if(selected)roundRect(242,yy,796,42,11,Color{35,61,93,255});
-            else softCard(242,yy,796,42,Color{23,33,48,190},Color{255,255,255,10});
+            if(selected)roundRect(rowBounds.x,rowBounds.y,rowBounds.width,rowBounds.height,
+                11,Color{35,61,93,255});
+            else softCard(rowBounds.x,rowBounds.y,rowBounds.width,rowBounds.height,
+                Color{23,33,48,190},Color{255,255,255,10});
             text(actions[i],264,yy+12,2,selected?Color{255,255,255,255}:MUTED,765);
             if(i==3)text(themeName(themeIndex),800,yy+14,1,BLUE,valueRight);
             if(i==4)text(accentColorName(accentColorIndex),800,yy+14,1,BLUE,valueRight);
@@ -7462,6 +7464,9 @@ void adjustAppSettingsRow(int action,int direction) {
         case 12:
             iconStyle=(iconStyle+direction+3)%3;
             break;
+        case 14: case 15:
+            setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
+            return;
         case 16: {
             if(themeIndex==0) {
                 setStatus(languageRussian
