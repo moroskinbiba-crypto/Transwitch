@@ -9009,10 +9009,13 @@ void touchInput(const SDL_Event&e) {
             settingsTouchStartY=y;
             settingsTouchStartLocal=local;
             settingsTouchSetting=appSettingsIndex;
-            settingsTouchMode=
+            const bool hasCarousel=
+                desknx::ui::SettingsCategoryLayout::hasCarousel(appSettingsIndex,themeIndex);
+            settingsTouchMode=hasCarousel&&
                 desknx::ui::SettingsCategoryLayout::decrementTarget(row).contains(x,y)
                 ?SettingsTouchMode::Decrease:
-                (desknx::ui::SettingsCategoryLayout::incrementTarget(row).contains(x,y)
+                (hasCarousel&&
+                 desknx::ui::SettingsCategoryLayout::incrementTarget(row).contains(x,y)
                     ?SettingsTouchMode::Increase:SettingsTouchMode::Row);
         }
         return;
