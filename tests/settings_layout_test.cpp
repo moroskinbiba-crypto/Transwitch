@@ -16,7 +16,8 @@ int main() {
     assert(Settings::visibleRowAt(300, 546) == -1);
     assert(Settings::indexAt(242, 170, 0) == 0);
     assert(Settings::indexAt(1037, 545, 11) == 18);
-    assert(Settings::indexAt(242, 170, 12) == -1);
+    assert(Settings::indexAt(242, 170, 12) == 12);
+    assert(Settings::indexAt(242, 170, 19) == -1);
 
     for (int row = 0; row < Settings::VisibleRows; ++row) {
         const auto bounds = Settings::row(row);
