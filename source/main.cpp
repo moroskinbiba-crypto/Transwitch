@@ -6074,9 +6074,9 @@ void drawScreen() {
             }
             text(std::to_string(favoritesView.size())+
                  (languageRussian?"  ИЗБРАННЫХ ИГР":"  FAVORITES SAVED"),
-                 282,594,1,BLUE,850);
+                 282,594,1,BLUE,540);
             text(languageRussian?"A  ЗАПУСТИТЬ     MINUS  УБРАТЬ ИЗ ИЗБРАННОГО":
-                 "A  LAUNCH     MINUS  REMOVE FROM FAVORITES",650,594,1,BLUE,1120);
+                 "A  LAUNCH     MINUS  REMOVE FROM FAVORITES",560,594,1,BLUE,1120);
         }
     }
     if(gSurfaceManager.contains(SurfaceId::WidgetEditor)) {
@@ -6191,21 +6191,21 @@ void drawScreen() {
         struct SystemTool { desknx::ui::IconId icon; const char* title; const char* subtitle; };
         const SystemTool tools[]={
             {desknx::ui::IconId::Library,languageRussian?"БИБЛИОТЕКА":"APP LIBRARY",
-             languageRussian?"УСТАНОВЛЕННЫЕ ИГРЫ И HOMEBREW":"INSTALLED GAMES AND HOMEBREW"},
+             languageRussian?"ИГРЫ И HOMEBREW":"GAMES & HOMEBREW"},
             {desknx::ui::IconId::Recent,languageRussian?"НЕДАВНИЕ":"RECENT",
-             languageRussian?"ПОСЛЕДНИЕ ЗАПУСКИ":"RECENTLY LAUNCHED APPS"},
+             languageRussian?"ПОСЛЕДНИЕ ЗАПУСКИ":"RECENT LAUNCHES"},
             {desknx::ui::IconId::Power,languageRussian?"ПИТАНИЕ":"POWER",
-             languageRussian?"СОН, ПЕРЕЗАГРУЗКА И ВЫКЛЮЧЕНИЕ":"SLEEP, REBOOT OR SHUT DOWN"},
-            {desknx::ui::IconId::Home,languageRussian?"РЕЖИМ РЕДАКТИРОВАНИЯ":"ARRANGE MODE",
-             languageRussian?"ПЕРЕМЕЩЕНИЕ И ИЗМЕНЕНИЕ ПЛИТОК":"MOVE AND RESIZE DESKTOP TILES"},
+             languageRussian?"СОН, ПЕРЕЗАПУСК":"SLEEP, REBOOT, SHUTDOWN"},
+            {desknx::ui::IconId::Home,languageRussian?"РЕДАКТИРОВАТЬ":"ARRANGE MODE",
+             languageRussian?"ПЛИТКИ И ИХ РАЗМЕР":"MOVE / RESIZE TILES"},
             {desknx::ui::IconId::Sliders,languageRussian?"ВИДЖЕТЫ":"WIDGETS",
-             languageRussian?"ДОБАВИТЬ И НАСТРОИТЬ ВИДЖЕТЫ":"ADD AND CONFIGURE WIDGETS"},
+             languageRussian?"ДОБАВИТЬ И НАСТРОИТЬ":"ADD / CONFIGURE"},
             {desknx::ui::IconId::Network,languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",
-             languageRussian?"СЕТЬ, ЗВУК И ЯРКОСТЬ":"NETWORK, SOUND AND BRIGHTNESS"},
+             languageRussian?"СЕТЬ, ЗВУК, ЯРКОСТЬ":"NETWORK, SOUND, BRIGHTNESS"},
             {desknx::ui::IconId::Heart,languageRussian?"ИЗБРАННОЕ":"FAVORITES",
              languageRussian?"СОХРАНЁННЫЕ ИГРЫ":"SAVED GAMES"},
             {desknx::ui::IconId::Monitor,languageRussian?"ДИАГНОСТИКА":"DIAGNOSTICS",
-             languageRussian?"СОСТОЯНИЕ И ПРОИЗВОДИТЕЛЬНОСТЬ":"SYSTEM AND PERFORMANCE STATUS"}
+             languageRussian?"СОСТОЯНИЕ СИСТЕМЫ":"SYSTEM STATUS & METRICS"}
         };
         for(int index=0;index<ToolLayout::CardCount;++index) {
             const auto& item=tools[index];
@@ -6217,7 +6217,7 @@ void drawScreen() {
             roundRect(bounds.x+12,bounds.y+14,54,54,16,
                 selected?Color{54,108,171,255}:Color{38,51,71,255});
             drawSystemIcon(item.icon,bounds.x+23,bounds.y+25,32,Color{255,255,255,255});
-            text(item.title,bounds.x+76,bounds.y+22,2,WHITE,bounds.x+bounds.width-10);
+            text(item.title,bounds.x+76,bounds.y+22,1,WHITE,bounds.x+bounds.width-10);
             text(item.subtitle,bounds.x+14,bounds.y+90,1,MUTED,bounds.x+bounds.width-10);
         }
         const auto back=ToolLayout::backButton;
