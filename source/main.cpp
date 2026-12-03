@@ -5557,20 +5557,17 @@ void drawScreen() {
             text("Installed games, homebrew and system widgets",
                  mx+30,my+43,1,MUTED,mx+mw-24);
         }
-        struct DrawerChip { int x; int w; const char* label; };
-        const DrawerChip chips[]={{mx+28,96,"Y  SEARCH"},{mx+132,82,"X  SORT"},
-            {mx+222,112,"L/R  FILTER"},{mx+342,82,"-  CLEAR"},
-            {mx+432,126,"R STICK RESCAN"},{mx+566,72,"B  CLOSE"},
-            {mx+646,72,"A  ADD"}};
-        const int chipY=my+(themeIndex==1?64:52);
-        for(const auto& chip:chips) {
-            uiButton(chip.x,chipY,chip.w,25,themeIndex==1?7:9,
+        const char* chipLabels[]={"Y  SEARCH","X  SORT","L/R  FILTER","-  CLEAR",
+            "R STICK RESCAN","B  CLOSE","A  ADD"};
+        for(int i=0;i<desknx::ui::LibraryToolbarLayout::ButtonCount;++i) {
+            const auto chip=desknx::ui::LibraryToolbarLayout::button(i,themeIndex);
+            uiButton(chip.x,chip.y,chip.width,chip.height,themeIndex==1?7:9,
                 themeIndex==1?desknx::ui::ButtonVariant::Chip:
                               desknx::ui::ButtonVariant::Solid,
                 themeIndex==1?Color{22,43,56,255}:Color{31,43,61,255},
-                Color{93,143,166,90},false,false,
-                BLUE);
-            text(chip.label,chip.x+7,chipY+8,1,WHITE,chip.x+chip.w-5);
+                Color{93,143,166,90},false,false,BLUE);
+            text(chipLabels[i],chip.x+7,chip.y+18,1,WHITE,
+                 chip.x+chip.width-5);
         }
         std::string viewLabel=std::string("FILTER: ")+
             desknx::catalog_view::FilterName(catalogueFilter)+"     SORT: "+
@@ -5583,17 +5580,17 @@ void drawScreen() {
                 static_cast<unsigned int>(catalogueNsErrorNow));
             viewLabel+=nsError;
         }
-        text(viewLabel,mx+28,my+(themeIndex==1?96:82),1,
+        text(viewLabel,mx+28,my+(themeIndex==1?112:100),1,
              BLUE,mx+mw-22);
         if(themeIndex!=1)
-            text("SELECT AN APP TO SEE DETAILS",mx+28,my+96,1,MUTED,mx+760);
+            text("SELECT AN APP TO SEE DETAILS",mx+28,my+114,1,MUTED,mx+760);
         if(available.empty()) { listIndex=0; listOffset=0; }
         else {
             listIndex=std::max(0,std::min(listIndex,static_cast<int>(available.size())-1));
             listOffset=desknx::library_grid::offsetForSelection(
                 listIndex,static_cast<int>(available.size()));
         }
-        roundRect(mx+20,my+110,744,410,16,Color{13,19,29,255});
+        roundRect(mx+20,my+122,744,398,16,Color{13,19,29,255});
         if(!catalogCompleteNow&&available.empty()) {
             text("PREPARING YOUR LIBRARY",mx+42,my+150,2,WHITE,mx+720);
             text("The first scan reads installed apps and SD-card homebrew.",
@@ -5612,15 +5609,16 @@ void drawScreen() {
                      mx+42,my+184,1,MUTED,mx+720);
             }
         } else {
-            constexpr int cardX=138,cardY=180,cardW=232,cardH=120;
-            constexpr int cardStepX=242,cardStepY=130;
             for(int row=0;row<desknx::library_grid::VisibleRows;++row) {
                 for(int column=0;column<desknx::library_grid::Columns;++column) {
                     const int i=desknx::library_grid::indexAt(listOffset,row,column,
                         static_cast<int>(available.size()));
                     if(i<0)continue;
                     const Candidate& candidate=available[static_cast<size_t>(i)];
-                    const int x=cardX+column*cardStepX,y=cardY+row*cardStepY;
+                    const auto cardBounds=desknx::ui::LibraryCardGridLayout::card(row,column);
+                    const int x=cardBounds.x,y=cardBounds.y;
+                    constexpr int cardW=desknx::ui::LibraryCardGridLayout::CardWidth;
+                    constexpr int cardH=desknx::ui::LibraryCardGridLayout::CardHeight;
                     const bool selectedCard=i==listIndex;
                     Tile iconTile{candidate.kind,candidate.title,candidate.data,0,0,1,1,candidate.color};
                     std::string appBadge=typeName(candidate.kind);
@@ -6062,12 +6060,15 @@ void drawScreen() {
             text("WIDGET EDITOR",300,110,3,WHITE,970);
             text(typeName(widgetEditorKind)+"  /  CHANGES SAVE AUTOMATICALLY",
                  302,150,1,MUTED,970);
-            roundRect(900,108,88,34,10,Color{52,61,74,255});
+            const auto closeButton=desknx::ui::WidgetEditorLayout::closeButton();
+            roundRect(closeButton.x,closeButton.y,closeButton.width,closeButton.height,
+                10,Color{52,61,74,255});
             text("B BACK",916,119,1,WHITE,980);
             for(int row=0;row<rowCount;++row) {
-                const int y=188+row*52;
+                const auto rowBounds=desknx::ui::WidgetEditorLayout::row(row);
+                const int y=rowBounds.y;
                 const bool selected=row==widgetEditorRow;
-                roundRect(294,y,692,44,10,selected?
+                roundRect(rowBounds.x,rowBounds.y,rowBounds.width,rowBounds.height,10,selected?
                     Color{39,69,103,255}:Color{24,34,49,255});
                 std::string label;
                 if(row==0)label="SIZE";
@@ -6080,10 +6081,14 @@ void drawScreen() {
                 text(label,316,y+15,1,selected?Color{255,255,255,255}:MUTED,660);
                 text(values[row],700,y+14,1,selected?GREEN:BLUE,876);
                 if(row<finishRow) {
-                    roundRect(896,y+6,38,32,8,Color{46,58,75,255});
-                    text("−",908,y+13,2,WHITE,932);
-                    roundRect(940,y+6,38,32,8,Color{46,58,75,255});
-                    text("+",952,y+13,2,WHITE,976);
+                    const auto decrease=desknx::ui::WidgetEditorLayout::decrementButton(row);
+                    const auto increase=desknx::ui::WidgetEditorLayout::incrementButton(row);
+                    roundRect(decrease.x,decrease.y,decrease.width,decrease.height,
+                        8,Color{46,58,75,255});
+                    text("−",decrease.x+12,decrease.y+7,2,WHITE,decrease.x+decrease.width-2);
+                    roundRect(increase.x,increase.y,increase.width,increase.height,
+                        8,Color{46,58,75,255});
+                    text("+",increase.x+12,increase.y+7,2,WHITE,increase.x+increase.width-2);
                 }
             }
             text("UP / DOWN  ROW     LEFT / RIGHT  CHANGE     A  APPLY",
@@ -8367,19 +8372,19 @@ void touchInput(const SDL_Event&e) {
         if(e.type==SDL_FINGERDOWN) {
             const int x=static_cast<int>(e.tfinger.x*SW);
             const int y=static_cast<int>(e.tfinger.y*SH);
-            if(x>=900&&x<=990&&y>=108&&y<=144) {
+            if(desknx::ui::WidgetEditorLayout::closeTarget().contains(x,y)) {
                 closeWidgetEditor();
                 return;
             }
             const int rowCount=widgetEditorRowCount(widgetEditorKind);
-            if(y>=188&&y<188+rowCount*52) {
-                const int row=(y-188)/52;
-                if(row>=0&&row<rowCount) {
-                    widgetEditorRow=row;
-                    if(row==rowCount-1)closeWidgetEditor();
-                    else if(x>=896&&x<=934)adjustWidgetEditor(-1);
-                    else if(x>=940&&x<=978)adjustWidgetEditor(1);
-                }
+            const int row=desknx::ui::WidgetEditorLayout::rowAt(y,rowCount);
+            if(row>=0) {
+                widgetEditorRow=row;
+                if(row==rowCount-1)closeWidgetEditor();
+                else if(desknx::ui::WidgetEditorLayout::decrementTarget(row).contains(x,y))
+                    adjustWidgetEditor(-1);
+                else if(desknx::ui::WidgetEditorLayout::incrementTarget(row).contains(x,y))
+                    adjustWidgetEditor(1);
             }
         }
         return;
@@ -8768,15 +8773,24 @@ void touchInput(const SDL_Event&e) {
             }
         }
         if(gSurfaceManager.isTop(SurfaceId::Library)) {
-            if(y>=122&&y<=151) {
-                if(x>=138&&x<234) searchCatalogue();
-                else if(x>=242&&x<324) cycleCatalogueSort();
-                else if(x>=332&&x<444) cycleCatalogueFilter(1);
-                else if(x>=452&&x<534){catalogueQuery.clear();++catalogueViewRevision;listIndex=0;listOffset=0;setStatus("SEARCH CLEARED",1800);}
-                else if(x>=542&&x<668) restartCatalogueScan();
-                else if(x>=676&&x<748) closeList();
-                else if(x>=756&&x<828) addSelected();
-                return;
+            switch(desknx::ui::LibraryToolbarLayout::actionAt(x,y,themeIndex)) {
+                case desknx::ui::LibraryToolbarAction::Search:
+                    searchCatalogue();return;
+                case desknx::ui::LibraryToolbarAction::Sort:
+                    cycleCatalogueSort();return;
+                case desknx::ui::LibraryToolbarAction::Filter:
+                    cycleCatalogueFilter(1);return;
+                case desknx::ui::LibraryToolbarAction::ClearSearch:
+                    catalogueQuery.clear();++catalogueViewRevision;
+                    listIndex=0;listOffset=0;setStatus("SEARCH CLEARED",1800);return;
+                case desknx::ui::LibraryToolbarAction::Rescan:
+                    restartCatalogueScan();return;
+                case desknx::ui::LibraryToolbarAction::Close:
+                    closeList();return;
+                case desknx::ui::LibraryToolbarAction::Add:
+                    addSelected();return;
+                case desknx::ui::LibraryToolbarAction::None:
+                    break;
             }
             if(y>=532&&y<572&&x>=900&&x<=1150) {
                 addSelected();
@@ -8798,43 +8812,40 @@ void touchInput(const SDL_Event&e) {
             }
             if(editing&&y>=578&&y<=612&&x>=948&&x<1022){renameSelectedGame();return;}
             if(editing&&y>=578&&y<=612&&x>=1028&&x<1128){steamGridDbOpenPicker();return;}
-            if(y>=180&&y<570&&x>=138&&x<858) {
-                const int row=(y-180)/130,column=(x-138)/242;
-                if(row>=0&&row<3&&column>=0&&column<3) {
-                    const int cardX=138+column*242,cardY=180+row*130;
-                    if(x<cardX+232&&y<cardY+120) {
-                        const auto& available=visibleCatalogueSnapshot();
-                        const int index=desknx::library_grid::indexAt(
-                            listOffset,row,column,static_cast<int>(available.size()));
-                        if(index>=0) {
-                            const Candidate& candidate=available[static_cast<size_t>(index)];
-                            const bool starTapped=candidate.kind==Kind::Game&&
-                                x>=cardX+232-38&&x<cardX+232-4&&
-                                y>=cardY+6&&y<cardY+40;
-                            if(starTapped) {
-                                (void)toggleFavorite(Tile{candidate.kind,candidate.title,
-                                    candidate.data,0,0,1,1,candidate.color});
-                                lastCatalogueTap=-1;
-                                catalogueTouchActive=false;
-                                catalogueTouchFingerId=0;
-                                return;
-                            }
-                            const Uint32 now=SDL_GetTicks();
-                            if(lastCatalogueTap==index&&now-lastCatalogueTapTick<=500) {
-                                listIndex=index;addSelected();lastCatalogueTap=-1;
-                                catalogueTouchActive=false;catalogueTouchFingerId=0;return;
-                            }
-                            listIndex=index;
-                            listOffset=desknx::library_grid::offsetForSelection(
-                                listIndex,static_cast<int>(available.size()));
-                            lastCatalogueTap=index;lastCatalogueTapTick=now;
-                            loadPlayStatsForSelection();
-                            catalogueTouchActive=true;catalogueTouchFingerId=e.tfinger.fingerId;
-                            catalogueTouchMoved=false;catalogueTouchStartY=y;catalogueTouchRow=row;
+            const int row=desknx::ui::LibraryCardGridLayout::rowAt(y);
+            const int column=desknx::ui::LibraryCardGridLayout::columnAt(x);
+            if(row>=0&&column>=0) {
+                const auto cardBounds=desknx::ui::LibraryCardGridLayout::card(row,column);
+                if(cardBounds.contains(x,y)) {
+                    const auto& available=visibleCatalogueSnapshot();
+                    const int index=desknx::library_grid::indexAt(
+                        listOffset,row,column,static_cast<int>(available.size()));
+                    if(index>=0) {
+                        const Candidate& candidate=available[static_cast<size_t>(index)];
+                        const bool starTapped=candidate.kind==Kind::Game&&
+                            desknx::ui::LibraryCardGridLayout::favoriteTarget(row,column).contains(x,y);
+                        if(starTapped) {
+                            (void)toggleFavorite(Tile{candidate.kind,candidate.title,
+                                candidate.data,0,0,1,1,candidate.color});
+                            lastCatalogueTap=-1;
+                            catalogueTouchActive=false;
+                            catalogueTouchFingerId=0;
+                            return;
                         }
+                        const Uint32 now=SDL_GetTicks();
+                        if(lastCatalogueTap==index&&now-lastCatalogueTapTick<=500) {
+                            listIndex=index;addSelected();lastCatalogueTap=-1;
+                            catalogueTouchActive=false;catalogueTouchFingerId=0;return;
+                        }
+                        listIndex=index;
+                        listOffset=desknx::library_grid::offsetForSelection(
+                            listIndex,static_cast<int>(available.size()));
+                        lastCatalogueTap=index;lastCatalogueTapTick=now;
+                        loadPlayStatsForSelection();
+                        catalogueTouchActive=true;catalogueTouchFingerId=e.tfinger.fingerId;
+                        catalogueTouchMoved=false;catalogueTouchStartY=y;catalogueTouchRow=row;
                     }
                 }
-                return;
             }
             return;
         }

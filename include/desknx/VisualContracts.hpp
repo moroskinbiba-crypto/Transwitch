@@ -225,6 +225,132 @@ struct LauncherSettingsLayout {
     }
 };
 
+
+enum class LibraryToolbarAction : std::uint8_t {
+    None, Search, Sort, Filter, ClearSearch, Rescan, Close, Add
+};
+
+// Geometry shared by the library toolbar renderer and touch dispatcher.
+// The visual chips are now full-height 44 px controls: no invisible hitbox
+// overlaps the title above or the status line below.
+struct LibraryToolbarLayout {
+    static constexpr int ButtonHeight = 44;
+    static constexpr int ButtonCount = 7;
+
+    static constexpr ChromeRect button(int index,int themeIndex) noexcept {
+        const int y = themeIndex == 1 ? 134 : 122;
+        switch(index) {
+            case 0: return {138,y,96,ButtonHeight};
+            case 1: return {242,y,82,ButtonHeight};
+            case 2: return {332,y,112,ButtonHeight};
+            case 3: return {452,y,82,ButtonHeight};
+            case 4: return {542,y,126,ButtonHeight};
+            case 5: return {676,y,72,ButtonHeight};
+            case 6: return {756,y,72,ButtonHeight};
+            default: return {};
+        }
+    }
+
+    static constexpr LibraryToolbarAction actionAt(int x,int y,int themeIndex) noexcept {
+        for(int i=0;i<ButtonCount;++i) {
+            if(!button(i,themeIndex).contains(x,y))continue;
+            switch(i) {
+                case 0:return LibraryToolbarAction::Search;
+                case 1:return LibraryToolbarAction::Sort;
+                case 2:return LibraryToolbarAction::Filter;
+                case 3:return LibraryToolbarAction::ClearSearch;
+                case 4:return LibraryToolbarAction::Rescan;
+                case 5:return LibraryToolbarAction::Close;
+                case 6:return LibraryToolbarAction::Add;
+                default:break;
+            }
+        }
+        return LibraryToolbarAction::None;
+    }
+};
+
+// The 3x3 artwork grid has a 10 px visual gap between cards. These bounds
+// are used by both painting and touch lookup so the visible card and the
+// selected application cannot drift apart after layout changes.
+struct LibraryCardGridLayout {
+    static constexpr int FirstX = 138;
+    static constexpr int FirstY = 200;
+    static constexpr int CardWidth = 232;
+    static constexpr int CardHeight = 120;
+    static constexpr int ColumnStep = 242;
+    static constexpr int RowStep = 130;
+    static constexpr int Rows = 3;
+    static constexpr int Columns = 3;
+
+    static constexpr ChromeRect card(int row,int column) noexcept {
+        if(row<0||row>=Rows||column<0||column>=Columns)return {};
+        return {FirstX+column*ColumnStep,FirstY+row*RowStep,
+                CardWidth,CardHeight};
+    }
+    static constexpr int rowAt(int y) noexcept {
+        for(int row=0;row<Rows;++row) {
+            const int top=FirstY+row*RowStep;
+            if(y>=top&&y<top+CardHeight)return row;
+        }
+        return -1;
+    }
+    static constexpr int columnAt(int x) noexcept {
+        for(int column=0;column<Columns;++column) {
+            const int left=FirstX+column*ColumnStep;
+            if(x>=left&&x<left+CardWidth)return column;
+        }
+        return -1;
+    }
+    static constexpr ChromeRect favoriteTarget(int row,int column) noexcept {
+        const auto bounds=card(row,column);
+        if(bounds.width==0)return {};
+        return {bounds.x+bounds.width-44,bounds.y,44,44};
+    }
+};
+
+struct WidgetEditorLayout {
+    static constexpr int FirstRowY = 188;
+    static constexpr int RowStep = 52;
+    static constexpr int RowHeight = 44;
+    static constexpr int RowX = 294;
+    static constexpr int RowWidth = 692;
+
+    static constexpr ChromeRect closeButton() noexcept {
+        return {900,108,88,34};
+    }
+    static constexpr ChromeRect closeTarget() noexcept {
+        return {900,103,88,44};
+    }
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0)return {};
+        return {RowX,FirstRowY+index*RowStep,RowWidth,RowHeight};
+    }
+    static constexpr ChromeRect decrementButton(int index) noexcept {
+        if(index<0)return {};
+        return {896,FirstRowY+index*RowStep+6,38,32};
+    }
+    static constexpr ChromeRect incrementButton(int index) noexcept {
+        if(index<0)return {};
+        return {940,FirstRowY+index*RowStep+6,38,32};
+    }
+    static constexpr ChromeRect decrementTarget(int index) noexcept {
+        if(index<0)return {};
+        return {893,FirstRowY+index*RowStep,44,44};
+    }
+    static constexpr ChromeRect incrementTarget(int index) noexcept {
+        if(index<0)return {};
+        return {937,FirstRowY+index*RowStep,44,44};
+    }
+    static constexpr int rowAt(int y,int rowCount) noexcept {
+        if(rowCount<=0)return -1;
+        for(int index=0;index<rowCount;++index) {
+            const auto bounds=row(index);
+            if(y>=bounds.y&&y<bounds.y+bounds.height)return index;
+        }
+        return -1;
+    }
+};
+
 enum class WorkspaceDockAction { None,SelectWorkspace,AddWorkspace,OpenWorkspaceMenu,OpenWorkspacePicker,ToggleEditMode };
 
 struct ConfirmationDialogLayout {

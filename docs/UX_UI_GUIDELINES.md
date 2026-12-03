@@ -53,3 +53,10 @@ The settings list is not yet divided into category tabs; do not describe it as a
 
 ## Constraints
 The catalogue cache schema is now DESKNXCAT5 to store per-game occupied size. Custom game display names are stored separately in cache/game-overrides.tsv and individual game art in media/game-icons/. The existing asynchronous artwork cache and image-fit pipeline are reused. MP4/video wallpaper, animated covers, weather and temperature widgets remain unexposed until a decoder/platform API/network design is validated.
+
+
+## Library and widget-editor touch geometry
+
+The Library toolbar uses seven shared button bounds for both paint and touch dispatch. Toolbar chips are full-height 44 px controls in both Windows 98 and SOCOMA; the theme-specific toolbar Y offset is part of the shared geometry contract. The 3×3 artwork card positions and the 44×44 favorite-star hit area are also defined once and reused by drawing and touch handling.
+
+The Widget Editor keeps its compact painted increment/decrement controls, but both receive separate 44×44 touch targets contained within the row. Row lookup excludes the 8 px gaps between rows. The close button also has a 44 px-high touch target. Controller behavior remains unchanged.

@@ -438,3 +438,13 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Added host geometry tests and CI steps to both native DeskNX and experimental HOME backend workflows.
 - This is an incremental settings interaction stage. The remaining dialogs, library filters, media picker, widget editor and context menus still need a full shared-geometry / input-parity audit.
 - No changes were made to `main`; branch: `ux-stage-3-settings-touch-parity`, based on the Windows 98/SOCOMA visual branch.
+
+
+## UX Stage 4 — Library and Widget Editor touch parity — 3 December 2026
+
+- Added `LibraryToolbarLayout` as the single source of truth for seven toolbar controls. Painted controls are now 44 px high in both themes; the theme-specific Y coordinate is used by touch dispatch, removing the SOCOMA lower-edge dead zone and Windows 98 hard-coded hit mismatch.
+- Added shared 3×3 library-card geometry used by card rendering and touch lookup. Favorite-star activation now uses a 44×44 target inside the artwork card.
+- Added `WidgetEditorLayout` for row, close, +/- paint and hit bounds. Minus/plus controls retain their compact appearance but have separate 44×44 touch targets; row gaps no longer activate a row accidentally.
+- Added geometry regression tests and registered them in the standalone and experimental HOME CI workflows.
+- No changes to application launch, catalogue model, widget configuration format or controller bindings. Hardware touch validation is still required.
+- Branch: `ux-stage-4-library-widget-touch-parity`, based on UX Stage 3 branch; no changes to `main`.
