@@ -172,6 +172,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/library_widget_touch_geometry_test.cpp -o /tmp/desknx-library-widget-touch-test
           /tmp/desknx-library-widget-touch-test
 
+      - name: Test categorized launcher Settings geometry and mapping
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/settings_categories_layout_test.cpp -o /tmp/desknx-settings-categories-test
+          /tmp/desknx-settings-categories-test
+
       - name: Test Tools menu and modal list touch geometry
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/tools_modal_list_layout_test.cpp -o /tmp/desknx-tools-modal-list-test
