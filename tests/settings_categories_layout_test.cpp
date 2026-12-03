@@ -21,7 +21,7 @@ int main() {
         }
         for(int local=0;local<Layout::itemCount(category);++local) {
             const int setting=Layout::settingIndex(category,local);
-            assert(setting>=0&&setting<19);
+            assert(setting>=0&&setting<20);
             assert(!seen[static_cast<std::size_t>(setting)]);
             seen[static_cast<std::size_t>(setting)]=true;
             assert(Layout::localIndex(category,setting)==local);
