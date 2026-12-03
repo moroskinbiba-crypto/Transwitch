@@ -340,6 +340,11 @@ std::vector<std::string> favoriteTitleIds;
 std::vector<Tile> favoritesView;
 bool favoritesOpen=false, recentGamesOnly=false, gameLibraryMode=false;
 int favoritesIndex=0, favoritesOffset=0;
+enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite };
+bool modalListTouchTracking=false,modalListTouchMoved=false;
+SDL_FingerID modalListTouchFingerId=0;
+int modalListTouchStartY=0,modalListTouchStartIndex=0;
+ModalListTouchMode modalListTouchMode=ModalListTouchMode::None;
 bool widgetEditorOpen=false;
 int widgetEditorRow=0;
 Kind widgetEditorKind=Kind::Clock;
@@ -405,7 +410,7 @@ int touchDragOffsetX=0, touchDragOffsetY=0;
 int catalogueTouchStartY=0, catalogueTouchRow=0, lastCatalogueTap=-1;
 Uint32 lastCatalogueTapTick=0;
 bool editing=false, dragging=false, listOpen=false, recentOpen=false, systemMenu=false, appSettingsMenu=false, diagnosticsOpen=false, workspaceMenu=false, workspaceSettingsMenu=false, workspacePicker=false, workspacePickerMoveTile=false, deletePrompt=false, running=true;
-int recentIndex=0, systemMenuIndex=0, appSettingsIndex=0, appSettingsOffset=0, workspaceMenuIndex=0, workspaceSettingsIndex=0, workspacePickerIndex=0, lastWorkspaceTabTap=-1;
+int recentIndex=0, recentOffset=0, systemMenuIndex=0, appSettingsIndex=0, appSettingsOffset=0, workspaceMenuIndex=0, workspaceSettingsIndex=0, workspacePickerIndex=0, lastWorkspaceTabTap=-1;
 bool nextendoOpen=false;
 int nextendoSelected=0;
 bool quickSettingsOpen=false;
@@ -3255,10 +3260,6 @@ void openFavorites() {
     favoritesView=favoriteTiles();
     favoritesIndex=0;
     favoritesOffset=0;
-    if(favoritesView.empty()) {
-        setStatus(favoriteTitleIds.empty()?"NO FAVORITE GAMES YET":"FAVORITE GAMES ARE NOT IN THE CURRENT CATALOGUE");
-        return;
-    }
     favoritesOpen=true;
 }
 
@@ -3336,11 +3337,13 @@ std::vector<HistoryEntry> recentEntriesForModal() {
 void openRecentGames() {
     recentGamesOnly=true;
     recentIndex=0;
+    recentOffset=0;
     recentOpen=true;
 }
 void openRecentAll() {
     recentGamesOnly=false;
     recentIndex=0;
+    recentOffset=0;
     recentOpen=true;
 }
 bool backupBrokenLayout() {
@@ -5976,61 +5979,104 @@ void drawScreen() {
     // PowerMenu modal (ТЗ 6.1/6.2: "-" opens the power menu; PWR-03).
     if(gSurfaceManager.contains(SurfaceId::RecentGames)) {
         const auto entries=recentEntriesForModal();
-
+        using ListLayout=desknx::ui::ModalListLayout;
         modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,25});
-        text(recentGamesOnly?"RECENT GAMES":"RECENTLY OPENED",266,104,3,WHITE,850);
-        roundRect(838,108,78,30,9,Color{49,52,61,255});
-        text("B BACK",850,118,1,WHITE,912);
-        roundRect(924,108,88,30,9,Color{10,132,255,255});
-        text("LAUNCH",936,118,1,Color{255,255,255,255},1006);
-        text("TAP TO SELECT     A / LAUNCH BUTTON TO START",282,153,1,MUTED,850);
+        const char* heading=recentGamesOnly
+            ?(languageRussian?"НЕДАВНИЕ ИГРЫ":"RECENT GAMES")
+            :(languageRussian?"НЕДАВНИЕ ЗАПУСКИ":"RECENTLY OPENED");
+        text(heading,266,104,3,WHITE,820);
+        const auto back=ListLayout::backButton;
+        roundRect(back.x,back.y,back.width,back.height,10,Color{49,52,61,255});
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+10,back.y+14,1,WHITE,back.x+back.width-5);
+        const auto primary=ListLayout::primaryButton;
+        roundRect(primary.x,primary.y,primary.width,primary.height,10,Color{10,132,255,255});
+        text(languageRussian?"ЗАПУСК":"LAUNCH",primary.x+10,primary.y+14,1,
+             Color{255,255,255,255},primary.x+primary.width-6);
+        text(languageRussian?"ВЫБЕРИТЕ СТРОКУ, ЗАТЕМ НАЖМИТЕ A ИЛИ «ЗАПУСК»":
+             "TAP A ROW, THEN PRESS A OR LAUNCH",282,153,1,MUTED,850);
         if(entries.empty()) {
-            text(recentGamesOnly?"NO RECENT GAMES YET":"NO RECENT LAUNCHES YET",310,245,2,WHITE,970);
-            text("LAUNCH AN APP TO SEE IT HERE",310,280,1,MUTED,970);
+            text(recentGamesOnly
+                 ?(languageRussian?"НЕДАВНИХ ИГР ПОКА НЕТ":"NO RECENT GAMES YET")
+                 :(languageRussian?"НЕДАВНИХ ЗАПУСКОВ ПОКА НЕТ":"NO RECENT LAUNCHES YET"),
+                 310,245,2,WHITE,970);
+            text(languageRussian?"ЗАПУСТИТЕ ИГРУ ИЛИ HOMEBREW, ЧТОБЫ ОНИ ПОЯВИЛИСЬ ЗДЕСЬ":
+                 "LAUNCH A GAME OR HOMEBREW APP TO SEE IT HERE",310,280,1,MUTED,970);
         } else {
             recentIndex=std::max(0,std::min(recentIndex,static_cast<int>(entries.size())-1));
-            const int visible=std::min(10,static_cast<int>(entries.size()));
+            recentOffset=ListLayout::offsetForSelection(recentIndex,recentOffset,
+                static_cast<int>(entries.size()));
+            const int visible=ListLayout::visibleCount(static_cast<int>(entries.size()),recentOffset);
             for(int row=0;row<visible;++row) {
-                const auto& entry=entries[static_cast<size_t>(row)];
-                const int yy=190+row*39;
-                if(row==recentIndex)roundRect(278,yy,724,35,9,Color{45,61,82,255});
-                Tile iconTile{entry.kind,entry.title,entry.data,0,0,1,1,row%12};
-                drawTileIcon(iconTile,290,yy+4,27,row==recentIndex);
-                text(entry.title,330,yy+8,2,row==recentIndex?Color{255,255,255,255}:MUTED,850);
-                text(entry.kind==Kind::Game?"GAME":"HOMEBREW",870,yy+11,1,
-                     row==recentIndex?BLUE:MUTED,990);
+                const int index=recentOffset+row;
+                const auto& entry=entries[static_cast<std::size_t>(index)];
+                const auto bounds=ListLayout::row(row);
+                roundRect(bounds.x,bounds.y+2,bounds.width,bounds.height-4,9,
+                    index==recentIndex?Color{45,61,82,255}:Color{22,31,44,210});
+                Tile iconTile{entry.kind,entry.title,entry.data,0,0,1,1,index%12};
+                drawTileIcon(iconTile,bounds.x+12,bounds.y+8,28,index==recentIndex);
+                text(entry.title,bounds.x+58,bounds.y+14,2,
+                    index==recentIndex?Color{255,255,255,255}:MUTED,850);
+                const char* kindLabel=entry.kind==Kind::Game
+                    ?(languageRussian?"ИГРА":"GAME"):"HOMEBREW";
+                text(kindLabel,bounds.x+592,bounds.y+15,1,
+                    index==recentIndex?BLUE:MUTED,bounds.x+bounds.width-12);
             }
         }
-        text("A  LAUNCH SELECTED     B  CLOSE",282,594,1,BLUE,850);
+        text(languageRussian?"A  ЗАПУСТИТЬ     B  НАЗАД":"A  LAUNCH SELECTED     B  BACK",
+             282,594,1,BLUE,850);
     }
     if(gSurfaceManager.contains(SurfaceId::Favorites)) {
         favoritesView=favoriteTiles();
-        if(favoritesView.empty())favoritesOpen=false;
-        else {
+        using ListLayout=desknx::ui::ModalListLayout;
+        modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,25});
+        textRole(languageRussian?"ИЗБРАННЫЕ ИГРЫ":"FAVORITE GAMES",
+            266,104,desknx::ui::TextRole::Heading,WHITE,820);
+        const auto back=ListLayout::backButton;
+        roundRect(back.x,back.y,back.width,back.height,10,Color{49,52,61,255});
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+10,back.y+14,1,WHITE,back.x+back.width-5);
+        const auto primary=ListLayout::primaryButton;
+        roundRect(primary.x,primary.y,primary.width,primary.height,10,Color{10,132,255,255});
+        const bool hasFavorites=!favoritesView.empty();
+        text(hasFavorites?(languageRussian?"ЗАПУСК":"LAUNCH"):
+             (languageRussian?"БИБЛИОТЕКА":"LIBRARY"),
+             primary.x+10,primary.y+14,1,Color{255,255,255,255},primary.x+primary.width-6);
+        if(!hasFavorites) {
+            text(favoriteTitleIds.empty()
+                 ?(languageRussian?"ЗДЕСЬ ПОКА НЕТ ИЗБРАННОГО":"NO FAVORITES YET")
+                 :(languageRussian?"ИЗБРАННЫЕ ИГРЫ ПОКА НЕ НАЙДЕНЫ В КАТАЛОГЕ":
+                   "FAVORITES ARE NOT IN THE CURRENT CATALOGUE"),
+                 310,245,2,WHITE,970);
+            text(languageRussian?"ОТКРОЙТЕ БИБЛИОТЕКУ И ОТМЕТЬТЕ ИГРЫ ЗВЁЗДОЧКОЙ":
+                 "OPEN THE LIBRARY AND MARK GAMES WITH THE STAR",310,280,1,MUTED,970);
+            text(languageRussian?"A  ОТКРЫТЬ БИБЛИОТЕКУ     B  НАЗАД":
+                 "A  OPEN LIBRARY     B  BACK",282,594,1,BLUE,850);
+        } else {
             favoritesIndex=std::max(0,std::min(favoritesIndex,
                 static_cast<int>(favoritesView.size())-1));
-    
-            modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,25});
-            textRole("FAVORITE GAMES",266,104,desknx::ui::TextRole::Heading,WHITE,850);
-            roundRect(838,108,78,30,9,Color{49,52,61,255});
-            text("B BACK",850,118,1,WHITE,912);
-            roundRect(924,108,88,30,9,Color{10,132,255,255});
-            text("LAUNCH",936,118,1,Color{255,255,255,255},1006);
-            text("A  LAUNCH     MINUS  REMOVE FROM FAVORITES",282,153,1,MUTED,850);
-            if(favoritesIndex<favoritesOffset)favoritesOffset=favoritesIndex;
-            if(favoritesIndex>=favoritesOffset+10)favoritesOffset=favoritesIndex-9;
-            const int visible=std::min(10,static_cast<int>(favoritesView.size())-favoritesOffset);
+            favoritesOffset=ListLayout::offsetForSelection(favoritesIndex,favoritesOffset,
+                static_cast<int>(favoritesView.size()));
+            const int visible=ListLayout::visibleCount(
+                static_cast<int>(favoritesView.size()),favoritesOffset);
             for(int row=0;row<visible;++row) {
                 const int index=favoritesOffset+row;
                 const auto& game=favoritesView[static_cast<std::size_t>(index)];
-                const int yy=190+row*39;
-                if(index==favoritesIndex)roundRect(278,yy,724,35,9,Color{45,61,82,255});
-                drawTileIcon(game,290,yy+4,27,index==favoritesIndex);
-                text(game.title,330,yy+8,2,index==favoritesIndex?Color{255,255,255,255}:MUTED,950);
-                text("★",970,yy+8,2,GREEN,996);
+                const auto bounds=ListLayout::row(row);
+                roundRect(bounds.x,bounds.y+2,bounds.width,bounds.height-4,9,
+                    index==favoritesIndex?Color{45,61,82,255}:Color{22,31,44,210});
+                drawTileIcon(game,bounds.x+12,bounds.y+8,28,index==favoritesIndex);
+                const auto remove=ListLayout::favoriteRemoveTarget(row);
+                text(game.title,bounds.x+58,bounds.y+14,2,
+                    index==favoritesIndex?Color{255,255,255,255}:MUTED,remove.x-8);
+                roundRect(remove.x+4,remove.y+4,remove.width-8,remove.height-8,9,
+                    index==favoritesIndex?Color{57,76,99,255}:Color{35,45,58,255});
+                drawSystemIcon(desknx::ui::IconId::StarFilled,
+                    remove.x+12,remove.y+12,20,GREEN);
             }
-            text(std::to_string(favoritesView.size())+" FAVORITES SAVED",
+            text(std::to_string(favoritesView.size())+
+                 (languageRussian?"  ИЗБРАННЫХ ИГР":"  FAVORITES SAVED"),
                  282,594,1,BLUE,850);
+            text(languageRussian?"A  ЗАПУСТИТЬ     MINUS  УБРАТЬ ИЗ ИЗБРАННОГО":
+                 "A  LAUNCH     MINUS  REMOVE FROM FAVORITES",650,594,1,BLUE,1120);
         }
     }
     if(gSurfaceManager.contains(SurfaceId::WidgetEditor)) {
@@ -6135,36 +6181,51 @@ void drawScreen() {
             270,608,1,MUTED,990);
     }
     if(gSurfaceManager.contains(SurfaceId::SystemMenu)) {
-
+        using ToolLayout=desknx::ui::ToolsMenuLayout;
         modalCard(110,104,1060,512,Color{17,24,36,255},Color{255,255,255,25});
-        textRole("TOOLS",146,130,desknx::ui::TextRole::Heading,WHITE,1020);
-        textBlock("Library, recent apps, widgets and system actions.",
+        textRole(languageRussian?"ИНСТРУМЕНТЫ":"TOOLS",146,130,
+            desknx::ui::TextRole::Heading,WHITE,1020);
+        textBlock(languageRussian?"Библиотека, недавние приложения, избранное и системные действия.":
+             "Library, recent apps, favorites and system actions.",
              148,168,desknx::ui::TextRole::Caption,MUTED,1020);
-        struct SystemTool { int x,y,icon; const char* title; const char* subtitle; };
+        struct SystemTool { desknx::ui::IconId icon; const char* title; const char* subtitle; };
         const SystemTool tools[]={
-            {156,218,4,"APP LIBRARY","INSTALLED GAMES AND HOMEBREW"},
-            {496,218,6,"RECENT","RECENTLY LAUNCHED APPS"},
-            {836,218,3,"POWER","SLEEP, REBOOT OR SHUT DOWN"},
-            {156,382,5,"EDIT MODE","MOVE AND RESIZE DESKTOP TILES"},
-            {496,382,0,"WIDGETS","ADD CLOCK, STORAGE AND SYSTEM INFO"},
-            {836,382,4,"NETWORK QUICK SETTINGS","WI-FI / AIRPLANE / BLUETOOTH"}
+            {desknx::ui::IconId::Library,languageRussian?"БИБЛИОТЕКА":"APP LIBRARY",
+             languageRussian?"УСТАНОВЛЕННЫЕ ИГРЫ И HOMEBREW":"INSTALLED GAMES AND HOMEBREW"},
+            {desknx::ui::IconId::Recent,languageRussian?"НЕДАВНИЕ":"RECENT",
+             languageRussian?"ПОСЛЕДНИЕ ЗАПУСКИ":"RECENTLY LAUNCHED APPS"},
+            {desknx::ui::IconId::Power,languageRussian?"ПИТАНИЕ":"POWER",
+             languageRussian?"СОН, ПЕРЕЗАГРУЗКА И ВЫКЛЮЧЕНИЕ":"SLEEP, REBOOT OR SHUT DOWN"},
+            {desknx::ui::IconId::Home,languageRussian?"РЕЖИМ РЕДАКТИРОВАНИЯ":"ARRANGE MODE",
+             languageRussian?"ПЕРЕМЕЩЕНИЕ И ИЗМЕНЕНИЕ ПЛИТОК":"MOVE AND RESIZE DESKTOP TILES"},
+            {desknx::ui::IconId::Sliders,languageRussian?"ВИДЖЕТЫ":"WIDGETS",
+             languageRussian?"ДОБАВИТЬ И НАСТРОИТЬ ВИДЖЕТЫ":"ADD AND CONFIGURE WIDGETS"},
+            {desknx::ui::IconId::Network,languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",
+             languageRussian?"СЕТЬ, ЗВУК И ЯРКОСТЬ":"NETWORK, SOUND AND BRIGHTNESS"},
+            {desknx::ui::IconId::Heart,languageRussian?"ИЗБРАННОЕ":"FAVORITES",
+             languageRussian?"СОХРАНЁННЫЕ ИГРЫ":"SAVED GAMES"},
+            {desknx::ui::IconId::Monitor,languageRussian?"ДИАГНОСТИКА":"DIAGNOSTICS",
+             languageRussian?"СОСТОЯНИЕ И ПРОИЗВОДИТЕЛЬНОСТЬ":"SYSTEM AND PERFORMANCE STATUS"}
         };
-        for(size_t toolIndex=0;toolIndex<sizeof(tools)/sizeof(tools[0]);++toolIndex) {
-            const auto& item=tools[toolIndex];
-            softCard(item.x,item.y,288,136,systemMenuIndex==static_cast<int>(toolIndex)?
-                Color{34,63,98,255}:Color{23,32,46,255},
-                systemMenuIndex==static_cast<int>(toolIndex)?
-                Color{91,157,238,115}:Color{255,255,255,18});
-            roundRect(item.x+14,item.y+14,54,54,16,
-                systemMenuIndex==static_cast<int>(toolIndex)?
-                Color{54,108,171,255}:Color{38,51,71,255});
-            drawSystemIcon(item.icon,item.x+25,item.y+25,32,Color{255,255,255,255});
-            text(item.title,item.x+82,item.y+23,2,WHITE,item.x+278);
-            text(item.subtitle,item.x+16,item.y+91,1,MUTED,item.x+278);
+        for(int index=0;index<ToolLayout::CardCount;++index) {
+            const auto& item=tools[index];
+            const auto bounds=ToolLayout::card(index);
+            const bool selected=systemMenuIndex==index;
+            softCard(bounds.x,bounds.y,bounds.width,bounds.height,
+                selected?Color{34,63,98,255}:Color{23,32,46,255},
+                selected?Color{91,157,238,115}:Color{255,255,255,18});
+            roundRect(bounds.x+12,bounds.y+14,54,54,16,
+                selected?Color{54,108,171,255}:Color{38,51,71,255});
+            drawSystemIcon(item.icon,bounds.x+23,bounds.y+25,32,Color{255,255,255,255});
+            text(item.title,bounds.x+76,bounds.y+22,2,WHITE,bounds.x+bounds.width-10);
+            text(item.subtitle,bounds.x+14,bounds.y+90,1,MUTED,bounds.x+bounds.width-10);
         }
-        roundRect(1058,136,82,34,10,Color{54,57,66,255});
-        text("B BACK",1074,147,1,WHITE,1130);
-        text("L3 OPEN TOOLS     A SELECT     TOUCH ANY CARD",148,568,1,BLUE,1120);
+        const auto back=ToolLayout::backButton;
+        roundRect(back.x,back.y,back.width,back.height,10,Color{54,57,66,255});
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+14,back.y+14,1,WHITE,back.x+back.width-6);
+        text(languageRussian?"L3 ИНСТРУМЕНТЫ     A ВЫБРАТЬ     КАСАНИЕ — ОТКРЫТЬ":
+             "L3 OPEN TOOLS     A SELECT     TOUCH A CARD",
+             148,568,1,BLUE,1120);
     }
     if(gSurfaceManager.contains(SurfaceId::LauncherSettings)) {
         modalCard(200,38,880,644,Color{17,24,36,255},Color{255,255,255,42});
@@ -7884,19 +7945,23 @@ void keyInput(u64 keys, bool fromRepeat) {
         if(keys&HidNpadButton_B){favoritesOpen=false;return;}
         favoritesView=favoriteTiles();
         const int count=static_cast<int>(favoritesView.size());
-        if(count<=0){favoritesOpen=false;return;}
+        if(count<=0) {
+            if(keys&HidNpadButton_A){favoritesOpen=false;openList();}
+            return;
+        }
         favoritesIndex=std::max(0,std::min(favoritesIndex,count-1));
         if(keys&HidNpadButton_Up)favoritesIndex=(favoritesIndex-1+count)%count;
         if(keys&HidNpadButton_Down)favoritesIndex=(favoritesIndex+1)%count;
-        if(favoritesIndex<favoritesOffset)favoritesOffset=favoritesIndex;
-        if(favoritesIndex>=favoritesOffset+10)favoritesOffset=favoritesIndex-9;
+        favoritesOffset=desknx::ui::ModalListLayout::offsetForSelection(
+            favoritesIndex,favoritesOffset,count);
         if(keys&HidNpadButton_Minus) {
             const Tile selected=favoritesView[static_cast<std::size_t>(favoritesIndex)];
             (void)toggleFavorite(selected);
             favoritesView=favoriteTiles();
-            favoritesIndex=std::min(favoritesIndex,std::max(0,static_cast<int>(favoritesView.size())-1));
-            if(favoritesIndex<favoritesOffset)favoritesOffset=favoritesIndex;
-            if(favoritesIndex>=favoritesOffset+10)favoritesOffset=favoritesIndex-9;
+            const int remaining=static_cast<int>(favoritesView.size());
+            favoritesIndex=remaining>0?std::min(favoritesIndex,remaining-1):0;
+            favoritesOffset=desknx::ui::ModalListLayout::offsetForSelection(
+                favoritesIndex,favoritesOffset,remaining);
             return;
         }
         if(keys&HidNpadButton_A&&favoritesIndex<count) {
@@ -8028,25 +8093,35 @@ void keyInput(u64 keys, bool fromRepeat) {
     }
     if(gSurfaceManager.isTop(SurfaceId::SystemMenu)) {
         if(keys&HidNpadButton_B){systemMenu=false;return;}
-        if(systemMenuIndex<0||systemMenuIndex>5)systemMenuIndex=0;
-        int row=systemMenuIndex/3;
-        int column=systemMenuIndex%3;
-        if(keys&HidNpadButton_Left)column=(column+2)%3;
-        if(keys&HidNpadButton_Right)column=(column+1)%3;
+        if(systemMenuIndex<0||systemMenuIndex>=desknx::ui::ToolsMenuLayout::CardCount)
+            systemMenuIndex=0;
+        int row=systemMenuIndex/4;
+        int column=systemMenuIndex%4;
+        if(keys&HidNpadButton_Left)column=(column+3)%4;
+        if(keys&HidNpadButton_Right)column=(column+1)%4;
         if(keys&HidNpadButton_Up||keys&HidNpadButton_Down)row=(row+1)%2;
-        systemMenuIndex=row*3+column;
+        systemMenuIndex=row*4+column;
         if(keys&HidNpadButton_A) {
             const int action=systemMenuIndex;
             systemMenu=false;
-            if(action==0)openList();
-            else if(action==1)openRecentAll();
-            else if(action==2){powerMenu=true;powerIndex=0;}
-            else if(action==3) {
-                editing=!editing;
-                if(!editing&&dragging){dragging=false;saveNow();}
-                setStatus(editing?"EDIT MODE ENABLED":"EDIT MODE CLOSED");
-            } else if(action==4)activateAppSettings(6);
-            else if(action==5)openQuickSettings();
+            switch(action) {
+                case 0: openList(); break;
+                case 1: openRecentAll(); break;
+                case 2: powerMenu=true;powerIndex=0;break;
+                case 3:
+                    editing=!editing;
+                    if(!editing&&dragging){dragging=false;saveNow();}
+                    setStatus(editing?"EDIT MODE ENABLED":"EDIT MODE CLOSED");
+                    break;
+                case 4: activateAppSettings(6); break;
+                case 5: openQuickSettings(); break;
+                case 6: openFavorites(); break;
+                case 7:
+                    diagnosticsOpen=true;
+                    refreshDiagnosticsSnapshot(true);
+                    break;
+                default: break;
+            }
         }
         return;
     }
@@ -8080,12 +8155,14 @@ void keyInput(u64 keys, bool fromRepeat) {
     if(gSurfaceManager.isTop(SurfaceId::RecentGames)) {
         if(keys&HidNpadButton_B){recentOpen=false;recentGamesOnly=false;return;}
         const auto entries=recentEntriesForModal();
-        if(entries.empty()){recentOpen=false;recentGamesOnly=false;return;}
+        if(entries.empty())return;
         recentIndex=std::max(0,std::min(recentIndex,static_cast<int>(entries.size())-1));
         if(keys&HidNpadButton_Up)
             recentIndex=(recentIndex-1+static_cast<int>(entries.size()))%static_cast<int>(entries.size());
         if(keys&HidNpadButton_Down)
             recentIndex=(recentIndex+1)%static_cast<int>(entries.size());
+        recentOffset=desknx::ui::ModalListLayout::offsetForSelection(
+            recentIndex,recentOffset,static_cast<int>(entries.size()));
         if(keys&HidNpadButton_A) {
             const HistoryEntry entry=entries[static_cast<size_t>(recentIndex)];
             recentOpen=false;
@@ -8337,6 +8414,51 @@ void openControllerSupport() {
 void touchInput(const SDL_Event&e) {
     using desknx::ui::SurfaceId;
     refreshSurfaceManager();
+    if(e.type==SDL_FINGERUP&&modalListTouchTracking&&
+       e.tfinger.fingerId==modalListTouchFingerId) {
+        const bool removeFavorite=modalListTouchMode==ModalListTouchMode::RemoveFavorite&&
+            !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::Favorites);
+        const int removeIndex=modalListTouchStartIndex;
+        modalListTouchTracking=false;
+        modalListTouchMoved=false;
+        modalListTouchMode=ModalListTouchMode::None;
+        if(removeFavorite) {
+            favoritesView=favoriteTiles();
+            if(removeIndex>=0&&static_cast<std::size_t>(removeIndex)<favoritesView.size()) {
+                (void)toggleFavorite(favoritesView[static_cast<std::size_t>(removeIndex)]);
+                favoritesView=favoriteTiles();
+                const int count=static_cast<int>(favoritesView.size());
+                favoritesIndex=count>0?std::min(removeIndex,count-1):0;
+                favoritesOffset=desknx::ui::ModalListLayout::offsetForSelection(
+                    favoritesIndex,favoritesOffset,count);
+            }
+        }
+        return;
+    }
+    if(e.type==SDL_FINGERMOTION&&modalListTouchTracking&&
+       e.tfinger.fingerId==modalListTouchFingerId) {
+        const int y=static_cast<int>(e.tfinger.y*SH);
+        const int delta=modalListTouchStartY-y;
+        if(std::abs(delta)>=14)modalListTouchMoved=true;
+        if(modalListTouchMoved) {
+            const int steps=delta/desknx::ui::ModalListLayout::RowStep;
+            if(modalListTouchMode==ModalListTouchMode::Recent&&
+               gSurfaceManager.isTop(SurfaceId::RecentGames)) {
+                const int count=static_cast<int>(recentEntriesForModal().size());
+                recentIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+steps)):0;
+                recentOffset=desknx::ui::ModalListLayout::offsetForSelection(
+                    recentIndex,recentOffset,count);
+            } else if((modalListTouchMode==ModalListTouchMode::Favorites||
+                      modalListTouchMode==ModalListTouchMode::RemoveFavorite)&&
+                      gSurfaceManager.isTop(SurfaceId::Favorites)) {
+                const int count=static_cast<int>(favoriteTiles().size());
+                favoritesIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+steps)):0;
+                favoritesOffset=desknx::ui::ModalListLayout::offsetForSelection(
+                    favoritesIndex,favoritesOffset,count);
+            }
+        }
+        return;
+    }
     if(gSurfaceManager.isTop(SurfaceId::Nextendo)) {
         if(e.type==SDL_FINGERDOWN) {
             const int x=static_cast<int>(e.tfinger.x*SW);
@@ -8394,12 +8516,16 @@ void touchInput(const SDL_Event&e) {
             const int x=static_cast<int>(e.tfinger.x*SW);
             const int y=static_cast<int>(e.tfinger.y*SH);
             favoritesView=favoriteTiles();
-            if(x>=838&&x<=916&&y>=104&&y<=150) {
+            const auto& layout=desknx::ui::ModalListLayout{};
+            if(layout.backButton.contains(x,y)) {
                 favoritesOpen=false;
                 return;
             }
-            if(x>=924&&x<=1012&&y>=104&&y<=150) {
-                if(!favoritesView.empty()) {
+            if(layout.primaryButton.contains(x,y)) {
+                if(favoritesView.empty()) {
+                    favoritesOpen=false;
+                    openList();
+                } else {
                     favoritesIndex=std::max(0,std::min(favoritesIndex,
                         static_cast<int>(favoritesView.size())-1));
                     const Tile selected=favoritesView[static_cast<std::size_t>(favoritesIndex)];
@@ -8408,18 +8534,18 @@ void touchInput(const SDL_Event&e) {
                 }
                 return;
             }
-            if(y>=190&&y<580&&x>=278&&x<=1002) {
-                const int row=(y-190)/39;
-                if(row>=0&&static_cast<std::size_t>(row)<favoritesView.size()) {
-                    favoritesIndex=row;
-                    if(x>=940) {
-                        const Tile selected=favoritesView[static_cast<std::size_t>(row)];
-                        (void)toggleFavorite(selected);
-                        favoritesView=favoriteTiles();
-                        favoritesIndex=std::min(favoritesIndex,
-                            std::max(0,static_cast<int>(favoritesView.size())-1));
-                    }
-                }
+            const int index=desknx::ui::ModalListLayout::itemIndexAt(
+                x,y,favoritesOffset,static_cast<int>(favoritesView.size()));
+            if(index>=0) {
+                favoritesIndex=index;
+                modalListTouchTracking=true;
+                modalListTouchMoved=false;
+                modalListTouchFingerId=e.tfinger.fingerId;
+                modalListTouchStartY=y;
+                modalListTouchStartIndex=index;
+                const int row=desknx::ui::ModalListLayout::visibleRowAt(x,y);
+                modalListTouchMode=desknx::ui::ModalListLayout::favoriteRemoveTarget(row).contains(x,y)
+                    ?ModalListTouchMode::RemoveFavorite:ModalListTouchMode::Favorites;
             }
         }
         return;
@@ -8634,19 +8760,16 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::SystemMenu)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=1058&&x<=1140&&y>=136&&y<=170){systemMenu=false;return;}
-        if(y>=218&&y<354) {
-            if(x>=156&&x<444)systemMenuIndex=0;
-            else if(x>=496&&x<784)systemMenuIndex=1;
-            else if(x>=836&&x<1124)systemMenuIndex=2;
-            else return;
-        } else if(y>=382&&y<518) {
-            if(x>=156&&x<444)systemMenuIndex=3;
-            else if(x>=496&&x<784)systemMenuIndex=4;
-            else if(x>=836&&x<1124)systemMenuIndex=5;
-            else return;
-        } else return;
-        keyInput(HidNpadButton_A,false);
+        const auto action=desknx::ui::ToolsMenuLayout::actionAt(x,y);
+        if(action==desknx::ui::ToolMenuAction::Back) {
+            systemMenu=false;
+            return;
+        }
+        const int index=desknx::ui::ToolsMenuLayout::indexForAction(action);
+        if(index>=0) {
+            systemMenuIndex=index;
+            keyInput(HidNpadButton_A,false);
+        }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::WorkspacePicker)) {
@@ -8735,21 +8858,30 @@ void touchInput(const SDL_Event&e) {
         if(e.type==SDL_FINGERDOWN) {
             const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
             const auto entries=recentEntriesForModal();
-            if(x>=838&&x<=916&&y>=104&&y<=150) {
+            const auto& layout=desknx::ui::ModalListLayout{};
+            if(layout.backButton.contains(x,y)) {
                 recentOpen=false;
                 recentGamesOnly=false;
-            } else if(x>=924&&x<=1012&&y>=104&&y<=150) {
+            } else if(layout.primaryButton.contains(x,y)) {
                 if(!entries.empty()) {
                     recentIndex=std::max(0,std::min(recentIndex,static_cast<int>(entries.size())-1));
-                    const HistoryEntry entry=entries[static_cast<size_t>(recentIndex)];
+                    const HistoryEntry entry=entries[static_cast<std::size_t>(recentIndex)];
                     recentOpen=false;
                     recentGamesOnly=false;
                     launch(Tile{entry.kind,entry.title,entry.data,0,0,1,1,0});
                 }
-            } else if(y>=190&&y<580&&!entries.empty()) {
-                const int index=(y-190)/39;
-                if(index>=0&&static_cast<size_t>(index)<entries.size())
+            } else {
+                const int index=desknx::ui::ModalListLayout::itemIndexAt(
+                    x,y,recentOffset,static_cast<int>(entries.size()));
+                if(index>=0) {
                     recentIndex=index;
+                    modalListTouchTracking=true;
+                    modalListTouchMoved=false;
+                    modalListTouchFingerId=e.tfinger.fingerId;
+                    modalListTouchStartY=y;
+                    modalListTouchStartIndex=index;
+                    modalListTouchMode=ModalListTouchMode::Recent;
+                }
             }
         }
         return;

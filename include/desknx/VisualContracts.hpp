@@ -351,6 +351,80 @@ struct WidgetEditorLayout {
     }
 };
 
+enum class ToolMenuAction : std::uint8_t {
+    None, Library, Recent, Power, Arrange, Widgets, QuickSettings, Favorites, Diagnostics, Back
+};
+
+// The Tools menu is a 4x2 grid. Card paint and touch hit areas are identical.
+struct ToolsMenuLayout {
+    static constexpr int CardCount=8;
+    static constexpr ChromeRect backButton{1050,130,96,44};
+    static constexpr ChromeRect card(int index) noexcept {
+        if(index<0||index>=CardCount)return {};
+        return {136+(index%4)*256,218+(index/4)*164,244,136};
+    }
+    static constexpr int indexForAction(ToolMenuAction action) noexcept {
+        const int value=static_cast<int>(action);
+        return value>=static_cast<int>(ToolMenuAction::Library)&&
+               value<=static_cast<int>(ToolMenuAction::Diagnostics)?value-1:-1;
+    }
+    static constexpr ToolMenuAction actionForIndex(int index) noexcept {
+        return index>=0&&index<CardCount
+            ?static_cast<ToolMenuAction>(index+1):ToolMenuAction::None;
+    }
+    static constexpr ToolMenuAction actionAt(int x,int y) noexcept {
+        if(backButton.contains(x,y))return ToolMenuAction::Back;
+        for(int index=0;index<CardCount;++index)
+            if(card(index).contains(x,y))return actionForIndex(index);
+        return ToolMenuAction::None;
+    }
+};
+
+// Recent and Favorites share one list contract. A painted row is also its
+// full 44 px touch target; the Favorites remove target is nested inside it.
+struct ModalListLayout {
+    static constexpr int FirstRowY=178;
+    static constexpr int RowHeight=44;
+    static constexpr int RowStep=44;
+    static constexpr int VisibleRows=9;
+    static constexpr ChromeRect list{278,FirstRowY,724,VisibleRows*RowStep};
+    static constexpr ChromeRect backButton{838,106,78,44};
+    static constexpr ChromeRect primaryButton{924,106,88,44};
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {list.x,FirstRowY+visibleRow*RowStep,list.width,RowHeight};
+    }
+    static constexpr ChromeRect favoriteRemoveTarget(int visibleRow) noexcept {
+        const auto bounds=row(visibleRow);
+        if(bounds.width==0)return {};
+        return {bounds.x+bounds.width-44,bounds.y,44,44};
+    }
+    static constexpr int visibleRowAt(int x,int y) noexcept {
+        if(!list.contains(x,y))return -1;
+        const int index=(y-FirstRowY)/RowStep;
+        return index>=0&&index<VisibleRows?index:-1;
+    }
+    static constexpr int itemIndexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int rowIndex=visibleRowAt(x,y);
+        if(rowIndex<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+rowIndex;
+        return index<itemCount?index:-1;
+    }
+    static constexpr int visibleCount(int itemCount,int offset) noexcept {
+        if(itemCount<=0||offset<0||offset>=itemCount)return 0;
+        const int remaining=itemCount-offset;
+        return remaining<VisibleRows?remaining:VisibleRows;
+    }
+    static constexpr int offsetForSelection(int selected,int offset,int itemCount) noexcept {
+        if(itemCount<=VisibleRows||itemCount<=0)return 0;
+        const int maximumOffset=itemCount-VisibleRows;
+        int result=offset<0?0:(offset>maximumOffset?maximumOffset:offset);
+        if(selected<result)result=selected;
+        else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
+        return result<0?0:(result>maximumOffset?maximumOffset:result);
+    }
+};
+
 enum class WorkspaceDockAction { None,SelectWorkspace,AddWorkspace,OpenWorkspaceMenu,OpenWorkspacePicker,ToggleEditMode };
 
 struct ConfirmationDialogLayout {

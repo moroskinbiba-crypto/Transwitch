@@ -448,3 +448,15 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Added geometry regression tests and registered them in the standalone and experimental HOME CI workflows.
 - No changes to application launch, catalogue model, widget configuration format or controller bindings. Hardware touch validation is still required.
 - Branch: `ux-stage-4-library-widget-touch-parity`, based on UX Stage 3 branch; no changes to `main`.
+
+
+## UX Stage 5 — Tools and modal list parity — 3 December 2026
+
+- Expanded Tools into a 4×2 grid of eight existing destinations, adding direct Favorites and Runtime Diagnostics access without inventing new backend features.
+- Added shared `ToolsMenuLayout` and `ModalListLayout` contracts and host coverage for card positions, action mapping, row hitboxes, empty gaps, visible-index mapping and scrolling.
+- Fixed the Favorites touch offset bug: taps after scrolling previously addressed the unscrolled list index. Recent now uses the same explicit viewport/offset model.
+- Increased Recent and Favorites row targets from 39 px to 44 px. Both surfaces now share a nine-row viewport; touch swipe updates the same selected item as D-pad navigation.
+- Made Favorites empty state reachable from Tools and added a clear Open Library action. Touch star removal commits on finger-up, so a swipe starting on the remove control does not trigger an unintended removal.
+- Localized the updated Tools, Recent and Favorites text in Russian and English.
+- No changes to launch semantics, installed content, history format, favorites persistence format, workspace model, system backend or render-loop I/O.
+- Branch: `ux-stage-5-tools-modal-lists`, based on UX Stage 4. No changes to `main`. CI and physical Switch verification are pending.
