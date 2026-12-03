@@ -8,8 +8,8 @@ int main() {
 
     assert(Layout::CategoryCount==4);
     assert(Layout::VisibleRows==8);
-    const int expectedCounts[]={11,3,2,3};
-    std::array<bool,19> seen{};
+    const int expectedCounts[]={11,4,2,3};
+    std::array<bool,20> seen{};
     for(int category=0;category<Layout::CategoryCount;++category) {
         assert(Layout::itemCount(category)==expectedCounts[category]);
         const auto tab=Layout::categoryTab(category);
@@ -32,10 +32,13 @@ int main() {
 
     assert(Layout::settingIndex(0,0)==0&&Layout::settingIndex(0,10)==18);
     assert(Layout::settingIndex(1,0)==6&&Layout::settingIndex(1,2)==8);
+    assert(Layout::settingIndex(1,3)==19);
+    assert(Layout::localIndex(1,19)==3);
     assert(Layout::settingIndex(2,0)==5&&Layout::settingIndex(2,1)==9);
     assert(Layout::settingIndex(3,0)==11&&Layout::settingIndex(3,2)==10);
     assert(Layout::localIndex(3,13)==1);
     assert(Layout::localIndex(0,13)==-1);
+    assert(Layout::localIndex(0,19)==-1);
     assert(Layout::settingIndex(0,11)==-1);
 
     for(int row=0;row<Layout::VisibleRows;++row) {
@@ -65,7 +68,7 @@ int main() {
     assert(Layout::offsetForSelection(10,0,0)==3);
     assert(Layout::visibleCount(0,0)==8);
     assert(Layout::visibleCount(0,8)==3);
-    assert(Layout::visibleCount(1,0)==3);
+    assert(Layout::visibleCount(1,0)==4);
     assert(Layout::visibleCount(2,0)==2);
     assert(Layout::visibleCount(3,0)==3);
     assert(Layout::visibleCount(3,3)==0);

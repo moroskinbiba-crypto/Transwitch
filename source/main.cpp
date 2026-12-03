@@ -6307,7 +6307,7 @@ void drawScreen() {
             "STEAMGRIDDB API KEY","ADD WIDGET","WORKSPACE MANAGEMENT","ARRANGE MODE",
             "RESCAN LIBRARY","RESET APPEARANCE","LANGUAGE","ICON STYLE",
             "RUNTIME DIAGNOSTICS","HEADER STYLE","DOCK STYLE","SURFACE OPACITY",
-            "SELECTION EFFECT","MOTION MODE"
+            "SELECTION EFFECT","MOTION MODE","CURRENT WORKSPACE"
         };
         const char* actionsRu[]={
             "ОБОИ ЛАУНЧЕРА","ПОЛЬЗОВАТЕЛЬСКИЙ ШРИФТ","НАБОР ЗНАЧКОВ","ТЕМА",
@@ -6315,7 +6315,8 @@ void drawScreen() {
             "УПРАВЛЕНИЕ РАБОЧИМИ СТОЛАМИ","РЕЖИМ РЕДАКТИРОВАНИЯ",
             "ОБНОВИТЬ БИБЛИОТЕКУ","СБРОСИТЬ ОФОРМЛЕНИЕ","ЯЗЫК",
             "СТИЛЬ ЗНАЧКОВ","ДИАГНОСТИКА","СТИЛЬ ШАПКИ","СТИЛЬ ДОКА",
-            "ПРОЗРАЧНОСТЬ","ЭФФЕКТ ВЫДЕЛЕНИЯ","РЕЖИМ АНИМАЦИИ"
+            "ПРОЗРАЧНОСТЬ","ЭФФЕКТ ВЫДЕЛЕНИЯ","РЕЖИМ АНИМАЦИИ",
+            "ТЕКУЩИЙ РАБОЧИЙ СТОЛ"
         };
         const char* iconStylesEn[]={"CLEAN SVG","SOFT SVG","SVG BADGE"};
         const char* iconStylesRu[]={"ЧИСТЫЕ SVG","МЯГКИЕ SVG","SVG С ПОДЛОЖКОЙ"};
@@ -6369,6 +6370,10 @@ void drawScreen() {
                         static_cast<int>(gMotionController.mode())));
                     return languageRussian?motionModesRu[index]:motionModesEn[index];
                 }
+                case 19:
+                    if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))
+                        return languageRussian?"НЕДОСТУПЕН":"UNAVAILABLE";
+                    return desks[static_cast<std::size_t>(deskIndex)].name;
                 default:return {};
             }
         };
@@ -6398,6 +6403,8 @@ void drawScreen() {
                 destructive?Color{255,151,145,255}:
                     (themeOwned?MUTED:(selected?BLUE:Color{190,204,220,255})),
                 SettingsLayout::ValueTextRight);
+            if(setting==19)
+                text(">",1002,bounds.y+13,2,BLUE,1028);
             if(SettingsLayout::hasCarousel(setting,themeIndex)) {
                 const auto previous=SettingsLayout::decrementButton(row);
                 const auto next=SettingsLayout::incrementButton(row);
@@ -6423,7 +6430,12 @@ void drawScreen() {
                 languageRussian?"СЛУЖБА ИГР НЕДОСТУПНА":"GAME SERVICE OFFLINE";
             else statusLine=languageRussian?"БИБЛИОТЕКА ГОТОВА":"LIBRARY READY";
         } else if(category==static_cast<int>(desknx::ui::SettingsCategory::Workspace)) {
-            statusLine=std::to_string(desks.size())+
+            const std::string activeName=
+                deskIndex>=0&&deskIndex<static_cast<int>(desks.size())
+                    ?desks[static_cast<std::size_t>(deskIndex)].name
+                    :(languageRussian?"НЕДОСТУПЕН":"UNAVAILABLE");
+            statusLine=(languageRussian?"АКТИВЕН: ":"ACTIVE: ")+activeName+" / "+
+                std::to_string(desks.size())+
                 (languageRussian?" РАБОЧИХ СТОЛОВ":" WORKSPACES");
         } else if(category==static_cast<int>(desknx::ui::SettingsCategory::Appearance)) {
             statusLine=languageRussian?"НАСТРОЙКИ ОФОРМЛЕНИЯ":"APPEARANCE OPTIONS";
@@ -7757,7 +7769,7 @@ void selectAppSettingsCategory(int category) {
 }
 
 void activateAppSettings(int action) {
-    if(action==6||action==7)appSettingsMenu=false;
+    if(action==6||action==7||action==19)appSettingsMenu=false;
     switch(action) {
         case 0: openMediaPicker(MediaPickerType::Wallpaper); break;
         case 1: openMediaPicker(MediaPickerType::Font); break;
@@ -7829,6 +7841,13 @@ void activateAppSettings(int action) {
         case 13:
             diagnosticsOpen=true;
             refreshDiagnosticsSnapshot(true);
+            break;
+        case 19:
+            workspaceSettingsMenu=true;
+            workspaceSettingsIndex=0;
+            setStatus(languageRussian
+                ?"НАСТРОЙКИ ТЕКУЩЕГО РАБОЧЕГО СТОЛА"
+                :"CURRENT WORKSPACE SETTINGS");
             break;
         default: break;
     }

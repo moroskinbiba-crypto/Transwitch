@@ -465,7 +465,8 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 ## UX Stage 6 — Categorized Settings — 3 December 2026
 
 - Replaced the flat 19-row Settings screen with Appearance, Workspaces, Library & Artwork and System categories while preserving every existing setting ID and action.
-- Added a one-to-one category mapping contract and tests covering all 19 settings, category counts, tab and row hit regions, scrolling and carousel availability by theme.
+- Added a one-to-one category mapping contract and tests covering all 19 existing settings, the in-memory current-workspace personalization shortcut, category counts, tab and row hit regions, scrolling and carousel availability by theme.
+- Added the active workspace name to the Workspaces category and a direct route to the current workspace's existing personalization screen, without removing Workspace Management.
 - Added category switching with controller L/R, row navigation with D-pad, value changes with Left/Right, and the same row actions on touch.
 - Added finger-owned Settings swipe scrolling and deferred row activation until finger-up to avoid launching pickers when a gesture begins as a scroll.
 - Kept Settings as the parent behind Media Picker and Runtime Diagnostics; the existing Library and Workspace Management routes still replace it because their established paint ordering puts those surfaces beneath the Settings renderer.

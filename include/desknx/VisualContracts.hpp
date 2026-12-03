@@ -280,7 +280,7 @@ struct SettingsCategoryLayout {
     static constexpr int itemCount(int category) noexcept {
         switch(static_cast<SettingsCategory>(category)) {
             case SettingsCategory::Appearance:return 11;
-            case SettingsCategory::Workspace:return 3;
+            case SettingsCategory::Workspace:return 4;
             case SettingsCategory::LibraryArtwork:return 2;
             case SettingsCategory::System:return 3;
         }
@@ -300,6 +300,7 @@ struct SettingsCategoryLayout {
             case SettingsCategory::Workspace:
                 switch(localIndex) {
                     case 0:return 6; case 1:return 7; case 2:return 8;
+                    case 3:return 19; // In-memory shortcut to active workspace personalization.
                     default:return -1;
                 }
             case SettingsCategory::LibraryArtwork:
