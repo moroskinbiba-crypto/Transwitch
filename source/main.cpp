@@ -7919,7 +7919,7 @@ void keyInput(u64 keys, bool fromRepeat) {
     // A live touch gesture owns focus until its initiating finger is released.
     // This prevents controller buttons from closing the menu or mutating the
     // workspace midway through a touch selection/drag.
-    if(touchPressActive||catalogueTouchActive)return;
+    if(touchPressActive||catalogueTouchActive||modalListTouchTracking)return;
     if(gSurfaceManager.isTop(SurfaceId::QuickSettings)) {
         if(keys&HidNpadButton_B){closeQuickSettings();return;}
         if(keys&HidNpadButton_Up)quickSettingsIndex=(quickSettingsIndex+4)%5;
@@ -8414,6 +8414,11 @@ void openControllerSupport() {
 void touchInput(const SDL_Event&e) {
     using desknx::ui::SurfaceId;
     refreshSurfaceManager();
+    // The finger that began a list gesture exclusively owns touch input until
+    // release. A second finger must not activate a toolbar or another row.
+    if(modalListTouchTracking&&
+       (e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
+       e.tfinger.fingerId!=modalListTouchFingerId)return;
     if(e.type==SDL_FINGERUP&&modalListTouchTracking&&
        e.tfinger.fingerId==modalListTouchFingerId) {
         const bool removeFavorite=modalListTouchMode==ModalListTouchMode::RemoveFavorite&&
