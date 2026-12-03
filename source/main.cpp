@@ -5590,7 +5590,7 @@ void drawScreen() {
             listOffset=desknx::library_grid::offsetForSelection(
                 listIndex,static_cast<int>(available.size()));
         }
-        roundRect(mx+20,my+110,744,410,16,Color{13,19,29,255});
+        roundRect(mx+20,my+122,744,398,16,Color{13,19,29,255});
         if(!catalogCompleteNow&&available.empty()) {
             text("PREPARING YOUR LIBRARY",mx+42,my+150,2,WHITE,mx+720);
             text("The first scan reads installed apps and SD-card homebrew.",
