@@ -45,11 +45,19 @@ Game detail actions support persistent Rename and Choose icon. Rename is stored 
 Search, filter, sort and rescan actions remain available. Scanning stays asynchronous and does not delay the first desktop frame. Game occupied-size data is collected in the background and stored in the catalogue cache; live player counts use the existing Nextendo feed and show UNKNOWN rather than inventing zero when the feed is stale or the title is not listed.
 
 ## Settings
-Launcher Settings is currently a scrollable 19-row list, with eight rows visible at a time. Controller Up/Down moves the selected row; Left/Right changes adjustable values; A activates the selected row; B closes Settings.
 
-Theme, accent, icon style, SOCOMA surface opacity, selection style and motion mode expose visible previous/next touch arrows. Each arrow has a 44×44 input target, while its smaller painted button remains inside the existing row. A tap elsewhere on an adjustable row retains the existing one-step-forward shortcut. The touch target and painted control geometry come from the same `LauncherSettingsLayout` contract and are checked by host tests.
+Launcher Settings is divided into four categories: Appearance, Workspaces, Library & Artwork, and System. The setting IDs and their existing actions are retained; only their navigation and presentation are grouped.
 
-The settings list is not yet divided into category tabs; do not describe it as a grouped settings screen until that follow-up is implemented. The API key is stored locally in settings.ini as plaintext and is not sent anywhere yet; remote SteamGridDB artwork lookup is a later integration step.
+- Appearance: global wallpaper, custom font, icon pack, theme, accent colour, icon style, theme-owned header/dock styles, surface opacity, selection effect and motion mode.
+- Workspaces: add widget, workspace management, Arrange Mode and the active workspace name with a direct route to its personal settings. Returning from that screen restores the category and selected row.
+- Library & Artwork: SteamGridDB API key and library rescan.
+- System: language, runtime diagnostics and Reset Appearance.
+
+Controller L/R switches category; Up/Down moves within the selected category; Left/Right changes an adjustable value; A opens the selected action; B closes Settings. Touch category tabs switch groups. The settings list supports finger-owned vertical swipe selection; row taps activate on finger-up so beginning a scroll over an action does not open it accidentally.
+
+The shared `SettingsCategoryLayout` contract defines tab, row, carousel and scroll geometry for both rendering and touch handling. Normal touch targets are 44×44 px; row gaps reject taps. Fixed-by-theme controls are displayed as read-only values. Reset Appearance opens a separate confirmation with Cancel as initial controller focus and explicitly states that desktop layout, installed games, launch history, favorites and user files remain untouched.
+
+Settings remains behind Media Picker and Runtime Diagnostics when those child screens are opened from a setting. Library and Workspace Menu replace it because those surfaces are painted earlier in the current screen composition. The API key remains local in settings.ini; it is not exposed or transmitted by this settings screen.
 
 ## Constraints
 The catalogue cache schema is now DESKNXCAT5 to store per-game occupied size. Custom game display names are stored separately in cache/game-overrides.tsv and individual game art in media/game-icons/. The existing asynchronous artwork cache and image-fit pipeline are reused. MP4/video wallpaper, animated covers, weather and temperature widgets remain unexposed until a decoder/platform API/network design is validated.

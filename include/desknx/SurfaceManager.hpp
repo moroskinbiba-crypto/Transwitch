@@ -25,6 +25,7 @@ enum class SurfaceId : std::uint8_t {
     Nextendo,
     SteamGridDb,
     QuickSettings,
+    ResetAppearanceConfirmation,
 };
 
 struct SurfaceEntry {

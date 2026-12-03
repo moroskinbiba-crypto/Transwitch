@@ -226,6 +226,134 @@ struct LauncherSettingsLayout {
 };
 
 
+enum class SettingsCategory : std::uint8_t {
+    Appearance, Workspace, LibraryArtwork, System
+};
+
+struct SettingsCategoryLayout {
+    static constexpr int CategoryCount=4;
+    static constexpr int VisibleRows=8;
+    static constexpr int FirstRowX=424;
+    static constexpr int FirstRowY=176;
+    static constexpr int RowStep=48;
+    static constexpr int RowHeight=44;
+    static constexpr int RowWidth=616;
+    static constexpr int ValueTextRight=920;
+    static constexpr ChromeRect backButton{936,60,104,48};
+
+    static constexpr ChromeRect categoryTab(int category) noexcept {
+        if(category<0||category>=CategoryCount)return {};
+        return {232,176+category*88,168,72};
+    }
+    static constexpr int categoryAt(int x,int y) noexcept {
+        for(int category=0;category<CategoryCount;++category)
+            if(categoryTab(category).contains(x,y))return category;
+        return -1;
+    }
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {FirstRowX,FirstRowY+visibleRow*RowStep,RowWidth,RowHeight};
+    }
+    static constexpr ChromeRect decrementTarget(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {930,FirstRowY+visibleRow*RowStep,44,44};
+    }
+    static constexpr ChromeRect incrementTarget(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {978,FirstRowY+visibleRow*RowStep,44,44};
+    }
+    static constexpr ChromeRect decrementButton(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {934,FirstRowY+visibleRow*RowStep+4,36,36};
+    }
+    static constexpr ChromeRect incrementButton(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {982,FirstRowY+visibleRow*RowStep+4,36,36};
+    }
+    static constexpr int visibleRowAt(int x,int y) noexcept {
+        if(x<FirstRowX||x>=FirstRowX+RowWidth||
+           y<FirstRowY||y>=FirstRowY+VisibleRows*RowStep)return -1;
+        const int rowIndex=(y-FirstRowY)/RowStep;
+        return rowIndex>=0&&rowIndex<VisibleRows&&
+            y<FirstRowY+rowIndex*RowStep+RowHeight?rowIndex:-1;
+    }
+    static constexpr int itemCount(int category) noexcept {
+        switch(static_cast<SettingsCategory>(category)) {
+            case SettingsCategory::Appearance:return 11;
+            case SettingsCategory::Workspace:return 4;
+            case SettingsCategory::LibraryArtwork:return 2;
+            case SettingsCategory::System:return 3;
+        }
+        return 0;
+    }
+    static constexpr int settingIndex(int category,int localIndex) noexcept {
+        if(localIndex<0||localIndex>=itemCount(category))return -1;
+        switch(static_cast<SettingsCategory>(category)) {
+            case SettingsCategory::Appearance:
+                switch(localIndex) {
+                    case 0:return 0; case 1:return 1; case 2:return 2;
+                    case 3:return 3; case 4:return 4; case 5:return 12;
+                    case 6:return 14; case 7:return 15; case 8:return 16;
+                    case 9:return 17; case 10:return 18;
+                    default:return -1;
+                }
+            case SettingsCategory::Workspace:
+                switch(localIndex) {
+                    case 0:return 19; // Lead with context and a direct route to active workspace settings.
+                    case 1:return 6; case 2:return 7; case 3:return 8;
+                    default:return -1;
+                }
+            case SettingsCategory::LibraryArtwork:
+                switch(localIndex) {
+                    case 0:return 5; case 1:return 9;
+                    default:return -1;
+                }
+            case SettingsCategory::System:
+                switch(localIndex) {
+                    case 0:return 11; case 1:return 13; case 2:return 10;
+                    default:return -1;
+                }
+        }
+        return -1;
+    }
+    static constexpr int localIndex(int category,int setting) noexcept {
+        for(int local=0;local<itemCount(category);++local)
+            if(settingIndex(category,local)==setting)return local;
+        return -1;
+    }
+    static constexpr int itemIndexAt(int x,int y,int category,int offset) noexcept {
+        const int rowIndex=visibleRowAt(x,y);
+        if(rowIndex<0||offset<0)return -1;
+        const int local=offset+rowIndex;
+        return local<itemCount(category)?local:-1;
+    }
+    static constexpr int visibleCount(int category,int offset) noexcept {
+        const int count=itemCount(category);
+        if(count<=0||offset<0||offset>=count)return 0;
+        const int remaining=count-offset;
+        return remaining<VisibleRows?remaining:VisibleRows;
+    }
+    static constexpr int offsetForSelection(int selected,int offset,int category) noexcept {
+        const int count=itemCount(category);
+        if(count<=VisibleRows||count<=0)return 0;
+        const int maximumOffset=count-VisibleRows;
+        int result=offset<0?0:(offset>maximumOffset?maximumOffset:offset);
+        if(selected<result)result=selected;
+        else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
+        return result<0?0:(result>maximumOffset?maximumOffset:result);
+    }
+    static constexpr bool hasCarousel(int setting,int themeIndex) noexcept {
+        return setting==3||setting==4||setting==12||setting==17||setting==18||
+               (setting==16&&themeIndex==1);
+    }
+};
+
+struct ResetAppearanceConfirmationLayout {
+    static constexpr ChromeRect surface{318,205,644,310};
+    static constexpr ChromeRect confirmButton{354,426,258,48};
+    static constexpr ChromeRect cancelButton{632,426,294,48};
+};
+
 enum class LibraryToolbarAction : std::uint8_t {
     None, Search, Sort, Filter, ClearSearch, Rescan, Close, Add
 };

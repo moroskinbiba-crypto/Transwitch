@@ -341,6 +341,11 @@ std::vector<Tile> favoritesView;
 bool favoritesOpen=false, recentGamesOnly=false, gameLibraryMode=false;
 int favoritesIndex=0, favoritesOffset=0;
 enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite };
+enum class SettingsTouchMode : std::uint8_t { None, Row, Decrease, Increase };
+bool settingsTouchTracking=false,settingsTouchMoved=false;
+SDL_FingerID settingsTouchFingerId=0;
+int settingsTouchStartX=0,settingsTouchStartY=0,settingsTouchStartLocal=0,settingsTouchSetting=-1;
+SettingsTouchMode settingsTouchMode=SettingsTouchMode::None;
 bool modalListTouchTracking=false,modalListTouchMoved=false;
 SDL_FingerID modalListTouchFingerId=0;
 int modalListTouchStartY=0,modalListTouchStartIndex=0;
@@ -410,7 +415,10 @@ int touchDragOffsetX=0, touchDragOffsetY=0;
 int catalogueTouchStartY=0, catalogueTouchRow=0, lastCatalogueTap=-1;
 Uint32 lastCatalogueTapTick=0;
 bool editing=false, dragging=false, listOpen=false, recentOpen=false, systemMenu=false, appSettingsMenu=false, diagnosticsOpen=false, workspaceMenu=false, workspaceSettingsMenu=false, workspacePicker=false, workspacePickerMoveTile=false, deletePrompt=false, running=true;
-int recentIndex=0, recentOffset=0, systemMenuIndex=0, appSettingsIndex=0, appSettingsOffset=0, workspaceMenuIndex=0, workspaceSettingsIndex=0, workspacePickerIndex=0, lastWorkspaceTabTap=-1;
+int recentIndex=0, recentOffset=0, systemMenuIndex=0, appSettingsIndex=0, appSettingsOffset=0, appSettingsCategory=0, workspaceMenuIndex=0, workspaceSettingsIndex=0, workspacePickerIndex=0, lastWorkspaceTabTap=-1;
+bool resetAppearancePrompt=false;
+int resetAppearanceFocus=1;
+bool workspaceSettingsReturnToLauncher=false;
 bool nextendoOpen=false;
 int nextendoSelected=0;
 bool quickSettingsOpen=false;
@@ -5081,6 +5089,8 @@ void refreshSurfaceManager() {
     if(userPickerOpen)(void)gSurfaceManager.push(SurfaceId::UserPicker,true,true,174);
     if(steamGridDbPickerOpen)(void)gSurfaceManager.push(SurfaceId::SteamGridDb,true,true,174);
     if(quickSettingsOpen)(void)gSurfaceManager.push(SurfaceId::QuickSettings,true,true,174);
+    if(resetAppearancePrompt)
+        (void)gSurfaceManager.push(SurfaceId::ResetAppearanceConfirmation,true,true,190);
 }
 
 void diagnoseAndRestoreRendererFrameState(const char* phase) {
@@ -5135,7 +5145,8 @@ void drawScreen() {
         (workspaceMenu?1u<<8:0u) | (workspaceSettingsMenu?1u<<9:0u) |
         (workspacePicker?1u<<10:0u) | (mediaPickerOpen?1u<<11:0u) |
         (powerMenu?1u<<12:0u) | (userPickerOpen?1u<<13:0u) |
-        (deletePrompt?1u<<14:0u) | (quickSettingsOpen?1u<<15:0u);
+        (deletePrompt?1u<<14:0u) | (quickSettingsOpen?1u<<15:0u) |
+        (resetAppearancePrompt?1u<<16:0u);
     if(lastUiScreenState==UINT32_MAX) {
         lastUiScreenState=screenState;
     } else if(screenState!=lastUiScreenState) {
@@ -6228,58 +6239,176 @@ void drawScreen() {
              148,568,1,BLUE,1120);
     }
     if(gSurfaceManager.contains(SurfaceId::LauncherSettings)) {
+        using SettingsLayout=desknx::ui::SettingsCategoryLayout;
+        const int category=std::max(0,std::min(SettingsLayout::CategoryCount-1,
+            appSettingsCategory));
+        const int categoryCount=SettingsLayout::itemCount(category);
+        int selectedLocal=SettingsLayout::localIndex(category,appSettingsIndex);
+        if(selectedLocal<0)selectedLocal=0;
+        selectedLocal=std::max(0,std::min(categoryCount-1,selectedLocal));
+        appSettingsIndex=SettingsLayout::settingIndex(category,selectedLocal);
+        appSettingsOffset=SettingsLayout::offsetForSelection(
+            selectedLocal,appSettingsOffset,category);
+
         modalCard(200,38,880,644,Color{17,24,36,255},Color{255,255,255,42});
-        textRole("LAUNCHER SETTINGS",244,68,desknx::ui::TextRole::Heading,WHITE,920);
-        text("PERSONALIZE  /  APPEARANCE, WIDGETS AND WORKSPACES",
-             246,112,2,MUTED,970);
-        roundRect(948,64,92,38,12,Color{48,59,76,255});
-        text("B BACK",964,77,2,WHITE,1032);
-        const char* actions[]={"CHOOSE BACKGROUND IMAGE","CHOOSE CUSTOM FONT","CHOOSE ICON PACK",
-            "COLOR THEME","ACCENT COLOUR","STEAMGRIDDB API KEY",
-            "ADD WIDGET TO WORKSPACE","WORKSPACE MANAGEMENT","TOGGLE EDIT / ARRANGE MODE",
-            "RESCAN GAME LIBRARY","RESET APPEARANCE",
-            languageRussian?"LANGUAGE: RUSSIAN":"LANGUAGE: ENGLISH",
-            "ICON STYLE","RUNTIME DIAGNOSTICS","HEADER CHROME (FIXED)","WORKSPACE DOCK (FIXED)",
-            "SURFACE OPACITY (SOCOMA)","SELECTION EFFECT","MOTION MODE"};
-        const char* iconStyles[]={"CLEAN SVG","SOFT SVG","SVG BADGE"};
-        const char* selectionStyles[]={"OUTLINE","ACCENT RAIL","PULSE","CORNER BRACKETS"};
-        const char* motionModes[]={"FULL","REDUCED","LOW POWER"};
-        constexpr int VisibleSettingsRows=desknx::ui::LauncherSettingsLayout::VisibleRows;
-        appSettingsIndex=std::max(0,std::min(18,appSettingsIndex));
-        appSettingsOffset=std::max(0,std::min(11,appSettingsOffset));
-        if(appSettingsIndex<appSettingsOffset)appSettingsOffset=appSettingsIndex;
-        if(appSettingsIndex>=appSettingsOffset+VisibleSettingsRows)
-            appSettingsOffset=appSettingsIndex-VisibleSettingsRows+1;
-        for(int row=0;row<VisibleSettingsRows;++row) {
-            const int i=appSettingsOffset+row;
-            if(i>=19)break;
-            const auto rowBounds=desknx::ui::LauncherSettingsLayout::row(row);
-            const int yy=rowBounds.y;
-            const int valueRight=desknx::ui::LauncherSettingsLayout::hasCarousel(i,themeIndex)
-                ?desknx::ui::LauncherSettingsLayout::ValueTextRight:1024;
-            const bool selected=i==appSettingsIndex;
-            if(selected)roundRect(rowBounds.x,rowBounds.y,rowBounds.width,rowBounds.height,
-                11,Color{35,61,93,255});
-            else softCard(rowBounds.x,rowBounds.y,rowBounds.width,rowBounds.height,
-                Color{23,33,48,190},Color{255,255,255,10});
-            text(actions[i],264,yy+12,2,selected?Color{255,255,255,255}:MUTED,765);
-            if(i==3)text(themeName(themeIndex),800,yy+14,1,BLUE,valueRight);
-            if(i==4)text(accentColorName(accentColorIndex),800,yy+14,1,BLUE,valueRight);
-            if(i==5)text(steamGridDbApiKey.empty()?"NOT CONFIGURED":"CONFIGURED",
-                800,yy+14,1,steamGridDbApiKey.empty()?MUTED:GREEN,1024);
-            if(i==12)text(iconStyles[static_cast<size_t>(iconStyle)],800,yy+14,1,BLUE,valueRight);
-            if(i==14)text(themePolicy.windowsClassic?"CLASSIC CHROME":"TECHNICAL RAIL",800,yy+14,1,BLUE,1024);
-            if(i==15)text(themePolicy.windowsClassic?"CLASSIC TASKBAR":"SEGMENTED DOCK",800,yy+14,1,BLUE,1024);
-            if(i==16)text(themePolicy.windowsClassic?"FIXED / 100%":
-                std::to_string(surfaceOpacity*100/255)+"%",800,yy+14,1,BLUE,valueRight);
-            if(i==17)text(selectionStyles[static_cast<size_t>(selectionStyle)],800,yy+14,1,BLUE,valueRight);
-            if(i==18) {
-                const int motionIndex=std::max(0,std::min(2,static_cast<int>(gMotionController.mode())));
-                text(motionModes[motionIndex],800,yy+14,1,motionIndex==1?MUTED:BLUE,valueRight);
+        textRole(languageRussian?"НАСТРОЙКИ DESKNX":"DESKNX SETTINGS",
+            244,68,desknx::ui::TextRole::Heading,WHITE,900);
+        text(languageRussian?"КАТЕГОРИИ НАСТРОЕК":"SETTINGS CATEGORIES",
+            246,112,1,MUTED,890);
+        const auto back=SettingsLayout::backButton;
+        roundRect(back.x,back.y,back.width,back.height,11,Color{48,59,76,255});
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+17,1,WHITE,
+             back.x+back.width-8);
+
+        const char* categoryNamesRu[]={"ОФОРМЛЕНИЕ","РАБОЧИЕ СТОЛЫ","БИБЛИОТЕКА","СИСТЕМА"};
+        const char* categoryNamesEn[]={"APPEARANCE","WORKSPACES","LIBRARY","SYSTEM"};
+        const char* categoryHintsRu[]={"ТЕМА И ЗНАЧКИ","ПЛИТКИ",
+            "ИГРЫ И ОБЛОЖКИ","ЯЗЫК И СТАТУС"};
+        const char* categoryHintsEn[]={"THEME & ICONS","TILES",
+            "GAMES & ART","LANGUAGE"};
+        const desknx::ui::IconId categoryIcons[]={
+            desknx::ui::IconId::Settings,desknx::ui::IconId::Home,
+            desknx::ui::IconId::Library,desknx::ui::IconId::Monitor
+        };
+        for(int index=0;index<SettingsLayout::CategoryCount;++index) {
+            const auto bounds=SettingsLayout::categoryTab(index);
+            const bool selected=index==category;
+            softCard(bounds.x,bounds.y,bounds.width,bounds.height,
+                selected?Color{36,65,101,255}:Color{22,32,46,220},
+                selected?Color{91,157,238,140}:Color{255,255,255,18});
+            if(selected)outline(bounds.x+2,bounds.y+2,bounds.width-4,bounds.height-4,BLUE);
+            drawSystemIcon(categoryIcons[index],bounds.x+12,bounds.y+20,30,
+                selected?Color{255,255,255,255}:MUTED);
+            text(languageRussian?categoryNamesRu[index]:categoryNamesEn[index],
+                bounds.x+52,bounds.y+14,1,
+                selected?Color{255,255,255,255}:MUTED,bounds.x+bounds.width-8);
+            text(languageRussian?categoryHintsRu[index]:categoryHintsEn[index],
+                bounds.x+52,bounds.y+39,1,MUTED,bounds.x+bounds.width-8);
+        }
+
+        const char* categoryDescriptionsRu[]={
+            "ОБОИ, ТЕМА И ВИЗУАЛЬНЫЕ ЭФФЕКТЫ",
+            "РАБОЧИЕ СТОЛЫ, ПЛИТКИ И ВИДЖЕТЫ",
+            "СКАНИРОВАНИЕ И ОБЛОЖКИ ИГР",
+            "ЯЗЫК, ДИАГНОСТИКА И СБРОС ОФОРМЛЕНИЯ"
+        };
+        const char* categoryDescriptionsEn[]={
+            "GLOBAL LAUNCHER APPEARANCE AND MOTION",
+            "WORKSPACES, TILES AND WIDGETS",
+            "LIBRARY SCANNING AND GAME ARTWORK",
+            "LANGUAGE, DIAGNOSTICS AND APPEARANCE RESET"
+        };
+        textRole(languageRussian?categoryNamesRu[category]:categoryNamesEn[category],
+            424,122,desknx::ui::TextRole::Subheading,WHITE,1028);
+        text(languageRussian?categoryDescriptionsRu[category]:categoryDescriptionsEn[category],
+            426,151,1,MUTED,1028);
+
+        const char* actionsEn[]={
+            "GLOBAL WALLPAPER","CUSTOM FONT","ICON PACK","THEME","ACCENT COLOUR",
+            "STEAMGRIDDB API KEY","ADD WIDGET","WORKSPACE MANAGEMENT","ARRANGE MODE",
+            "RESCAN LIBRARY","RESET APPEARANCE","LANGUAGE","ICON STYLE",
+            "RUNTIME DIAGNOSTICS","HEADER STYLE","DOCK STYLE","SURFACE OPACITY",
+            "SELECTION EFFECT","MOTION MODE","CURRENT WORKSPACE"
+        };
+        const char* actionsRu[]={
+            "ОБОИ ЛАУНЧЕРА","ПОЛЬЗОВАТЕЛЬСКИЙ ШРИФТ","НАБОР ЗНАЧКОВ","ТЕМА",
+            "ЦВЕТ АКЦЕНТА","КЛЮЧ STEAMGRIDDB","ДОБАВИТЬ ВИДЖЕТ",
+            "УПРАВЛЕНИЕ РАБОЧИМИ СТОЛАМИ","РЕЖИМ РЕДАКТИРОВАНИЯ",
+            "ОБНОВИТЬ БИБЛИОТЕКУ","СБРОСИТЬ ОФОРМЛЕНИЕ","ЯЗЫК",
+            "СТИЛЬ ЗНАЧКОВ","ДИАГНОСТИКА","СТИЛЬ ШАПКИ","СТИЛЬ ДОКА",
+            "ПРОЗРАЧНОСТЬ","ЭФФЕКТ ВЫДЕЛЕНИЯ","РЕЖИМ АНИМАЦИИ",
+            "ТЕКУЩИЙ РАБОЧИЙ СТОЛ"
+        };
+        const char* iconStylesEn[]={"CLEAN SVG","SOFT SVG","SVG BADGE"};
+        const char* iconStylesRu[]={"ЧИСТЫЕ SVG","МЯГКИЕ SVG","SVG С ПОДЛОЖКОЙ"};
+        const char* motionModesEn[]={"FULL","REDUCED","LOW POWER"};
+        const char* motionModesRu[]={"ПОЛНЫЙ","СНИЖЕННЫЙ","ЭКОНОМИЯ"};
+        auto valueForSetting=[&](int setting)->std::string {
+            switch(setting) {
+                case 0:return wallpaperPath.empty()
+                    ?(languageRussian?"СИСТЕМНЫЕ":"SYSTEM DEFAULT")
+                    :(languageRussian?"СВОИ ОБОИ":"CUSTOM WALLPAPER");
+                case 1:return fontPath.empty()
+                    ?(languageRussian?"СТАНДАРТНЫЙ":"DEFAULT FONT")
+                    :(languageRussian?"СВОЙ ШРИФТ":"CUSTOM FONT");
+                case 2:return iconPackPath.empty()
+                    ?(languageRussian?"ВСТРОЕННЫЙ":"BUILT-IN")
+                    :(languageRussian?"СВОЙ НАБОР":"CUSTOM PACK");
+                case 3:return themeName(themeIndex);
+                case 4:return accentColorName(accentColorIndex);
+                case 5:return steamGridDbApiKey.empty()
+                    ?(languageRussian?"НЕ НАСТРОЕН":"NOT CONFIGURED")
+                    :(languageRussian?"НАСТРОЕН":"CONFIGURED");
+                case 6:return languageRussian?"ВЫБРАТЬ":"OPEN PICKER";
+                case 7:return languageRussian?"ОТКРЫТЬ МЕНЮ":"OPEN MENU";
+                case 8:return editing
+                    ?(languageRussian?"ВКЛЮЧЁН":"ENABLED")
+                    :(languageRussian?"ВЫКЛЮЧЕН":"DISABLED");
+                case 9:
+                    if(!catalogReadyNow&&!catalogCompleteNow)
+                        return languageRussian?"ЗАПУСК":"INITIALIZING";
+                    if(!catalogueNsAvailableNow)
+                        return languageRussian?"СЛУЖБА НЕДОСТУПНА":"SERVICE OFFLINE";
+                    return languageRussian?"ГОТОВО":"READY";
+                case 10:return languageRussian?"ТРЕБУЕТ ПОДТВЕРЖДЕНИЯ":"CONFIRM REQUIRED";
+                case 11:return languageRussian?"РУССКИЙ":"ENGLISH";
+                case 12:return languageRussian
+                    ?iconStylesRu[static_cast<std::size_t>(iconStyle)]
+                    :iconStylesEn[static_cast<std::size_t>(iconStyle)];
+                case 13:return languageRussian?"ОТКРЫТЬ":"OPEN";
+                case 14:return languageRussian
+                    ?(themePolicy.windowsClassic?"КЛАССИЧЕСКАЯ":"ТЕХНИЧЕСКАЯ")
+                    :(themePolicy.windowsClassic?"CLASSIC CHROME":"TECHNICAL RAIL");
+                case 15:return languageRussian
+                    ?(themePolicy.windowsClassic?"КЛАССИЧЕСКАЯ":"СЕГМЕНТИРОВАННЫЙ")
+                    :(themePolicy.windowsClassic?"CLASSIC TASKBAR":"SEGMENTED DOCK");
+                case 16:return themePolicy.windowsClassic
+                    ?(languageRussian?"ФИКСИРОВАНО":"FIXED")
+                    :std::to_string(surfaceOpacity*100/255)+"%";
+                case 17:return selectionStyleName(selectionStyle);
+                case 18: {
+                    const int index=std::max(0,std::min(2,
+                        static_cast<int>(gMotionController.mode())));
+                    return languageRussian?motionModesRu[index]:motionModesEn[index];
+                }
+                case 19:
+                    if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))
+                        return languageRussian?"НЕДОСТУПЕН":"UNAVAILABLE";
+                    return desks[static_cast<std::size_t>(deskIndex)].name;
+                default:return {};
             }
-            if(desknx::ui::LauncherSettingsLayout::hasCarousel(i,themeIndex)) {
-                const auto previous=desknx::ui::LauncherSettingsLayout::decrementButton(row);
-                const auto next=desknx::ui::LauncherSettingsLayout::incrementButton(row);
+        };
+        for(int row=0;row<SettingsLayout::VisibleRows;++row) {
+            const int local=appSettingsOffset+row;
+            if(local>=categoryCount)break;
+            const int setting=SettingsLayout::settingIndex(category,local);
+            const auto bounds=SettingsLayout::row(row);
+            const bool selected=local==selectedLocal;
+            const bool themeOwned=(setting==14||setting==15||
+                (setting==16&&themePolicy.windowsClassic));
+            const bool destructive=setting==10;
+            if(selected)roundRect(bounds.x,bounds.y,bounds.width,bounds.height,10,
+                Color{35,61,93,255});
+            else softCard(bounds.x,bounds.y,bounds.width,bounds.height,
+                Color{23,33,48,190},Color{255,255,255,10});
+            if(destructive) {
+                roundRect(bounds.x+2,bounds.y+2,4,bounds.height-4,2,
+                    Color{220,77,76,255});
+            }
+            text(languageRussian?actionsRu[setting]:actionsEn[setting],
+                bounds.x+16,bounds.y+14,1,
+                destructive?Color{255,151,145,255}:
+                    (selected?Color{255,255,255,255}:MUTED),bounds.x+284);
+            const std::string value=valueForSetting(setting);
+            text(value,bounds.x+302,bounds.y+15,1,
+                destructive?Color{255,151,145,255}:
+                    (themeOwned?MUTED:(selected?BLUE:Color{190,204,220,255})),
+                SettingsLayout::ValueTextRight);
+            if(setting==19)
+                text(">",1002,bounds.y+13,2,BLUE,1028);
+            if(SettingsLayout::hasCarousel(setting,themeIndex)) {
+                const auto previous=SettingsLayout::decrementButton(row);
+                const auto next=SettingsLayout::incrementButton(row);
                 uiButton(previous.x,previous.y,previous.width,previous.height,8,
                     desknx::ui::ButtonVariant::Chip,Color{34,46,64,255},
                     Color{255,255,255,18},false,selected,BLUE);
@@ -6293,25 +6422,36 @@ void drawScreen() {
                      next.x+next.width-3);
             }
         }
-        uiButton(1040,170,36,42,9,desknx::ui::ButtonVariant::Chip,
-            Color{34,46,64,255},Color{255,255,255,18});
-        text("UP",1045,184,1,WHITE,1074);
-        uiButton(1040,499,36,42,9,desknx::ui::ButtonVariant::Chip,
-            Color{34,46,64,255},Color{255,255,255,18});
-        text("DN",1045,513,1,WHITE,1074);
-        char nsInfo[112]{};
-        if(!catalogReadyNow&&!catalogCompleteNow)
-            std::snprintf(nsInfo,sizeof(nsInfo),"LIBRARY INITIALIZING");
-        else if(!catalogueNsAvailableNow)
-            std::snprintf(nsInfo,sizeof(nsInfo),"GAME SERVICE OFFLINE  0X%08X",
-                          static_cast<unsigned int>(catalogueNsErrorNow));
-        else std::snprintf(nsInfo,sizeof(nsInfo),"LIBRARY READY");
-        text(nsInfo,246,570,1,catalogueNsAvailableNow?GREEN:RED,690);
-        text("ITEMS  "+std::to_string(appSettingsOffset+1)+"–"+
-             std::to_string(std::min(19,appSettingsOffset+VisibleSettingsRows))+" / 19",
-             790,570,1,MUTED,1034);
-        text("UP / DOWN SCROLL     LEFT / RIGHT CHANGE     A SELECT     B CLOSE",
-             246,620,1,BLUE,1036);
+
+        std::string statusLine;
+        if(category==static_cast<int>(desknx::ui::SettingsCategory::LibraryArtwork)) {
+            if(!catalogReadyNow&&!catalogCompleteNow)statusLine=
+                languageRussian?"БИБЛИОТЕКА ЗАГРУЖАЕТСЯ":"LIBRARY INITIALIZING";
+            else if(!catalogueNsAvailableNow)statusLine=
+                languageRussian?"СЛУЖБА ИГР НЕДОСТУПНА":"GAME SERVICE OFFLINE";
+            else statusLine=languageRussian?"БИБЛИОТЕКА ГОТОВА":"LIBRARY READY";
+        } else if(category==static_cast<int>(desknx::ui::SettingsCategory::Workspace)) {
+            const std::string activeName=
+                deskIndex>=0&&deskIndex<static_cast<int>(desks.size())
+                    ?desks[static_cast<std::size_t>(deskIndex)].name
+                    :(languageRussian?"НЕДОСТУПЕН":"UNAVAILABLE");
+            statusLine=(languageRussian?"АКТИВЕН: ":"ACTIVE: ")+activeName+" / "+
+                std::to_string(desks.size())+
+                (languageRussian?" РАБОЧИХ СТОЛОВ":" WORKSPACES");
+        } else if(category==static_cast<int>(desknx::ui::SettingsCategory::Appearance)) {
+            statusLine=languageRussian?"НАСТРОЙКИ ОФОРМЛЕНИЯ":"APPEARANCE OPTIONS";
+        } else {
+            statusLine=languageRussian?"ЯЗЫК И ОБСЛУЖИВАНИЕ":"LANGUAGE AND MAINTENANCE";
+        }
+        text(statusLine,426,574,1,MUTED,780);
+        text((languageRussian?"ПУНКТЫ ":"ITEMS ")+std::to_string(selectedLocal+1)+"–"+
+             std::to_string(std::min(categoryCount,appSettingsOffset+SettingsLayout::VisibleRows))+
+             " / "+std::to_string(categoryCount),
+             820,574,1,MUTED,1032);
+        text(languageRussian
+                ?"L/R КАТЕГОРИЯ   ↑/↓ ВЫБОР   ←/→ ЗНАЧЕНИЕ   A ОТКРЫТЬ   B НАЗАД"
+                :"L/R CATEGORY   UP/DOWN SELECT   LEFT/RIGHT CHANGE   A OPEN   B BACK",
+            426,620,1,BLUE,1036);
     }
     if(gSurfaceManager.contains(SurfaceId::Diagnostics)) {
         refreshDiagnosticsSnapshot();
@@ -6761,7 +6901,38 @@ void drawScreen() {
              334,592,1,MUTED,952);
     }
 
-    if(motionEffects&&uiTransitionStart!=0) {
+if(gSurfaceManager.contains(SurfaceId::ResetAppearanceConfirmation)) {
+        using ResetLayout=desknx::ui::ResetAppearanceConfirmationLayout;
+        const auto surface=ResetLayout::surface;
+        const auto confirm=ResetLayout::confirmButton;
+        const auto cancel=ResetLayout::cancelButton;
+        modalCard(surface.x,surface.y,surface.width,surface.height,
+            Color{23,25,34,255},Color{255,255,255,38},true);
+        textRole(languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ?":"RESET APPEARANCE?",
+            surface.x+42,surface.y+28,desknx::ui::TextRole::Heading,
+            Color{255,255,255,255},surface.x+surface.width-34);
+        textBlock(languageRussian
+            ?"Будут сброшены обои, шрифт, набор значков, тема, акцент и визуальные эффекты. Рабочие столы и их раскладка, установленные игры, история запусков, избранное и пользовательские файлы останутся без изменений."
+            :"This resets wallpaper, font, icon pack, theme, accent and visual effects. Workspaces and layout, installed games, launch history, favorites and user files will remain unchanged.",
+            surface.x+42,surface.y+88,desknx::ui::TextRole::Body,
+            Color{196,207,220,255},surface.x+surface.width-34);
+        uiButton(confirm.x,confirm.y,confirm.width,confirm.height,10,
+            desknx::ui::ButtonVariant::Solid,
+            resetAppearanceFocus==0?Color{173,47,51,255}:Color{112,42,47,255},
+            Color{255,255,255,35},resetAppearanceFocus==0,false,
+            Color{255,132,126,255});
+        text(languageRussian?"СБРОСИТЬ":"RESET",confirm.x+20,confirm.y+16,1,
+            Color{255,255,255,255},confirm.x+confirm.width-10);
+        uiButton(cancel.x,cancel.y,cancel.width,cancel.height,10,
+            desknx::ui::ButtonVariant::Glass,
+            resetAppearanceFocus==1?Color{57,76,99,255}:Color{39,48,61,255},
+            Color{255,255,255,35},resetAppearanceFocus==1,false,BLUE);
+        text(languageRussian?"ОТМЕНА":"CANCEL",cancel.x+24,cancel.y+16,1,
+            Color{255,255,255,255},cancel.x+cancel.width-12);
+        text(languageRussian?"A ВЫБРАТЬ    B НАЗАД":"A SELECT    B BACK",
+            surface.x+42,surface.y+282,1,BLUE,surface.x+surface.width-28);
+    }
+        if(motionEffects&&uiTransitionStart!=0) {
         const Uint32 elapsed=SDL_GetTicks()-uiTransitionStart;
         const Uint32 transitionDuration=gMotionController.resolveDuration(150);
         if(transitionDuration>0&&elapsed<transitionDuration) {
@@ -7498,6 +7669,14 @@ void openUserProfile() {
     userPickerOpen=true;
 #endif
 }
+void closeWorkspaceSettingsMenu() {
+    workspaceSettingsMenu=false;
+    if(workspaceSettingsReturnToLauncher) {
+        workspaceSettingsReturnToLauncher=false;
+        appSettingsMenu=true;
+    }
+}
+
 void activateWorkspaceAppearance(int action) {
     if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))return;
     Workspace& desk=desks[static_cast<size_t>(deskIndex)];
@@ -7516,7 +7695,7 @@ void activateWorkspaceAppearance(int action) {
         case 5:
             desk.backgroundPath.clear();desk.backgroundFit=0;desk.artworkMode=0;
             desk.labelOpacity=196;desk.accentColor=-1;break;
-        case 6: workspaceSettingsMenu=false;return;
+        case 6: closeWorkspaceSettingsMenu();return;
         default:return;
     }
     layoutUserModified=true;
@@ -7560,10 +7739,46 @@ void adjustAppSettingsRow(int action,int direction) {
     scheduleLauncherSettingsSave();
 }
 
+void applyAppearanceReset() {
+    const bool fontLoadInProgress=gFontRenderer.isLoadingCustomFont();
+    bool fontResetSucceeded=false;
+    wallpaperPath.clear();
+    if(!fontLoadInProgress) {
+        fontResetSucceeded=gFontRenderer.setCustomFont("");
+        if(fontResetSucceeded)fontPath.clear();
+    }
+    iconPackPath.clear();
+    themeIndex=0;accentColorIndex=-1;iconStyle=0;
+    headerStyle=0;dockStyle=0;surfaceOpacity=255;
+    selectionStyle=0;motionEffects=false;
+    gMotionController.setMode(desknx::ui::MotionMode::Reduced);
+    (void)loadWallpaperTexture("");
+    gIconCache.setCustomIconPackDir("");
+    applyThemePalette();
+    scheduleLauncherSettingsSave(0);
+    if(fontLoadInProgress)
+        setStatus(languageRussian
+            ?"ОФОРМЛЕНИЕ СБРОШЕНО; ДОЖДИТЕСЬ ЗАГРУЗКИ ШРИФТА И ПОВТОРИТЕ СБРОС"
+            :"APPEARANCE RESET; WAIT FOR FONT LOAD AND REPEAT TO RESET FONT",5000);
+    else if(!fontResetSucceeded)
+        setStatus(languageRussian
+            ?"ОФОРМЛЕНИЕ СБРОШЕНО; НЕ УДАЛОСЬ СБРОСИТЬ ШРИФТ"
+            :"APPEARANCE RESET; FONT RESET FAILED",5000);
+    else
+        setStatus(languageRussian?"ОФОРМЛЕНИЕ СБРОШЕНО":"APPEARANCE RESET");
+}
+
+void selectAppSettingsCategory(int category) {
+    const int safeCategory=std::max(0,std::min(
+        desknx::ui::SettingsCategoryLayout::CategoryCount-1,category));
+    appSettingsCategory=safeCategory;
+    appSettingsIndex=desknx::ui::SettingsCategoryLayout::settingIndex(
+        appSettingsCategory,0);
+    appSettingsOffset=0;
+}
+
 void activateAppSettings(int action) {
-    if(action!=3&&action!=4&&action!=5&&action!=12&&
-       (action<14||action>18))
-        appSettingsMenu=false;
+    if(action==6||action==7||action==19)appSettingsMenu=false;
     switch(action) {
         case 0: openMediaPicker(MediaPickerType::Wallpaper); break;
         case 1: openMediaPicker(MediaPickerType::Font); break;
@@ -7594,21 +7809,8 @@ void activateAppSettings(int action) {
             break;
         case 9: restartCatalogueScan(); break;
         case 10:
-            wallpaperPath.clear();
-            if(!gFontRenderer.isLoadingCustomFont()) {
-                fontPath.clear();
-                (void)gFontRenderer.setCustomFont("");
-            }
-            iconPackPath.clear();
-            themeIndex=0;accentColorIndex=-1;iconStyle=0;
-            headerStyle=0;dockStyle=0;surfaceOpacity=255;
-            selectionStyle=0;motionEffects=false;
-            gMotionController.setMode(desknx::ui::MotionMode::Reduced);
-            (void)loadWallpaperTexture("");
-            gIconCache.setCustomIconPackDir("");
-            applyThemePalette();
-            scheduleLauncherSettingsSave(0);
-            setStatus("APPEARANCE RESET TO WINDOWS 98");
+            resetAppearanceFocus=1;
+            resetAppearancePrompt=true;
             break;
         case 11:
             languageRussian=!languageRussian;
@@ -7646,9 +7848,16 @@ void activateAppSettings(int action) {
             break;
         }
         case 13:
-            appSettingsMenu=false;
             diagnosticsOpen=true;
             refreshDiagnosticsSnapshot(true);
+            break;
+        case 19:
+            workspaceSettingsReturnToLauncher=true;
+            workspaceSettingsMenu=true;
+            workspaceSettingsIndex=0;
+            setStatus(languageRussian
+                ?"НАСТРОЙКИ ТЕКУЩЕГО РАБОЧЕГО СТОЛА"
+                :"CURRENT WORKSPACE SETTINGS");
             break;
         default: break;
     }
@@ -7919,7 +8128,7 @@ void keyInput(u64 keys, bool fromRepeat) {
     // A live touch gesture owns focus until its initiating finger is released.
     // This prevents controller buttons from closing the menu or mutating the
     // workspace midway through a touch selection/drag.
-    if(touchPressActive||catalogueTouchActive||modalListTouchTracking)return;
+    if(touchPressActive||catalogueTouchActive||modalListTouchTracking||settingsTouchTracking)return;
     if(gSurfaceManager.isTop(SurfaceId::QuickSettings)) {
         if(keys&HidNpadButton_B){closeQuickSettings();return;}
         if(keys&HidNpadButton_Up)quickSettingsIndex=(quickSettingsIndex+4)%5;
@@ -8065,14 +8274,43 @@ void keyInput(u64 keys, bool fromRepeat) {
         }
         return;
     }
+    if(gSurfaceManager.isTop(SurfaceId::ResetAppearanceConfirmation)) {
+        if(keys&HidNpadButton_B) {
+            resetAppearancePrompt=false;
+            return;
+        }
+        if(keys&HidNpadButton_Left||keys&HidNpadButton_Right)
+            resetAppearanceFocus=1-resetAppearanceFocus;
+        if(keys&HidNpadButton_A) {
+            const bool confirm=resetAppearanceFocus==0;
+            resetAppearancePrompt=false;
+            if(confirm)applyAppearanceReset();
+        }
+        return;
+    }
     if(gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
         if(keys&HidNpadButton_B){appSettingsMenu=false;return;}
-        appSettingsIndex=std::max(0,std::min(18,appSettingsIndex));
-        if(keys&HidNpadButton_Up)appSettingsIndex=(appSettingsIndex+18)%19;
-        if(keys&HidNpadButton_Down)appSettingsIndex=(appSettingsIndex+1)%19;
-        if(appSettingsIndex<appSettingsOffset)appSettingsOffset=appSettingsIndex;
-        if(appSettingsIndex>=appSettingsOffset+8)appSettingsOffset=appSettingsIndex-7;
-        appSettingsOffset=std::max(0,std::min(11,appSettingsOffset));
+        if(keys&HidNpadButton_L) {
+            selectAppSettingsCategory((appSettingsCategory+
+                desknx::ui::SettingsCategoryLayout::CategoryCount-1)%
+                desknx::ui::SettingsCategoryLayout::CategoryCount);
+            return;
+        }
+        if(keys&HidNpadButton_R) {
+            selectAppSettingsCategory((appSettingsCategory+1)%
+                desknx::ui::SettingsCategoryLayout::CategoryCount);
+            return;
+        }
+        const int count=desknx::ui::SettingsCategoryLayout::itemCount(appSettingsCategory);
+        int local=desknx::ui::SettingsCategoryLayout::localIndex(
+            appSettingsCategory,appSettingsIndex);
+        if(local<0)local=0;
+        if(keys&HidNpadButton_Up)local=(local+count-1)%count;
+        if(keys&HidNpadButton_Down)local=(local+1)%count;
+        appSettingsIndex=desknx::ui::SettingsCategoryLayout::settingIndex(
+            appSettingsCategory,local);
+        appSettingsOffset=desknx::ui::SettingsCategoryLayout::offsetForSelection(
+            local,appSettingsOffset,appSettingsCategory);
         if(keys&HidNpadButton_Left)adjustAppSettingsRow(appSettingsIndex,-1);
         if(keys&HidNpadButton_Right)adjustAppSettingsRow(appSettingsIndex,1);
         if(keys&HidNpadButton_A)activateAppSettings(appSettingsIndex);
@@ -8085,7 +8323,7 @@ void keyInput(u64 keys, bool fromRepeat) {
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::WorkspaceSettings)) {
-        if(keys&HidNpadButton_B){workspaceSettingsMenu=false;return;}
+        if(keys&HidNpadButton_B){closeWorkspaceSettingsMenu();return;}
         if(keys&HidNpadButton_Up)workspaceSettingsIndex=(workspaceSettingsIndex+6)%7;
         if(keys&HidNpadButton_Down)workspaceSettingsIndex=(workspaceSettingsIndex+1)%7;
         if(keys&HidNpadButton_A)activateWorkspaceAppearance(workspaceSettingsIndex);
@@ -8414,6 +8652,65 @@ void openControllerSupport() {
 void touchInput(const SDL_Event&e) {
     using desknx::ui::SurfaceId;
     refreshSurfaceManager();
+    if(settingsTouchTracking&&
+       (e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
+       e.tfinger.fingerId!=settingsTouchFingerId)return;
+    if(e.type==SDL_FINGERUP&&settingsTouchTracking&&
+       e.tfinger.fingerId==settingsTouchFingerId) {
+        const SettingsTouchMode mode=settingsTouchMode;
+        const int setting=settingsTouchSetting;
+        const bool moved=settingsTouchMoved;
+        settingsTouchTracking=false;
+        settingsTouchMoved=false;
+        settingsTouchMode=SettingsTouchMode::None;
+        settingsTouchSetting=-1;
+        const int releaseX=static_cast<int>(e.tfinger.x*SW);
+        const int releaseY=static_cast<int>(e.tfinger.y*SH);
+        const int startRow=desknx::ui::SettingsCategoryLayout::visibleRowAt(
+            settingsTouchStartX,settingsTouchStartY);
+        const int releaseRow=desknx::ui::SettingsCategoryLayout::visibleRowAt(
+            releaseX,releaseY);
+        const bool sameRow=startRow>=0&&startRow==releaseRow;
+        if(!moved&&sameRow&&gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
+            const bool hasCarousel=desknx::ui::SettingsCategoryLayout::hasCarousel(
+                setting,themeIndex);
+            if(mode==SettingsTouchMode::Decrease&&hasCarousel&&
+               desknx::ui::SettingsCategoryLayout::decrementTarget(releaseRow)
+                   .contains(releaseX,releaseY))
+                adjustAppSettingsRow(setting,-1);
+            else if(mode==SettingsTouchMode::Increase&&hasCarousel&&
+                    desknx::ui::SettingsCategoryLayout::incrementTarget(releaseRow)
+                        .contains(releaseX,releaseY))
+                adjustAppSettingsRow(setting,1);
+            else if(mode==SettingsTouchMode::Row&&
+                    (!hasCarousel||
+                     (!desknx::ui::SettingsCategoryLayout::decrementTarget(releaseRow)
+                          .contains(releaseX,releaseY)&&
+                      !desknx::ui::SettingsCategoryLayout::incrementTarget(releaseRow)
+                          .contains(releaseX,releaseY))))
+                activateAppSettings(setting);
+        }
+        return;
+    }
+    if(e.type==SDL_FINGERMOTION&&settingsTouchTracking&&
+       e.tfinger.fingerId==settingsTouchFingerId) {
+        const int x=static_cast<int>(e.tfinger.x*SW);
+        const int y=static_cast<int>(e.tfinger.y*SH);
+        const int delta=settingsTouchStartY-y;
+        const int horizontalDelta=settingsTouchStartX-x;
+        if(std::abs(delta)>=14||std::abs(horizontalDelta)>=14)
+            settingsTouchMoved=true;
+        if(settingsTouchMoved&&gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
+            const int count=desknx::ui::SettingsCategoryLayout::itemCount(appSettingsCategory);
+            const int steps=delta/desknx::ui::SettingsCategoryLayout::RowStep;
+            const int local=std::max(0,std::min(count-1,settingsTouchStartLocal+steps));
+            appSettingsIndex=desknx::ui::SettingsCategoryLayout::settingIndex(
+                appSettingsCategory,local);
+            appSettingsOffset=desknx::ui::SettingsCategoryLayout::offsetForSelection(
+                local,appSettingsOffset,appSettingsCategory);
+        }
+        return;
+    }
     // The finger that began a list gesture exclusively owns touch input until
     // release. A second finger must not activate a toolbar or another row.
     if(modalListTouchTracking&&
@@ -8725,38 +9022,61 @@ void touchInput(const SDL_Event&e) {
         }
         return;
     }
-    if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
-        const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=948&&x<=1040&&y>=64&&y<=104) {
+    if(e.type==SDL_FINGERDOWN &&
+       gSurfaceManager.isTop(SurfaceId::ResetAppearanceConfirmation)) {
+        const int x=static_cast<int>(e.tfinger.x*SW);
+        const int y=static_cast<int>(e.tfinger.y*SH);
+        const auto confirm=desknx::ui::ResetAppearanceConfirmationLayout::confirmButton;
+        const auto cancel=desknx::ui::ResetAppearanceConfirmationLayout::cancelButton;
+        if(confirm.contains(x,y)) {
+            resetAppearancePrompt=false;
+            applyAppearanceReset();
+        } else if(cancel.contains(x,y)) {
+            resetAppearancePrompt=false;
+        }
+        return;
+    }
+    if(e.type==SDL_FINGERDOWN &&
+       gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
+        const int x=static_cast<int>(e.tfinger.x*SW);
+        const int y=static_cast<int>(e.tfinger.y*SH);
+        const auto back=desknx::ui::SettingsCategoryLayout::backButton;
+        if(back.contains(x,y)) {
             appSettingsMenu=false;
-        } else if(x>=1040&&x<=1076&&y>=170&&y<214) {
-            appSettingsIndex=std::max(0,appSettingsIndex-1);
-            appSettingsOffset=std::max(0,appSettingsIndex-7);
-        } else if(x>=1040&&x<=1076&&y>=499&&y<543) {
-            appSettingsIndex=std::min(18,appSettingsIndex+1);
-            appSettingsOffset=std::min(11,appSettingsIndex-7);
-        } else {
-            const int row=desknx::ui::LauncherSettingsLayout::visibleRowAt(x,y);
-            const int index=desknx::ui::LauncherSettingsLayout::indexAt(
-                x,y,appSettingsOffset);
-            if(row>=0&&index>=0) {
-                appSettingsIndex=index;
-                if(desknx::ui::LauncherSettingsLayout::hasCarousel(index,themeIndex)&&
-                   desknx::ui::LauncherSettingsLayout::decrementTarget(row).contains(x,y)) {
-                    adjustAppSettingsRow(index,-1);
-                } else if(desknx::ui::LauncherSettingsLayout::hasCarousel(index,themeIndex)&&
-                          desknx::ui::LauncherSettingsLayout::incrementTarget(row).contains(x,y)) {
-                    adjustAppSettingsRow(index,1);
-                } else {
-                    activateAppSettings(index);
-                }
-            }
+            return;
+        }
+        const int category=desknx::ui::SettingsCategoryLayout::categoryAt(x,y);
+        if(category>=0) {
+            selectAppSettingsCategory(category);
+            return;
+        }
+        const int row=desknx::ui::SettingsCategoryLayout::visibleRowAt(x,y);
+        const int local=desknx::ui::SettingsCategoryLayout::itemIndexAt(
+            x,y,appSettingsCategory,appSettingsOffset);
+        if(row>=0&&local>=0) {
+            appSettingsIndex=desknx::ui::SettingsCategoryLayout::settingIndex(
+                appSettingsCategory,local);
+            settingsTouchTracking=true;
+            settingsTouchMoved=false;
+            settingsTouchFingerId=e.tfinger.fingerId;
+            settingsTouchStartX=x;
+            settingsTouchStartY=y;
+            settingsTouchStartLocal=local;
+            settingsTouchSetting=appSettingsIndex;
+            const bool hasCarousel=
+                desknx::ui::SettingsCategoryLayout::hasCarousel(appSettingsIndex,themeIndex);
+            settingsTouchMode=hasCarousel&&
+                desknx::ui::SettingsCategoryLayout::decrementTarget(row).contains(x,y)
+                ?SettingsTouchMode::Decrease:
+                (hasCarousel&&
+                 desknx::ui::SettingsCategoryLayout::incrementTarget(row).contains(x,y)
+                    ?SettingsTouchMode::Increase:SettingsTouchMode::Row);
         }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::WorkspaceSettings)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=842&&x<=934&&y>=132&&y<=164)workspaceSettingsMenu=false;
+        if(x>=842&&x<=934&&y>=132&&y<=164)closeWorkspaceSettingsMenu();
         else if(x>=340&&x<=940&&y>=216&&y<552) {
             const int row=(y-216)/48;
             if(row>=0&&row<7){workspaceSettingsIndex=row;activateWorkspaceAppearance(row);}
@@ -9012,7 +9332,7 @@ void touchInput(const SDL_Event&e) {
                         if(R_FAILED(galleryRc))setStatus("GALLERY UNAVAILABLE",3000);
                         break;
                     }
-                    case 1: appSettingsMenu=true;appSettingsIndex=0;appSettingsOffset=0; break;
+                    case 1: appSettingsMenu=true; break;
                     case 2: openControllerSupport(); break;
                     default: break;
                 }

@@ -460,3 +460,17 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Localized the updated Tools, Recent and Favorites text in Russian and English.
 - No changes to launch semantics, installed content, history format, favorites persistence format, workspace model, system backend or render-loop I/O.
 - Branch: `ux-stage-5-tools-modal-lists`, based on UX Stage 4. No changes to `main`. CI and physical Switch verification are pending.
+
+
+## UX Stage 6 — Categorized Settings — 3 December 2026
+
+- Replaced the flat 19-row Settings screen with Appearance, Workspaces, Library & Artwork and System categories while preserving every existing setting ID and action.
+- Added a one-to-one category mapping contract and tests covering all 19 existing settings, the in-memory current-workspace personalization shortcut, category counts, tab and row hit regions, scrolling and carousel availability by theme.
+- Added the active workspace name to the Workspaces category and a direct route to the current workspace's existing personalization screen, without removing Workspace Management. Back/Done returns to the same Settings category and selection.
+- Added category switching with controller L/R, row navigation with D-pad, value changes with Left/Right, and the same row actions on touch.
+- Added finger-owned Settings swipe scrolling and deferred row activation until finger-up to avoid launching pickers when a gesture begins as a scroll.
+- Kept Settings as the parent behind Media Picker and Runtime Diagnostics; the existing Library and Workspace Management routes still replace it because their established paint ordering puts those surfaces beneath the Settings renderer.
+- Added a separate Reset Appearance confirmation dialog with Cancel as safe initial focus and a clear statement of what is preserved.
+- A custom font currently being loaded is not cleared mid-flight; the user gets an explicit status telling them to repeat the font reset after loading completes.
+- No changes to settings serialization, theme count, workspace persistence, installed content, launch routing, IPC or system backend.
+- Branch: `ux-stage-6-settings-categories`, based on UX Stage 5. No changes to `main`; CI and hardware validation pending.
