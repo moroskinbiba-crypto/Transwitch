@@ -49,7 +49,7 @@ Search, filter, sort and rescan actions remain available. Scanning stays asynchr
 Launcher Settings is divided into four categories: Appearance, Workspaces, Library & Artwork, and System. The setting IDs and their existing actions are retained; only their navigation and presentation are grouped.
 
 - Appearance: global wallpaper, custom font, icon pack, theme, accent colour, icon style, theme-owned header/dock styles, surface opacity, selection effect and motion mode.
-- Workspaces: add widget, workspace management, Arrange Mode and the active workspace name with a direct route to its personal settings.
+- Workspaces: add widget, workspace management, Arrange Mode and the active workspace name with a direct route to its personal settings. Returning from that screen restores the category and selected row.
 - Library & Artwork: SteamGridDB API key and library rescan.
 - System: language, runtime diagnostics and Reset Appearance.
 
