@@ -344,7 +344,7 @@ enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFa
 enum class SettingsTouchMode : std::uint8_t { None, Row, Decrease, Increase };
 bool settingsTouchTracking=false,settingsTouchMoved=false;
 SDL_FingerID settingsTouchFingerId=0;
-int settingsTouchStartY=0,settingsTouchStartLocal=0,settingsTouchSetting=-1;
+int settingsTouchStartX=0,settingsTouchStartY=0,settingsTouchStartLocal=0,settingsTouchSetting=-1;
 SettingsTouchMode settingsTouchMode=SettingsTouchMode::None;
 bool modalListTouchTracking=false,modalListTouchMoved=false;
 SDL_FingerID modalListTouchFingerId=0;
@@ -8664,18 +8664,42 @@ void touchInput(const SDL_Event&e) {
         settingsTouchMoved=false;
         settingsTouchMode=SettingsTouchMode::None;
         settingsTouchSetting=-1;
-        if(!moved&&gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
-            if(mode==SettingsTouchMode::Decrease)adjustAppSettingsRow(setting,-1);
-            else if(mode==SettingsTouchMode::Increase)adjustAppSettingsRow(setting,1);
-            else if(mode==SettingsTouchMode::Row)activateAppSettings(setting);
+        const int releaseX=static_cast<int>(e.tfinger.x*SW);
+        const int releaseY=static_cast<int>(e.tfinger.y*SH);
+        const int startRow=desknx::ui::SettingsCategoryLayout::visibleRowAt(
+            settingsTouchStartX,settingsTouchStartY);
+        const int releaseRow=desknx::ui::SettingsCategoryLayout::visibleRowAt(
+            releaseX,releaseY);
+        const bool sameRow=startRow>=0&&startRow==releaseRow;
+        if(!moved&&sameRow&&gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
+            const bool hasCarousel=desknx::ui::SettingsCategoryLayout::hasCarousel(
+                setting,themeIndex);
+            if(mode==SettingsTouchMode::Decrease&&hasCarousel&&
+               desknx::ui::SettingsCategoryLayout::decrementTarget(releaseRow)
+                   .contains(releaseX,releaseY))
+                adjustAppSettingsRow(setting,-1);
+            else if(mode==SettingsTouchMode::Increase&&hasCarousel&&
+                    desknx::ui::SettingsCategoryLayout::incrementTarget(releaseRow)
+                        .contains(releaseX,releaseY))
+                adjustAppSettingsRow(setting,1);
+            else if(mode==SettingsTouchMode::Row&&
+                    (!hasCarousel||
+                     (!desknx::ui::SettingsCategoryLayout::decrementTarget(releaseRow)
+                          .contains(releaseX,releaseY)&&
+                      !desknx::ui::SettingsCategoryLayout::incrementTarget(releaseRow)
+                          .contains(releaseX,releaseY))))
+                activateAppSettings(setting);
         }
         return;
     }
     if(e.type==SDL_FINGERMOTION&&settingsTouchTracking&&
        e.tfinger.fingerId==settingsTouchFingerId) {
+        const int x=static_cast<int>(e.tfinger.x*SW);
         const int y=static_cast<int>(e.tfinger.y*SH);
         const int delta=settingsTouchStartY-y;
-        if(std::abs(delta)>=14)settingsTouchMoved=true;
+        const int horizontalDelta=settingsTouchStartX-x;
+        if(std::abs(delta)>=14||std::abs(horizontalDelta)>=14)
+            settingsTouchMoved=true;
         if(settingsTouchMoved&&gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
             const int count=desknx::ui::SettingsCategoryLayout::itemCount(appSettingsCategory);
             const int steps=delta/desknx::ui::SettingsCategoryLayout::RowStep;
@@ -9035,6 +9059,7 @@ void touchInput(const SDL_Event&e) {
             settingsTouchTracking=true;
             settingsTouchMoved=false;
             settingsTouchFingerId=e.tfinger.fingerId;
+            settingsTouchStartX=x;
             settingsTouchStartY=y;
             settingsTouchStartLocal=local;
             settingsTouchSetting=appSettingsIndex;
