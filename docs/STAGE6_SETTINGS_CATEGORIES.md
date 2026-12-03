@@ -9,7 +9,7 @@ Replace the flat 19-row Settings list with the four categories specified in the 
 | Category | Existing setting IDs |
 |---|---|
 | Appearance | 0, 1, 2, 3, 4, 12, 14, 15, 16, 17, 18 |
-| Workspaces | 6, 7, 8, 19 (non-persisted current-workspace shortcut) |
+| Workspaces | 19 (non-persisted current-workspace shortcut), 6, 7, 8 |
 | Library & Artwork | 5, 9 |
 | System | 11, 13, 10 |
 
@@ -20,7 +20,7 @@ All 19 existing setting IDs are retained and appear exactly once. ID 19 is an in
 - Controller L/R changes category; D-pad Up/Down changes the selected row; Left/Right adjusts values; A opens/activates; B closes.
 - Touch tabs change category. Row interaction uses one-finger ownership, touch swipe scrolls the active category, and row actions are delayed until finger-up so a drag cannot accidentally open a picker.
 - The active category, selected setting and local scroll offset are retained when Settings is closed and reopened.
-- Workspaces includes the active workspace name and a direct row into its existing personal-settings screen; Back/Done returns to Settings with the same category and row selected. Workspace Management still retains rename/delete and other workspace actions.
+- Workspaces leads with the active workspace name and direct access to its personal-settings screen; Add Widget, Workspace Management and Arrange Mode follow. Back/Done returns to Settings with the same category and row selected.
 - Media Picker and Runtime Diagnostics are presented above Settings; returning from those child screens returns to the same category and selection. Library and Workspace Management replace Settings because of their existing screen paint order.
 
 ## Reset Appearance safety

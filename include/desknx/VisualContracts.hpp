@@ -299,8 +299,8 @@ struct SettingsCategoryLayout {
                 }
             case SettingsCategory::Workspace:
                 switch(localIndex) {
-                    case 0:return 6; case 1:return 7; case 2:return 8;
-                    case 3:return 19; // In-memory shortcut to active workspace personalization.
+                    case 0:return 19; // Lead with context and a direct route to active workspace settings.
+                    case 1:return 6; case 2:return 7; case 3:return 8;
                     default:return -1;
                 }
             case SettingsCategory::LibraryArtwork:

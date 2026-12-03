@@ -31,9 +31,9 @@ int main() {
     for(bool mapped:seen)assert(mapped);
 
     assert(Layout::settingIndex(0,0)==0&&Layout::settingIndex(0,10)==18);
-    assert(Layout::settingIndex(1,0)==6&&Layout::settingIndex(1,2)==8);
-    assert(Layout::settingIndex(1,3)==19);
-    assert(Layout::localIndex(1,19)==3);
+    assert(Layout::settingIndex(1,0)==19);
+    assert(Layout::settingIndex(1,1)==6&&Layout::settingIndex(1,3)==8);
+    assert(Layout::localIndex(1,19)==0);
     assert(Layout::settingIndex(2,0)==5&&Layout::settingIndex(2,1)==9);
     assert(Layout::settingIndex(3,0)==11&&Layout::settingIndex(3,2)==10);
     assert(Layout::localIndex(3,13)==1);
