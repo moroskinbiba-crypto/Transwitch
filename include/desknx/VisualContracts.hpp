@@ -173,6 +173,58 @@ struct WorkspaceFooterLayout {
         return WorkspaceFooterAction::None;
     }
 };
+
+// Shared geometry for the scrollable launcher-settings list. The visual
+// arrows are smaller than their 44x44 hit targets, and all hit targets fit
+// inside the existing row column without overlapping one another.
+struct LauncherSettingsLayout {
+    static constexpr int RowCount = 19;
+    static constexpr int VisibleRows = 8;
+    static constexpr int FirstRowY = 170;
+    static constexpr int RowStep = 47;
+    static constexpr int RowHeight = 42;
+    static constexpr int FirstRowX = 242;
+    static constexpr int RowWidth = 796;
+    static constexpr int ValueTextRight = 936;
+
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if (visibleRow < 0 || visibleRow >= VisibleRows) return {};
+        return {FirstRowX, FirstRowY + visibleRow * RowStep, RowWidth, RowHeight};
+    }
+    static constexpr ChromeRect decrementTarget(int visibleRow) noexcept {
+        if (visibleRow < 0 || visibleRow >= VisibleRows) return {};
+        return {942, FirstRowY + visibleRow * RowStep, 44, 44};
+    }
+    static constexpr ChromeRect incrementTarget(int visibleRow) noexcept {
+        if (visibleRow < 0 || visibleRow >= VisibleRows) return {};
+        return {990, FirstRowY + visibleRow * RowStep, 44, 44};
+    }
+    static constexpr ChromeRect decrementButton(int visibleRow) noexcept {
+        if (visibleRow < 0 || visibleRow >= VisibleRows) return {};
+        return {946, FirstRowY + visibleRow * RowStep + 3, 36, 36};
+    }
+    static constexpr ChromeRect incrementButton(int visibleRow) noexcept {
+        if (visibleRow < 0 || visibleRow >= VisibleRows) return {};
+        return {994, FirstRowY + visibleRow * RowStep + 3, 36, 36};
+    }
+    static constexpr int visibleRowAt(int x, int y) noexcept {
+        if (x < FirstRowX || x >= FirstRowX + RowWidth ||
+            y < FirstRowY || y >= FirstRowY + VisibleRows * RowStep) return -1;
+        const int rowIndex = (y - FirstRowY) / RowStep;
+        return rowIndex >= 0 && rowIndex < VisibleRows ? rowIndex : -1;
+    }
+    static constexpr int indexAt(int x, int y, int offset) noexcept {
+        const int visible = visibleRowAt(x, y);
+        if (visible < 0 || offset < 0) return -1;
+        const int index = offset + visible;
+        return index < RowCount ? index : -1;
+    }
+    static constexpr bool hasCarousel(int index, int themeIndex) noexcept {
+        return index == 3 || index == 4 || index == 12 ||
+               index == 17 || index == 18 || (index == 16 && themeIndex == 1);
+    }
+};
+
 enum class WorkspaceDockAction { None,SelectWorkspace,AddWorkspace,OpenWorkspaceMenu,OpenWorkspacePicker,ToggleEditMode };
 
 struct ConfirmationDialogLayout {
