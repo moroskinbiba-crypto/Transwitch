@@ -427,3 +427,14 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Fixed the stale active-marker backup case: once a full layout is durably committed, a failed marker write now invalidates both marker copies so an old `.bak` cannot override the active index stored in the authoritative layout.
 - CI on code commit `6c55adb8ee1fc62d8161decfb1c597169fbb038e`: Build DeskNX run 45055914697, native NRO run 45055914638 and Nextendo Overlay run 45055914649 all succeeded. The experimental HOME backend run 45055914686 had passed host tests and libnx preparation; Atmosphère/libstratosphere compilation was still in progress when this changelog was updated.
 - Physical Switch validation remains NOT RUN: simulate power loss/SD removal and verify suspend/resume, launch/return and marker/layout recovery on a test console.
+
+
+## UX Stage 3 — Launcher Settings touch parity — 3 December 2026
+
+- Added one shared `LauncherSettingsLayout` geometry contract for visible rows, row hit lookup, value-label bounds and previous/next controls.
+- Added painted previous/next buttons for adjustable settings: theme, accent, icon style, SOCOMA surface opacity, selection style and motion mode. Theme-owned header/dock rows remain read-only; Windows 98 does not expose a surface-opacity carousel.
+- Touch arrows use separate 44×44 hit targets and 36×36 visual controls. The targets are kept inside the existing 19-row list column and do not overlap one another or adjacent rows.
+- Controller Left/Right and touch previous/next now call the same `adjustAppSettingsRow` path. Tapping the body of an adjustable row preserves the existing forward-cycle shortcut.
+- Added host geometry tests and CI steps to both native DeskNX and experimental HOME backend workflows.
+- This is an incremental settings interaction stage. The remaining dialogs, library filters, media picker, widget editor and context menus still need a full shared-geometry / input-parity audit.
+- No changes were made to `main`; branch: `ux-stage-3-settings-touch-parity`, based on the Windows 98/SOCOMA visual branch.

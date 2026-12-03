@@ -6178,7 +6178,7 @@ void drawScreen() {
         const char* iconStyles[]={"CLEAN SVG","SOFT SVG","SVG BADGE"};
         const char* selectionStyles[]={"OUTLINE","ACCENT RAIL","PULSE","CORNER BRACKETS"};
         const char* motionModes[]={"FULL","REDUCED","LOW POWER"};
-        constexpr int VisibleSettingsRows=8;
+        constexpr int VisibleSettingsRows=desknx::ui::LauncherSettingsLayout::VisibleRows;
         appSettingsIndex=std::max(0,std::min(18,appSettingsIndex));
         appSettingsOffset=std::max(0,std::min(11,appSettingsOffset));
         if(appSettingsIndex<appSettingsOffset)appSettingsOffset=appSettingsIndex;
@@ -6187,24 +6187,44 @@ void drawScreen() {
         for(int row=0;row<VisibleSettingsRows;++row) {
             const int i=appSettingsOffset+row;
             if(i>=19)break;
-            const int yy=170+row*47;
+            const auto rowBounds=desknx::ui::LauncherSettingsLayout::row(row);
+            const int yy=rowBounds.y;
+            const int valueRight=desknx::ui::LauncherSettingsLayout::hasCarousel(i,themeIndex)
+                ?desknx::ui::LauncherSettingsLayout::ValueTextRight:1024;
             const bool selected=i==appSettingsIndex;
-            if(selected)roundRect(242,yy,796,42,11,Color{35,61,93,255});
-            else softCard(242,yy,796,42,Color{23,33,48,190},Color{255,255,255,10});
+            if(selected)roundRect(rowBounds.x,rowBounds.y,rowBounds.width,rowBounds.height,
+                11,Color{35,61,93,255});
+            else softCard(rowBounds.x,rowBounds.y,rowBounds.width,rowBounds.height,
+                Color{23,33,48,190},Color{255,255,255,10});
             text(actions[i],264,yy+12,2,selected?Color{255,255,255,255}:MUTED,765);
-            if(i==3)text(themeName(themeIndex),800,yy+14,1,BLUE,1024);
-            if(i==4)text(accentColorName(accentColorIndex),800,yy+14,1,BLUE,1024);
+            if(i==3)text(themeName(themeIndex),800,yy+14,1,BLUE,valueRight);
+            if(i==4)text(accentColorName(accentColorIndex),800,yy+14,1,BLUE,valueRight);
             if(i==5)text(steamGridDbApiKey.empty()?"NOT CONFIGURED":"CONFIGURED",
                 800,yy+14,1,steamGridDbApiKey.empty()?MUTED:GREEN,1024);
-            if(i==12)text(iconStyles[static_cast<size_t>(iconStyle)],800,yy+14,1,BLUE,1024);
+            if(i==12)text(iconStyles[static_cast<size_t>(iconStyle)],800,yy+14,1,BLUE,valueRight);
             if(i==14)text(themePolicy.windowsClassic?"CLASSIC CHROME":"TECHNICAL RAIL",800,yy+14,1,BLUE,1024);
             if(i==15)text(themePolicy.windowsClassic?"CLASSIC TASKBAR":"SEGMENTED DOCK",800,yy+14,1,BLUE,1024);
             if(i==16)text(themePolicy.windowsClassic?"FIXED / 100%":
-                std::to_string(surfaceOpacity*100/255)+"%",800,yy+14,1,BLUE,1024);
-            if(i==17)text(selectionStyles[static_cast<size_t>(selectionStyle)],800,yy+14,1,BLUE,1024);
+                std::to_string(surfaceOpacity*100/255)+"%",800,yy+14,1,BLUE,valueRight);
+            if(i==17)text(selectionStyles[static_cast<size_t>(selectionStyle)],800,yy+14,1,BLUE,valueRight);
             if(i==18) {
                 const int motionIndex=std::max(0,std::min(2,static_cast<int>(gMotionController.mode())));
-                text(motionModes[motionIndex],800,yy+14,1,motionIndex==1?MUTED:BLUE,1024);
+                text(motionModes[motionIndex],800,yy+14,1,motionIndex==1?MUTED:BLUE,valueRight);
+            }
+            if(desknx::ui::LauncherSettingsLayout::hasCarousel(i,themeIndex)) {
+                const auto previous=desknx::ui::LauncherSettingsLayout::decrementButton(row);
+                const auto next=desknx::ui::LauncherSettingsLayout::incrementButton(row);
+                uiButton(previous.x,previous.y,previous.width,previous.height,8,
+                    desknx::ui::ButtonVariant::Chip,Color{34,46,64,255},
+                    Color{255,255,255,18},false,selected,BLUE);
+                uiButton(next.x,next.y,next.width,next.height,8,
+                    desknx::ui::ButtonVariant::Chip,Color{34,46,64,255},
+                    Color{255,255,255,18},false,selected,BLUE);
+                const Color arrowColor=selected?BLUE:MUTED;
+                text("<",previous.x+14,previous.y+12,2,arrowColor,
+                     previous.x+previous.width-3);
+                text(">",next.x+14,next.y+12,2,arrowColor,
+                     next.x+next.width-3);
             }
         }
         uiButton(1040,170,36,42,9,desknx::ui::ButtonVariant::Chip,
@@ -7437,6 +7457,43 @@ void activateWorkspaceAppearance(int action) {
     if(saveNow())setStatus("DESKTOP APPEARANCE SAVED");
 }
 
+void adjustAppSettingsRow(int action,int direction) {
+    switch(action) {
+        case 3: cycleTheme(direction); return;
+        case 4: cycleAccent(direction); return;
+        case 12:
+            iconStyle=(iconStyle+direction+3)%3;
+            break;
+        case 14: case 15:
+            setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
+            return;
+        case 16: {
+            if(themeIndex==0) {
+                setStatus(languageRussian
+                    ? "В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ"
+                    : "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
+                return;
+            }
+            const int levels[]={64,112,160,208,255};
+            int pos=0;
+            while(pos<5&&levels[pos]!=surfaceOpacity)++pos;
+            if(pos>=5)pos=4;
+            surfaceOpacity=levels[(pos+direction+5)%5];
+            break;
+        }
+        case 17:
+            selectionStyle=(selectionStyle+direction+4)%4;
+            break;
+        case 18:
+            changeMotionMode(direction);
+            break;
+        default:
+            return;
+    }
+    applyThemePalette();
+    scheduleLauncherSettingsSave();
+}
+
 void activateAppSettings(int action) {
     if(action!=3&&action!=4&&action!=5&&action!=12&&
        (action<14||action>18))
@@ -7946,34 +8003,8 @@ void keyInput(u64 keys, bool fromRepeat) {
         if(appSettingsIndex<appSettingsOffset)appSettingsOffset=appSettingsIndex;
         if(appSettingsIndex>=appSettingsOffset+8)appSettingsOffset=appSettingsIndex-7;
         appSettingsOffset=std::max(0,std::min(11,appSettingsOffset));
-        auto adjustSettingsRow=[&](int direction) {
-            switch(appSettingsIndex) {
-                case 3: cycleTheme(direction); break;
-                case 4: cycleAccent(direction); break;
-                case 12: iconStyle=(iconStyle+direction+3)%3; break;
-                case 14: case 15:
-                    setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
-                    break;
-                case 16: {
-                    if(themeIndex==0) {
-                        setStatus(languageRussian?"В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ":
-                            "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
-                        break;
-                    }
-                    const int levels[]={64,112,160,208,255};
-                    int pos=0;while(pos<4&&levels[pos]!=surfaceOpacity)++pos;
-                    surfaceOpacity=levels[(pos+direction+5)%5];
-                    break;
-                }
-                case 17: selectionStyle=(selectionStyle+direction+4)%4; break;
-                case 18: changeMotionMode(direction); break;
-                default: return;
-            }
-            applyThemePalette();
-            scheduleLauncherSettingsSave();
-        };
-        if(keys&HidNpadButton_Left)adjustSettingsRow(-1);
-        if(keys&HidNpadButton_Right)adjustSettingsRow(1);
+        if(keys&HidNpadButton_Left)adjustAppSettingsRow(appSettingsIndex,-1);
+        if(keys&HidNpadButton_Right)adjustAppSettingsRow(appSettingsIndex,1);
         if(keys&HidNpadButton_A)activateAppSettings(appSettingsIndex);
         return;
     }
@@ -8568,12 +8599,21 @@ void touchInput(const SDL_Event&e) {
         } else if(x>=1040&&x<=1076&&y>=499&&y<543) {
             appSettingsIndex=std::min(18,appSettingsIndex+1);
             appSettingsOffset=std::min(11,appSettingsIndex-7);
-        } else if(x>=242&&x<=1038&&y>=170&&y<546) {
-            const int row=(y-170)/47;
-            const int index=appSettingsOffset+row;
-            if(row>=0&&row<8&&index<19) {
+        } else {
+            const int row=desknx::ui::LauncherSettingsLayout::visibleRowAt(x,y);
+            const int index=desknx::ui::LauncherSettingsLayout::indexAt(
+                x,y,appSettingsOffset);
+            if(row>=0&&index>=0) {
                 appSettingsIndex=index;
-                activateAppSettings(index);
+                if(desknx::ui::LauncherSettingsLayout::hasCarousel(index,themeIndex)&&
+                   desknx::ui::LauncherSettingsLayout::decrementTarget(row).contains(x,y)) {
+                    adjustAppSettingsRow(index,-1);
+                } else if(desknx::ui::LauncherSettingsLayout::hasCarousel(index,themeIndex)&&
+                          desknx::ui::LauncherSettingsLayout::incrementTarget(row).contains(x,y)) {
+                    adjustAppSettingsRow(index,1);
+                } else {
+                    activateAppSettings(index);
+                }
             }
         }
         return;

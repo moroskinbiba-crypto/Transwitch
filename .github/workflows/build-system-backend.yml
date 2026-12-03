@@ -108,6 +108,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/widget_layout_test.cpp -o /tmp/desknx-widget-layout-test
           /tmp/desknx-widget-layout-test
 
+      - name: Test launcher settings touch geometry and carousel hit targets
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/settings_layout_test.cpp -o /tmp/desknx-settings-layout-test
+          /tmp/desknx-settings-layout-test
+
       - name: Test visual policy separation for Windows 98 and SOCOMA
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/theme_visual_policy_test.cpp -o /tmp/desknx-theme-policy-test
