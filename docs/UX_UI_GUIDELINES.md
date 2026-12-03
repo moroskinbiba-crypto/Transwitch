@@ -60,3 +60,12 @@ The catalogue cache schema is now DESKNXCAT5 to store per-game occupied size. Cu
 The Library toolbar uses seven shared button bounds for both paint and touch dispatch. Toolbar chips are full-height 44 px controls in both Windows 98 and SOCOMA; the theme-specific toolbar Y offset is part of the shared geometry contract. The 3×3 artwork card positions and the 44×44 favorite-star hit area are also defined once and reused by drawing and touch handling.
 
 The Widget Editor keeps its compact painted increment/decrement controls, but both receive separate 44×44 touch targets contained within the row. Row lookup excludes the 8 px gaps between rows. The close button also has a 44 px-high touch target. Controller behavior remains unchanged.
+
+
+## Tools and modal collections — UX Stage 5
+
+Tools is an eight-destination 4×2 grid: Library, Recent, Power, Arrange Mode, Widgets, Quick Settings, Favorites and Runtime Diagnostics. Its card hit regions are the same rectangles used for painting; directional focus follows the visible grid. Favorites and Diagnostics are direct Tools destinations.
+
+Recent and Favorites use the shared `ModalListLayout`: nine 44 px rows per page, one shared selected index/scroll offset model, explicit Back and primary actions, and touch swipe scrolling. Favorites removal has a separate 44×44 target nested within the row; touch removal is committed on finger-up only when the gesture was not a scroll. An empty Favorites screen offers an explicit route to Library.
+
+This closes the earlier first-page-only Favorites touch-index defect and the missing Recent list offset. The next UX increments still need to cover Settings categories and the other modal/picker surfaces; do not treat these two list surfaces as proof of full controller/touch parity across the application.
