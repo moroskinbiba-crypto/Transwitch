@@ -1,0 +1,47 @@
+#include <desknx/ControllerStatus.hpp>
+#include <cassert>
+#include <cstdio>
+
+int main() {
+    using namespace desknx::widgets::controllers;
+
+    Snapshot snapshot{};
+    assert(evaluate(snapshot, 1000).state == State::Loading);
+
+    snapshot.loaded = true;
+    assert(evaluate(snapshot, 1000).state == State::Unavailable);
+
+    snapshot.providerAvailable = true;
+    assert(evaluate(snapshot, 1000).state == State::Unknown);
+
+    snapshot.updatedAtMs = 100;
+    assert(evaluate(snapshot, 1000).state == State::Empty);
+    snapshot.handheldControls = true;
+    assert(evaluate(snapshot, 1000).state == State::Handheld);
+
+    snapshot.entries[0] = Controller{1, Type::ProController};
+    snapshot.entries[1] = Controller{2, Type::JoyConPair};
+    snapshot.count = 2;
+    auto view = evaluate(snapshot, 1000);
+    assert(view.state == State::Ready && view.count == 2);
+    assert(view.handheldControls);
+    assert(typeName(snapshot.entries[0].type) == std::string("PRO CONTROLLER"));
+    assert(typeName(snapshot.entries[1].type) == std::string("JOY-CON PAIR"));
+
+    snapshot.count = 255; // malformed provider input is bounded to array capacity
+    view = evaluate(snapshot, 1000);
+    assert(view.count == MaxControllers);
+
+    assert(evaluate(snapshot, 12100).state == State::Ready); // inclusive TTL
+    assert(evaluate(snapshot, 12101).state == State::Stale);
+    assert(evaluate(snapshot, 99).state == State::Unknown);
+
+    assert(typeName(Type::JoyConLeft) == std::string("LEFT JOY-CON"));
+    assert(typeName(Type::JoyConRight) == std::string("RIGHT JOY-CON"));
+    assert(typeName(Type::GameCube) == std::string("GAMECUBE"));
+    assert(typeName(Type::Retro) == std::string("RETRO CONTROLLER"));
+    assert(typeName(Type::Generic) == std::string("CONTROLLER"));
+
+    std::puts("controller_widget_snapshot_test: ok");
+    return 0;
+}
