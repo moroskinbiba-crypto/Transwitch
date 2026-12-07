@@ -623,8 +623,9 @@ private:
         const std::string customPath=customPathFor(request.kind,request.data,
             request.customDirectory,std::string{});
 
+        auto artworkReadLock=desknx::steamgriddb::SteamGridDbCache::tryLockArtworkRead();
         std::string steamGridPath;
-        if(request.kind==desknx::model::Kind::Game&&desknx::model::isTitleId(request.data)){
+        if(artworkReadLock.owns_lock()&&request.kind==desknx::model::Kind::Game&&desknx::model::isTitleId(request.data)){
             char* end=nullptr;
             const unsigned long long id=std::strtoull(request.data.c_str(),&end,16);
             if(end==request.data.c_str()+request.data.size()&&id){
@@ -696,7 +697,7 @@ private:
         // then the shared icon pack and the original system icon.
         // SteamGridDB files are cache-owned, so a corrupt download is removed
         // once rather than being retried on every frame.
-        if(tryLoad(steamGridPath,false))return result;
+        if(artworkReadLock.owns_lock()&&tryLoad(steamGridPath,false))return result;
         if(tryLoad(gameOverridePath,true))return result;
         if(tryLoad(customPath,true))return result;
         (void)tryLoad(defaultPath,false);
