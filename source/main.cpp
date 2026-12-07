@@ -6232,15 +6232,22 @@ void drawScreen() {
     }
     if(gSurfaceManager.contains(SurfaceId::Nextendo)) {
         const auto popular=nextendoPopularSnapshot();
+        const int popularCount=static_cast<int>(popular.count);
+        nextendoSelected=popularCount>0
+            ?std::max(0,std::min(popularCount-1,nextendoSelected)):0;
+        nextendoOffset=desknx::ui::NextendoLayout::offsetForSelection(
+            nextendoSelected,nextendoOffset,popularCount);
 
         modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,30});
         text(languageRussian?"NEXTENDO  /  ПОПУЛЯРНЫЕ ИГРЫ":
             "NEXTENDO  /  POPULAR GAMES",266,104,3,WHITE,850);
-        text(popular.available?std::to_string(popular.totalPlayers)+" PLAYERS ONLINE":
-            (languageRussian?"НЕТ СВЕЖИХ ДАННЫХ":"NO LIVE DATA"),
+        text(popular.available
+                ?std::to_string(popular.totalPlayers)+(languageRussian?" ИГРОКОВ В СЕТИ":" PLAYERS ONLINE")
+                :(languageRussian?"НЕТ СВЕЖИХ ДАННЫХ":"NO LIVE DATA"),
             268,149,1,popular.available?GREEN:MUTED,850);
-        roundRect(926,108,86,32,9,Color{49,52,61,255});
-        text("B BACK",940,119,1,WHITE,1003);
+        const auto close=desknx::ui::NextendoLayout::closeButton;
+        roundRect(close.x,close.y,close.width,close.height,9,Color{49,52,61,255});
+        text(languageRussian?"B НАЗАД":"B BACK",close.x+20,close.y+16,1,WHITE,close.x+close.width-8);
         if(!popular.available) {
             text(languageRussian?"ПОДКЛЮЧЕНИЕ К NEXTENDO...":
                 "CONNECTING TO NEXTENDO...",290,238,2,MUTED,980);
@@ -6248,26 +6255,30 @@ void drawScreen() {
             text(languageRussian?"НЕТ ИГР С АКТИВНЫМ ОНЛАЙНОМ":
                 "NO SUPPORTED GAMES ARE ONLINE",290,238,2,MUTED,980);
         } else {
-            for(std::size_t i=0;i<popular.count;++i) {
-                const int yy=184+static_cast<int>(i)*36;
-                const bool selected=static_cast<int>(i)==nextendoSelected;
-                if(selected)roundRect(270,yy-4,740,32,9,Color{39,61,88,255});
-                roundRect(284,yy+2,26,24,8,Color{32,66,91,255});
-                text(std::to_string(i+1),292,yy+9,1,BLUE,305);
-                text(popular.games[i].title?popular.games[i].title:"Unknown game",
-                     326,yy+8,2,selected?Color{255,255,255,255}:MUTED,900);
-                text(std::to_string(popular.games[i].players)+" ONLINE",
-                     908,yy+10,1,GREEN,996);
+            const int visible=desknx::ui::NextendoLayout::visibleCount(nextendoOffset,popularCount);
+            for(int rowIndex=0;rowIndex<visible;++rowIndex) {
+                const int index=nextendoOffset+rowIndex;
+                const auto row=desknx::ui::NextendoLayout::row(rowIndex);
+                const bool selected=index==nextendoSelected;
+                if(selected)roundRect(row.x,row.y,row.width,row.height,9,Color{39,61,88,255});
+                roundRect(row.x+12,row.y+10,26,24,8,Color{32,66,91,255});
+                text(std::to_string(index+1),row.x+20,row.y+16,1,BLUE,row.x+38);
+                text(popular.games[index].title?popular.games[index].title:"Unknown game",
+                     row.x+56,row.y+15,2,selected?Color{255,255,255,255}:MUTED,row.x+610);
+                text(std::to_string(popular.games[index].players)+
+                    (languageRussian?" В СЕТИ":" ONLINE"),
+                    row.x+640,row.y+17,1,GREEN,row.x+row.width-10);
             }
         }
+        const auto clientId=desknx::ui::NextendoLayout::clientIdButton;
+        roundRect(clientId.x,clientId.y,clientId.width,clientId.height,10,Color{34,45,62,255});
+        text(languageRussian?"Y  ID КЛИЕНТА":"Y  CLIENT ID",clientId.x+18,clientId.y+16,1,WHITE,
+            clientId.x+clientId.width-10);
         const std::string catalogStatus=nextendoCatalogStatusText();
-        text("CATALOG  /  "+catalogStatus,270,574,1,MUTED,990);
-        text("Y  CLIENT ID     A / B  CLOSE     UP / DOWN  SELECT",
-            270,590,1,BLUE,990);
-        // The friends endpoint is account-scoped; never show a fabricated
-        // zero or an anonymous list until OAuth PKCE + friends scope is granted.
-        text("FRIENDS ONLINE  /  OAUTH FRIENDS SCOPE REQUIRED",
-            270,608,1,MUTED,990);
+        text((languageRussian?"КАТАЛОГ  /  ":"CATALOG  /  ")+catalogStatus,
+            510,588,1,MUTED,1000);
+        text(languageRussian?"В СЕТИ ДРУЗЬЯ  /  НУЖЕН ДОСТУП OAUTH":
+            "FRIENDS ONLINE  /  OAUTH FRIENDS SCOPE REQUIRED",270,632,1,MUTED,1000);
     }
     if(gSurfaceManager.contains(SurfaceId::SystemMenu)) {
         using ToolLayout=desknx::ui::ToolsMenuLayout;
@@ -6716,45 +6727,68 @@ void drawScreen() {
         text(perfText,176,652,1,MUTED,1060);
     }
     if(gSurfaceManager.contains(SurfaceId::MediaPicker)) {
-
+        const auto title=languageRussian
+            ?(mediaPickerType==MediaPickerType::Wallpaper?"ВЫБРАТЬ ОБОИ":
+              mediaPickerType==MediaPickerType::WorkspaceBackground?"ВЫБРАТЬ ФОН РАБОЧЕГО СТОЛА":
+              mediaPickerType==MediaPickerType::Font?"ВЫБРАТЬ ШРИФТ":
+              mediaPickerType==MediaPickerType::GameIcon?"ВЫБРАТЬ ИКОНКУ ИГРЫ":"ВЫБРАТЬ НАБОР ИКОНОК")
+            :(mediaPickerType==MediaPickerType::Wallpaper?"CHOOSE WALLPAPER":
+              mediaPickerType==MediaPickerType::WorkspaceBackground?"CHOOSE DESKTOP BACKGROUND":
+              mediaPickerType==MediaPickerType::Font?"CHOOSE FONT":
+              mediaPickerType==MediaPickerType::GameIcon?"CHOOSE GAME ICON":"CHOOSE ICON PACK");
         modalCard(220,58,840,604,Color{17,24,36,255},Color{255,255,255,25});
-        text(mediaPickerType==MediaPickerType::Wallpaper?"CHOOSE WALLPAPER":
-             mediaPickerType==MediaPickerType::WorkspaceBackground?"CHOOSE DESKTOP BACKGROUND":
-             mediaPickerType==MediaPickerType::Font?"CHOOSE FONT":
-             mediaPickerType==MediaPickerType::GameIcon?"CHOOSE GAME ICON":"CHOOSE ICON PACK",
-             264,88,3,WHITE,1000);
+        text(title,264,88,3,WHITE,1000);
         const bool browsingAlbum=mediaPickerDirectory.compare(
             0,std::string(ALBUM_ROOT).size(),ALBUM_ROOT)==0;
-        text(browsingAlbum?"NINTENDO ALBUM":"MEDIA LIBRARY",266,128,1,MUTED,1000);
+        text(browsingAlbum?(languageRussian?"АЛЬБОМ NINTENDO":"NINTENDO ALBUM"):
+             (languageRussian?"МЕДИАТЕКА":"MEDIA LIBRARY"),266,128,1,MUTED,1000);
         if(mediaPickerType==MediaPickerType::WorkspaceBackground) {
-            roundRect(782,86,132,34,10,Color{38,76,119,255});
-            text(browsingAlbum?"MEDIA":"ALBUM",808,98,1,Color{255,255,255,255},908);
+            const auto album=desknx::ui::MediaPickerLayout::albumButton;
+            roundRect(album.x,album.y,album.width,album.height,10,Color{38,76,119,255});
+            text(browsingAlbum?(languageRussian?"МЕДИА":"MEDIA"):"ALBUM",
+                album.x+26,album.y+16,1,Color{255,255,255,255},album.x+album.width-8);
         }
-        roundRect(930,86,92,34,10,Color{54,57,66,255});
-        text("B  BACK",944,98,1,WHITE,1012);
+        const auto back=desknx::ui::MediaPickerLayout::backButton;
+        roundRect(back.x,back.y,back.width,back.height,10,Color{54,57,66,255});
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+16,1,WHITE,back.x+back.width-8);
         if(mediaPickerEntries.empty()) {
-            text("NO SUPPORTED FILES FOUND",286,220,2,WHITE,980);
+            text(languageRussian?"ПОДХОДЯЩИЕ ФАЙЛЫ НЕ НАЙДЕНЫ":"NO SUPPORTED FILES FOUND",
+                286,220,2,WHITE,980);
             text(mediaPickerType==MediaPickerType::IconPack
-                 ?"CREATE A FOLDER HERE FOR YOUR ICON PACK"
-                 :"COPY JPG / PNG OR TTF / OTF FILES INTO THIS FOLDER",
+                 ?(languageRussian?"СОЗДАЙТЕ ЗДЕСЬ ПАПКУ С НАБОРОМ ИКОНОК":
+                                   "CREATE A FOLDER HERE FOR YOUR ICON PACK")
+                 :(languageRussian?"СКОПИРУЙТЕ СЮДА JPG / PNG ИЛИ TTF / OTF":
+                                   "COPY JPG / PNG OR TTF / OTF FILES INTO THIS FOLDER"),
                  286,256,1,MUTED,1000);
         }
-        for(int row=0;row<12;++row) {
-            const int index=mediaPickerOffset+row;
-            if(index>=static_cast<int>(mediaPickerEntries.size()))break;
-            const auto& entry=mediaPickerEntries[static_cast<size_t>(index)];
-            const int yy=166+row*34;
-            if(index==mediaPickerIndex)roundRect(260,yy,760,30,8,Color{35,61,93,255});
-            const char* entryType=entry.directory?"FOLDER":
-                (mediaPickerType==MediaPickerType::Font?"FONT":"IMAGE");
-            text(entryType,278,yy+10,1,entry.directory?BLUE:MUTED,370);
-            text(entry.name,388,yy+10,1,index==mediaPickerIndex?Color{255,255,255,255}:MUTED,1004);
+        const int entryCount=static_cast<int>(mediaPickerEntries.size());
+        mediaPickerIndex=entryCount>0?std::max(0,std::min(entryCount-1,mediaPickerIndex)):0;
+        mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+            mediaPickerIndex,mediaPickerOffset,entryCount);
+        const int visible=desknx::ui::MediaPickerLayout::visibleCount(mediaPickerOffset,entryCount);
+        for(int rowIndex=0;rowIndex<visible;++rowIndex) {
+            const int index=mediaPickerOffset+rowIndex;
+            const auto& entry=mediaPickerEntries[static_cast<std::size_t>(index)];
+            const auto row=desknx::ui::MediaPickerLayout::row(rowIndex);
+            if(index==mediaPickerIndex)
+                roundRect(row.x,row.y,row.width,row.height,8,Color{35,61,93,255});
+            const char* entryType=entry.directory
+                ?(languageRussian?"ПАПКА":"FOLDER")
+                :(mediaPickerType==MediaPickerType::Font
+                    ?(languageRussian?"ШРИФТ":"FONT"):(languageRussian?"ИЗОБРАЖЕНИЕ":"IMAGE"));
+            text(entryType,row.x+18,row.y+16,1,entry.directory?BLUE:MUTED,row.x+108);
+            text(entry.name,row.x+132,row.y+16,1,
+                index==mediaPickerIndex?Color{255,255,255,255}:MUTED,row.x+row.width-14);
         }
-        text(std::to_string(mediaPickerIndex+1)+" / "+std::to_string(mediaPickerEntries.size())+
-             "    A OPEN / APPLY",266,590,1,MUTED,650);
+        text((entryCount==0?"0":std::to_string(mediaPickerIndex+1))+" / "+
+             std::to_string(entryCount)+(languageRussian?"    A ОТКРЫТЬ / ВЫБРАТЬ":
+                                                   "    A OPEN / APPLY"),
+             266,590,1,MUTED,650);
         text(mediaPickerType==MediaPickerType::WorkspaceBackground
-             ?"UP/DOWN SELECT   A OPEN/APPLY   X ALBUM   B BACK"
-             :"UP / DOWN SELECT     B BACK",
+             ?(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   A ОТКРЫТЬ/ВЫБРАТЬ   X АЛЬБОМ   B НАЗАД":
+                               "UP/DOWN SELECT   A OPEN/APPLY   X ALBUM   B BACK")
+             :(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   A ВЫБРАТЬ   B НАЗАД":
+                               "UP/DOWN SELECT   A SELECT   B BACK"),
              682,590,1,BLUE,1018);
     }
     if(gSurfaceManager.contains(SurfaceId::PowerMenu)) {
