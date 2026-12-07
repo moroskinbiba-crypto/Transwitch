@@ -548,3 +548,10 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Centralized Library selected-item Add/Favorite/Edit/Name/Cover targets and restricted actions to controls that are actually visible for the selected item/mode.
 - Replaced raw dock-drag tab arithmetic with a theme-aware shared drag target.
 - Added a host geometry regression suite to both native and experimental HOME CI workflows.
+
+
+## 2026-12-07 — Stage 9, increment 8: compile regression correction
+
+- The first CI compile exposed an incorrect enum qualifier in the new header hit-target policy.
+- Corrected the Controller Support action to use the declared LauncherHeaderAction enum.
+- Re-ran the VisualContracts geometry check through the updated CI revision.

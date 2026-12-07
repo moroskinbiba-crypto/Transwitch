@@ -712,7 +712,7 @@ struct LauncherHeaderLayout {
             switch(i) {
                 case 0:return LauncherHeaderAction::Gallery;
                 case 1:return LauncherHeaderAction::Settings;
-                case 2:return LauncherHeader::ControllerSupport;
+                case 2:return LauncherHeaderAction::ControllerSupport;
                 default:break;
             }
         }

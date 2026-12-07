@@ -115,3 +115,8 @@ Implemented:
 - Library detail Add/Favorite/Edit/Name/Cover controls share visible bounds and enlarged, disjoint hit targets. Hidden controls are no longer actionable when the selection is not a game or the current edit mode does not display them.
 - Workspace dock tile-drag switching uses one theme-aware tab target contract.
 - Added regression coverage for button size, visible/target containment, gaps, action eligibility and all three dock styles.
+
+
+## Increment 8 — compile regression correction
+
+The first CI run after centralizing the primary launcher geometry caught a simple but real enum-qualifier error in the Controller Support header action. The action now refers to the declared `LauncherHeaderAction` enum. This was corrected before the stage can advance; the next CI run must verify both build paths on this corrected head.
