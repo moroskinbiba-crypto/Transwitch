@@ -57,6 +57,8 @@ public:
         bool brightnessAvailable{false};
         bool internetAvailable{false};
         bool internetConnected{false};
+        NifmInternetConnectionStatus internetStatus{
+            NifmInternetConnectionStatus_ConnectingUnknown1};
         unsigned wifiStrength{0};
         NifmInternetConnectionType connectionType{NifmInternetConnectionType_WiFi};
         AudioTarget audioTarget{AudioTarget_Speaker};
@@ -427,6 +429,7 @@ private:
         out.soundAvailable = out.brightnessAvailable = false;
         out.internetAvailable = false;
         out.internetConnected = false;
+        out.internetStatus = NifmInternetConnectionStatus_ConnectingUnknown1;
         out.wifiStrength = 0;
 
         if (setsysReady_) {
@@ -447,6 +450,7 @@ private:
             if (R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &status))) {
                 out.internetAvailable = true;
                 out.connectionType = type;
+                out.internetStatus = status;
                 out.internetConnected = status == NifmInternetConnectionStatus_Connected;
                 out.wifiStrength = std::min<u32>(strength, 3);
             }
