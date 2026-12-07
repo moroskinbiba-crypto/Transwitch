@@ -55,6 +55,7 @@ public:
         bool bluetoothAvailable{false};
         bool soundAvailable{false};
         bool brightnessAvailable{false};
+        bool internetAvailable{false};
         bool internetConnected{false};
         unsigned wifiStrength{0};
         NifmInternetConnectionType connectionType{NifmInternetConnectionType_WiFi};
@@ -424,6 +425,7 @@ private:
     void sampleQuickSettings(Snapshot& out, Uint32 now) {
         out.airplaneAvailable = out.wifiAvailable = out.bluetoothAvailable = false;
         out.soundAvailable = out.brightnessAvailable = false;
+        out.internetAvailable = false;
         out.internetConnected = false;
         out.wifiStrength = 0;
 
@@ -443,6 +445,7 @@ private:
                 NifmInternetConnectionStatus_ConnectingUnknown1;
             u32 strength = 0;
             if (R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &status))) {
+                out.internetAvailable = true;
                 out.connectionType = type;
                 out.internetConnected = status == NifmInternetConnectionStatus_Connected;
                 out.wifiStrength = std::min<u32>(strength, 3);
