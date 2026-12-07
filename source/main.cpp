@@ -5977,7 +5977,7 @@ void drawScreen() {
              "UP/DOWN SELECT   LEFT/RIGHT CHANGE   A APPLY   B BACK",346,606,1,BLUE,970);
     }
     if(gSurfaceManager.contains(SurfaceId::ResetWorkspaceAppearanceConfirmation)) {
-        const auto& dialog=desknx::ui::WorkspaceAppearanceResetConfirmationLayout;
+        const auto dialog=desknx::ui::WorkspaceAppearanceResetConfirmationLayout{};
         modalCard(dialog.surface.x,dialog.surface.y,dialog.surface.width,dialog.surface.height,
             Color{24,27,38,255},Color{255,190,85,90},true);
         text(languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ?":"RESET THIS WORKSPACE'S APPEARANCE?",
@@ -9226,7 +9226,7 @@ void touchInput(const SDL_Event&e) {
     if(e.type==SDL_FINGERDOWN &&
        gSurfaceManager.isTop(SurfaceId::ResetWorkspaceAppearanceConfirmation)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        const auto& dialog=desknx::ui::WorkspaceAppearanceResetConfirmationLayout;
+        const auto dialog=desknx::ui::WorkspaceAppearanceResetConfirmationLayout{};
         if(dialog.resetButton.contains(x,y)) {
             workspaceAppearanceResetFocus=0;
             applyWorkspaceAppearanceReset();
