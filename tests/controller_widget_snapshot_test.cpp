@@ -79,6 +79,24 @@ int main() {
     assert(typeName(Type::GameCube) == std::string("GAMECUBE"));
     assert(typeName(Type::Retro) == std::string("RETRO CONTROLLER"));
     assert(typeName(Type::Generic) == std::string("CONTROLLER"));
+    Snapshot handheldOnly{};
+    handheldOnly.loaded=true;
+    handheldOnly.providerAvailable=true;
+    handheldOnly.handheldControls=true;
+    handheldOnly.updatedAtMs=100;
+    handheldOnly.entries[0]={0,Type::Handheld};
+    handheldOnly.count=1;
+    const auto handheldView=evaluate(handheldOnly,1000);
+    assert(handheldView.state==State::Ready);
+    assert(handheldView.count==1 && handheldView.handheldControls);
+    assert(handheldOnly.entries[0].player==0);
+
+    Controller handheldBattery{};
+    handheldBattery.type=Type::Handheld;
+    assert(assignSplitBattery(handheldBattery,true,4,false,true,3,true));
+    assert(handheldBattery.leftBatteryAvailable && handheldBattery.leftBatteryLevel==4);
+    assert(handheldBattery.rightBatteryAvailable && handheldBattery.rightBatteryLevel==3);
+
     assert(typeName(Type::JoyConPair, true) == std::string("ПАРА JOY-CON"));
     assert(typeName(Type::ProController, true) == std::string("ПРО-КОНТРОЛЛЕР"));
 
