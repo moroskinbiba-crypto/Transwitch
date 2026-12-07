@@ -24,6 +24,11 @@ constexpr bool controllerInputAllowed(TouchGestureOwners owners) noexcept {
     return !owners.anyActive();
 }
 
+constexpr bool shouldCancelTouchCapture(bool tracking,
+                                        bool owningSurfaceIsTop) noexcept {
+    return tracking && !owningSurfaceIsTop;
+}
+
 // An active pointer capture is exclusive until its initiating finger releases.
 // Templated to accept SDL_FingerID without coupling this policy header to SDL.
 template <typename FingerId>

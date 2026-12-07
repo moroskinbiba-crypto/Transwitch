@@ -51,3 +51,16 @@ Implemented:
 - Sleep/wake while a modal or async artwork operation is active.
 - SD removal/reinsertion during media browsing and artwork cache operations.
 - Real-device touch calibration and simultaneous controller/pointer input.
+
+
+## Increment 3 — lifecycle-bound pointer capture
+
+The earlier fixes covered the independent Library and SteamGridDB captures. A second pass found that Settings and the shared modal-list tracker also relied on receiving the matching finger-up event to release ownership. If their owning surface disappeared first, those flags could remain set and suppress controller input indefinitely.
+
+Implemented:
+- The Settings capture is cleared when Launcher Settings stops being the top input surface.
+- The shared modal-list capture resolves its owning surface from its mode (Recent, Favorites, Workspace Picker, Media Picker or Nextendo) and is cleared if that exact surface is no longer topmost.
+- Capture cleanup resets the associated finger id, movement state and mode, not only the active flag.
+- Added a reusable stale-capture predicate and host tests.
+
+The workspace drag capture remains governed by the existing drag/drop lifecycle. It is not force-cleared on an arbitrary surface transition because a partially applied tile move must not be silently discarded or leave the workspace model and persisted layout out of sync.

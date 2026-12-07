@@ -23,6 +23,12 @@ int main() {
     assert(!controllerInputAllowed({false, true, true, true, false}));
     assert(controllerInputAllowed({false, false, false, false, false}));
 
+    // Captures remain active only while their owning surface is still topmost.
+    assert(!desknx::input::shouldCancelTouchCapture(false, false));
+    assert(!desknx::input::shouldCancelTouchCapture(false, true));
+    assert(!desknx::input::shouldCancelTouchCapture(true, true));
+    assert(desknx::input::shouldCancelTouchCapture(true, false));
+
     // Pointer events are accepted only from the finger that claimed the gesture.
     constexpr std::int64_t firstFinger = 0x123456789LL;
     constexpr std::int64_t secondFinger = 0x12345678ALL;

@@ -5069,11 +5069,13 @@ bool currentWorkspaceIsEmpty() {
 
 void cancelStaleModalTouchCaptures() {
     using desknx::ui::SurfaceId;
-    // A Library tap is normally released while the Library is topmost. If an
-    // asynchronous transition replaces it before FINGERUP, the old release
-    // path would never clear this capture and controller input would remain
-    // blocked. Cancel it as soon as its owning surface is no longer topmost.
-    if(catalogueTouchActive&&!gSurfaceManager.isTop(SurfaceId::Library)) {
+    using desknx::input::shouldCancelTouchCapture;
+
+    // Library and Settings captures may survive a surface transition if the
+    // initiating pointer never sends FINGERUP (for example after an applet or
+    // asynchronous surface change). Cancel them as soon as they lose ownership.
+    if(shouldCancelTouchCapture(catalogueTouchActive,
+                               gSurfaceManager.isTop(SurfaceId::Library))) {
         catalogueTouchActive=false;
         catalogueTouchMoved=false;
         catalogueTouchFingerId=0;
@@ -5081,11 +5083,46 @@ void cancelStaleModalTouchCaptures() {
         catalogueTouchRow=0;
         lastCatalogueTap=-1;
     }
-    // Likewise, do not keep an artwork-picker pointer capture after its modal
-    // loses input ownership because of an async completion or parent transition.
-    if(steamGridDbTouchTracking&&!gSurfaceManager.isTop(SurfaceId::SteamGridDb)) {
+    if(shouldCancelTouchCapture(settingsTouchTracking,
+                               gSurfaceManager.isTop(SurfaceId::LauncherSettings))) {
+        settingsTouchTracking=false;
+        settingsTouchMoved=false;
+        settingsTouchFingerId=0;
+        settingsTouchStartX=settingsTouchStartY=settingsTouchStartLocal=0;
+        settingsTouchSetting=-1;
+        settingsTouchMode=SettingsTouchMode::None;
+    }
+
+    // Modal lists share one capture variable, so resolve its actual owner from
+    // the mode instead of assuming that any visible parent may retain the
+    // pointer. This also handles a child modal appearing above a list.
+    SurfaceId modalOwner=SurfaceId::EmptyDesktop;
+    switch(modalListTouchMode) {
+        case ModalListTouchMode::Recent: modalOwner=SurfaceId::RecentGames;break;
+        case ModalListTouchMode::Favorites:
+        case ModalListTouchMode::RemoveFavorite: modalOwner=SurfaceId::Favorites;break;
+        case ModalListTouchMode::WorkspacePicker: modalOwner=SurfaceId::WorkspacePicker;break;
+        case ModalListTouchMode::MediaPicker: modalOwner=SurfaceId::MediaPicker;break;
+        case ModalListTouchMode::Nextendo: modalOwner=SurfaceId::Nextendo;break;
+        case ModalListTouchMode::None: break;
+    }
+    if(modalListTouchTracking&&
+       (modalOwner==SurfaceId::EmptyDesktop||!gSurfaceManager.isTop(modalOwner))) {
+        modalListTouchTracking=false;
+        modalListTouchMoved=false;
+        modalListTouchFingerId=0;
+        modalListTouchStartX=modalListTouchStartY=modalListTouchStartIndex=0;
+        modalListTouchMode=ModalListTouchMode::None;
+    }
+
+    // Do not keep an artwork-picker pointer capture after its modal loses
+    // input ownership because of an async completion or parent transition.
+    if(shouldCancelTouchCapture(steamGridDbTouchTracking,
+                               gSurfaceManager.isTop(SurfaceId::SteamGridDb))) {
         steamGridDbTouchTracking=false;
         steamGridDbTouchDragged=false;
+        steamGridDbTouchFingerId=0;
+        steamGridDbTouchStartX=steamGridDbTouchStartY=0;
     }
 }
 

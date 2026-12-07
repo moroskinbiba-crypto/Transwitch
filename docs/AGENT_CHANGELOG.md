@@ -508,3 +508,11 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Brought previously undersized modal Back/Execute controls up to the 44 px minimum.
 - Restricted Quick Settings brightness changes to an enlarged target around the actual slider instead of mapping the entire row to a brightness value.
 - Added layout regression tests to both native and experimental HOME CI workflows.
+
+
+## 2026-12-07 — Stage 9, increment 3: lifecycle-bound touch capture
+
+- Extended stale-capture cleanup to Settings and every shared modal-list owner (Recent, Favorites, Workspace Picker, Media Picker and Nextendo).
+- Capture cleanup now resolves the owning surface from the gesture mode and cancels the gesture when that exact surface is no longer topmost.
+- Added a reusable SDL-independent stale-capture predicate and host tests.
+- This prevents a lost pointer-release event or modal transition from permanently suppressing controller input.
