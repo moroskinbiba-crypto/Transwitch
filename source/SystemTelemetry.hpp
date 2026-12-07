@@ -5,6 +5,7 @@
 #include <switch/services/nifm.h>
 #include <switch/services/lbl.h>
 #include <SDL2/SDL.h>
+#include <desknx/ControllerStatus.hpp>
 
 #include <algorithm>
 #include <array>
@@ -33,6 +34,7 @@ public:
         int chargerType{-1};
         JoyconState left{}, right{};
         bool joyconAvailable{false};
+        desknx::widgets::controllers::Snapshot controllerStatus{};
         Uint32 batteryUpdatedAt{0};
 
         float pcbTemperature{-1.0f};
@@ -55,7 +57,10 @@ public:
         bool bluetoothAvailable{false};
         bool soundAvailable{false};
         bool brightnessAvailable{false};
+        bool internetAvailable{false};
         bool internetConnected{false};
+        NifmInternetConnectionStatus internetStatus{
+            NifmInternetConnectionStatus_ConnectingUnknown1};
         unsigned wifiStrength{0};
         NifmInternetConnectionType connectionType{NifmInternetConnectionType_WiFi};
         AudioTarget audioTarget{AudioTarget_Speaker};
@@ -239,28 +244,95 @@ private:
         target.charging = info.is_charging;
     }
 
+    static desknx::widgets::controllers::Type controllerType(u32 style) {
+        using desknx::widgets::controllers::StyleMasks;
+        static constexpr StyleMasks masks{
+            HidNpadStyleTag_NpadFullKey,
+            HidNpadStyleTag_NpadJoyDual,
+            HidNpadStyleTag_NpadJoyLeft,
+            HidNpadStyleTag_NpadJoyRight,
+            HidNpadStyleTag_NpadHandheld,
+            HidNpadStyleTag_NpadGc,
+            HidNpadStyleTag_NpadPalma | HidNpadStyleTag_NpadLark |
+                HidNpadStyleTag_NpadLucia | HidNpadStyleTag_NpadLagon |
+                HidNpadStyleTag_NpadLager | HidNpadStyleTag_NpadHandheldLark,
+            HidNpadStyleTag_NpadSystem | HidNpadStyleTag_NpadSystemExt
+        };
+        return desknx::widgets::controllers::typeFromStyle(style,masks);
+    }
+
     static void sampleJoycons(Snapshot& out) {
         resetJoycon(out.left);
         resetJoycon(out.right);
+        auto& controllers = out.controllerStatus;
+        controllers.entries.fill({});
+        controllers.count = 0;
+        controllers.loaded = true;
+        controllers.providerAvailable = true;
+        controllers.updatedAtMs = SDL_GetTicks64();
+        controllers.handheldControls =
+            controllerType(hidGetNpadStyleSet(HidNpadIdType_Handheld)) ==
+                desknx::widgets::controllers::Type::Handheld;
+
+        // A handheld console is a real controller context, but not player 1.
+        if (controllers.handheldControls) {
+            controllers.entries[controllers.count++] = {
+                0, desknx::widgets::controllers::Type::Handheld};
+        }
+
+        for (int i = 0; i < 8; ++i) {
+            const auto id = static_cast<HidNpadIdType>(i);
+            const auto type = controllerType(hidGetNpadStyleSet(id));
+            if (type == desknx::widgets::controllers::Type::Unknown) continue;
+            const auto index = static_cast<std::size_t>(controllers.count);
+            if (index >= controllers.entries.size()) break;
+            controllers.entries[index] = {static_cast<std::uint8_t>(i + 1), type};
+            ++controllers.count;
+        }
+
+        auto findController = [&](HidNpadIdType id) ->
+                desknx::widgets::controllers::Controller* {
+            const std::uint8_t player =
+                id==HidNpadIdType_Handheld ? 0u
+                    : static_cast<std::uint8_t>(static_cast<int>(id)+1);
+            for (std::size_t i=0;i<controllers.count;++i)
+                if (controllers.entries[i].player==player)
+                    return &controllers.entries[i];
+            return nullptr;
+        };
+
         auto inspect = [&](HidNpadIdType id) {
+            auto* controller=findController(id);
+            if (!controller) return;
             const u32 device = hidGetNpadDeviceType(id);
             const bool left = (device &
                 (HidDeviceTypeBits_JoyLeft | HidDeviceTypeBits_HandheldLeft)) != 0;
             const bool right = (device &
                 (HidDeviceTypeBits_JoyRight | HidDeviceTypeBits_HandheldRight)) != 0;
-            if (!left && !right) return;
-            if (left && right) {
+            if (left && right &&
+                (controller->type==desknx::widgets::controllers::Type::JoyConPair ||
+                 controller->type==desknx::widgets::controllers::Type::Handheld)) {
                 HidPowerInfo leftInfo{}, rightInfo{};
                 hidGetNpadPowerInfoSplit(id, &leftInfo, &rightInfo);
+                (void)desknx::widgets::controllers::assignSplitBattery(
+                    *controller,leftInfo.is_powered,leftInfo.battery_level,leftInfo.is_charging,
+                    rightInfo.is_powered,rightInfo.battery_level,rightInfo.is_charging);
                 if (!out.left.connected) assignJoycon(out.left, leftInfo);
                 if (!out.right.connected) assignJoycon(out.right, rightInfo);
                 return;
             }
-            HidPowerInfo info{};
-            hidGetNpadPowerInfoSingle(id, &info);
-            if (left && !out.left.connected) assignJoycon(out.left, info);
-            if (right && !out.right.connected) assignJoycon(out.right, info);
+            if (controller->type==desknx::widgets::controllers::Type::ProController ||
+                controller->type==desknx::widgets::controllers::Type::JoyConLeft ||
+                controller->type==desknx::widgets::controllers::Type::JoyConRight) {
+                HidPowerInfo info{};
+                hidGetNpadPowerInfoSingle(id, &info);
+                (void)desknx::widgets::controllers::assignSingleBattery(
+                    *controller,info.is_powered,info.battery_level,info.is_charging);
+                if (left && !out.left.connected) assignJoycon(out.left, info);
+                if (right && !out.right.connected) assignJoycon(out.right, info);
+            }
         };
+        // Include embedded Joy-Cons, then player-numbered external devices.
         inspect(HidNpadIdType_Handheld);
         for (int i = 0; i < 8; ++i)
             inspect(static_cast<HidNpadIdType>(i));
@@ -269,6 +341,10 @@ private:
 
     void sampleBattery(Snapshot& out, bool& psmReady,
                        Uint32& nextPsmRetry, Uint32 now) {
+        // A failed service initialization must invalidate the previous reading.
+        // Otherwise a recovered/resumed system can keep showing old charge data.
+        out.battery = -1;
+        out.chargerType = -1;
         if (!psmReady && static_cast<Sint32>(now - nextPsmRetry) >= 0) {
             psmReady = R_SUCCEEDED(psmInitialize());
             nextPsmRetry = now + 5000;
@@ -420,7 +496,9 @@ private:
     void sampleQuickSettings(Snapshot& out, Uint32 now) {
         out.airplaneAvailable = out.wifiAvailable = out.bluetoothAvailable = false;
         out.soundAvailable = out.brightnessAvailable = false;
+        out.internetAvailable = false;
         out.internetConnected = false;
+        out.internetStatus = NifmInternetConnectionStatus_ConnectingUnknown1;
         out.wifiStrength = 0;
 
         if (setsysReady_) {
@@ -439,7 +517,9 @@ private:
                 NifmInternetConnectionStatus_ConnectingUnknown1;
             u32 strength = 0;
             if (R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &status))) {
+                out.internetAvailable = true;
                 out.connectionType = type;
+                out.internetStatus = status;
                 out.internetConnected = status == NifmInternetConnectionStatus_Connected;
                 out.wifiStrength = std::min<u32>(strength, 3);
             }

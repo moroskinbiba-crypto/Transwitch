@@ -45,6 +45,9 @@
 #include "WorkspaceBackgroundCache.hpp"
 #include "SteamGridDbService.hpp"
 #include "desknx/WidgetConfig.hpp"
+#include <desknx/StorageStats.hpp>
+#include <desknx/NetworkStatus.hpp>
+#include <desknx/ControllerStatus.hpp>
 #include "SvgIconCache.hpp"
 #include "VisualEngine.hpp"
 #include "UiComponents.hpp"
@@ -334,7 +337,15 @@ using HistoryEntry = desknx::launch_history::Entry;
 std::vector<HistoryEntry> recentLaunches;
 std::map<std::string,std::string> calendarNotes;
 std::vector<std::string> favoriteTitleIds;
+std::uint64_t favoritesRevision=0;
 std::vector<Tile> favoritesView;
+// Widget collections are rebuilt only when their source revisions change.
+std::vector<Tile> widgetFavoritesCache;
+std::vector<Tile> widgetGameLibraryRecentCache;
+std::vector<Tile> widgetGameLibraryAlphabeticalCache;
+std::uint64_t widgetCollectionCatalogueRevision=UINT64_MAX;
+std::uint64_t widgetCollectionFavoritesRevision=UINT64_MAX;
+std::uint64_t widgetCollectionRecentRevision=UINT64_MAX;
 bool favoritesOpen=false, recentGamesOnly=false, gameLibraryMode=false;
 int favoritesIndex=0, favoritesOffset=0;
 enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite, WorkspacePicker, MediaPicker, Nextendo };
@@ -378,15 +389,17 @@ JoyconBatteryState joyconLeft{},joyconRight{};
 bool joyconBatteryAvailable=false;
 std::string atmosphereVersion;
 bool atmosphereVersionAvailable=false,atmosphereVersionChecked=false;
+Uint32 nextAtmosphereVersionRetryTick=0;
 uint64_t sdFreeBytes=0, sdTotalBytes=0;
 uint64_t processRamUsed=0,processRamTotal=0;
 size_t installedGameCount=0,installedHomebrewCount=0;
-bool storageStatsAvailable=false,processRamStatsAvailable=false;
+bool storageStatsAvailable=false,storageStatsFresh=false,processRamStatsAvailable=false;
 Uint32 lastStorageUpdate=0;
 SDL_Thread* storageStatsThread=nullptr;
 SDL_mutex* storageStatsMutex=nullptr;
 SDL_atomic_t storageStatsStop{};
 uint64_t backgroundSdFreeBytes=0,backgroundSdTotalBytes=0;
+Uint64 backgroundStorageUpdatedAt=0,backgroundStorageMountGeneration=0;
 bool backgroundStorageStatsAvailable=false;
 
 bool systemPcbTemperatureAvailable=false, systemSocTemperatureAvailable=false;
@@ -430,7 +443,13 @@ bool quickSettingsSnapshotLoading=false;
 Uint32 quickSettingsSnapshotTick=0;
 bool quickAirplaneMode=false,quickWifiEnabled=false,quickBluetoothEnabled=false,quickSoundMuted=false;
 bool quickAirplaneAvailable=false,quickWifiAvailable=false,quickBluetoothAvailable=false,
-     quickSoundAvailable=false,quickBrightnessAvailable=false,quickInternetConnected=false;
+     quickSoundAvailable=false,quickBrightnessAvailable=false,
+     quickInternetAvailable=false,quickInternetConnected=false;
+NifmInternetConnectionType quickConnectionType=NifmInternetConnectionType_WiFi;
+desknx::widgets::network::ConnectionState quickInternetConnectionState=
+    desknx::widgets::network::ConnectionState::Unknown;
+desknx::widgets::controllers::Snapshot controllerStatusSnapshot{};
+Uint64 quickSettingsDataUpdatedAt=0;
 float quickBrightness=0.5f;
 unsigned quickWifiStrength=0;
 AudioTarget quickAudioTarget=AudioTarget_Speaker;
@@ -496,6 +515,7 @@ void setStatus(const std::string& s, Uint32 duration=2500) {
 void pumpSystemTelemetrySnapshot() {
     const SystemTelemetry::Snapshot snap=gSystemTelemetry.snapshot();
     if(snap.batteryUpdatedAt!=0) {
+        controllerStatusSnapshot=snap.controllerStatus;
         battery=snap.battery;
         batteryChargerType=snap.chargerType;
         joyconLeft=JoyconBatteryState{snap.left.connected,snap.left.level,snap.left.charging};
@@ -529,19 +549,33 @@ void pumpSystemTelemetrySnapshot() {
         quickBluetoothAvailable=snap.bluetoothAvailable;
         quickSoundAvailable=snap.soundAvailable;
         quickBrightnessAvailable=snap.brightnessAvailable;
+        quickInternetAvailable=snap.internetAvailable;
         quickInternetConnected=snap.internetConnected;
+        quickConnectionType=snap.connectionType;
+        quickInternetConnectionState=!snap.internetAvailable
+            ?desknx::widgets::network::ConnectionState::Unknown
+            :(snap.internetConnected
+                ?desknx::widgets::network::ConnectionState::Connected
+                :desknx::widgets::network::ConnectionState::Checking);
+        quickSettingsDataUpdatedAt=SDL_GetTicks64();
         quickWifiStrength=snap.wifiStrength;
         quickAudioTarget=snap.audioTarget;
         quickBrightness=snap.brightness;
         if(quickAirplaneAvailable&&quickAirplaneMode)
             quickNetworkStatus=languageRussian?"АВИАРЕЖИМ ВКЛЮЧЁН":"AIRPLANE MODE ON";
-        else if(quickInternetConnected)
+        else if(quickInternetAvailable&&quickInternetConnected)
             quickNetworkStatus=snap.connectionType==NifmInternetConnectionType_Ethernet
                 ?(languageRussian?"ПРОВОДНАЯ СЕТЬ ПОДКЛЮЧЕНА":"ETHERNET CONNECTED")
                 :(languageRussian?"WI-FI ПОДКЛЮЧЁН  /  СИГНАЛ ":"WI-FI CONNECTED  /  SIGNAL ")+
                     std::to_string(quickWifiStrength)+"/3";
+        else if(quickInternetAvailable&&quickInternetConnectionState==
+                desknx::widgets::network::ConnectionState::Checking)
+            quickNetworkStatus=languageRussian?"ПРОВЕРКА СОЕДИНЕНИЯ...":"CHECKING CONNECTION...";
+        else if(quickInternetAvailable)
+            quickNetworkStatus=languageRussian?"НЕТ ДОСТУПА К ИНТЕРНЕТУ":"NO INTERNET CONNECTION";
         else if(quickWifiAvailable&&quickWifiEnabled)
-            quickNetworkStatus=languageRussian?"WI-FI ВКЛЮЧЁН  /  НЕТ ИНТЕРНЕТА":"WI-FI ENABLED  /  NO INTERNET";
+            quickNetworkStatus=languageRussian?"WI-FI ВКЛЮЧЁН  /  СТАТУС ИНТЕРНЕТА НЕИЗВЕСТЕН":
+                "WI-FI ENABLED  /  INTERNET STATUS UNKNOWN";
         else if(quickWifiAvailable)
             quickNetworkStatus=languageRussian?"WI-FI ВЫКЛЮЧЕН":"WI-FI DISABLED";
         else
@@ -1937,6 +1971,8 @@ std::string typeName(Kind k) {
         case Kind::Favorites:return "WIDGET / FAVORITES";
         case Kind::GameLibrary:return "WIDGET / GAME LIBRARY";
         case Kind::QuickSettings:return "WIDGET / QUICK SETTINGS";
+        case Kind::NetworkStatus:return "WIDGET / NETWORK STATUS";
+        case Kind::ControllerStatus:return "WIDGET / CONTROLLER STATUS";
         case Kind::Unsupported:return "UNSUPPORTED";
     }
     return "ITEM";
@@ -3199,8 +3235,10 @@ void loadFavorites() {
     std::vector<std::string> loaded;
     if(readFavoritesFile(FAVORITES_FILE,loaded)) {
         favoriteTitleIds=std::move(loaded);
+        ++favoritesRevision;
     } else if(readFavoritesFile(FAVORITES_BAK,loaded)) {
         favoriteTitleIds=std::move(loaded);
+        ++favoritesRevision;
         setStatus("FAVORITES RESTORED FROM BACKUP",3500);
     }
 }
@@ -3238,6 +3276,7 @@ bool toggleFavorite(const Tile& tile) {
             std::distance(favoriteTitleIds.begin(),found));
         favoriteTitleIds.erase(found);
         if(saveFavorites()) {
+            ++favoritesRevision;
             setStatus((languageRussian?"УДАЛЕНО ИЗ ИЗБРАННОГО: ":
                 "REMOVED FROM FAVORITES: ")+tile.title);
         } else {
@@ -3253,6 +3292,7 @@ bool toggleFavorite(const Tile& tile) {
     }
     favoriteTitleIds.insert(favoriteTitleIds.begin(),tile.data);
     if(saveFavorites()) {
+        ++favoritesRevision;
         setStatus((languageRussian?"ДОБАВЛЕНО В ИЗБРАННОЕ: ":
             "ADDED TO FAVORITES: ")+tile.title);
         return true;
@@ -3309,6 +3349,77 @@ std::vector<Tile> gameLibraryTiles(std::size_t limit,bool recentFirst=true) {
         for(const auto& id:favoriteTitleIds)appendById(id);
     if(result.size()>limit)result.resize(limit);
     return result;
+}
+
+std::uint64_t currentWidgetCatalogueRevision() {
+    if(!catalogueMutex)return catalogueRevision;
+    SDL_LockMutex(catalogueMutex);
+    const std::uint64_t revision=catalogueRevision;
+    SDL_UnlockMutex(catalogueMutex);
+    return revision;
+}
+
+void prepareWidgetCollectionSnapshots() {
+    const std::uint64_t catalogueRev=currentWidgetCatalogueRevision();
+    if(catalogueRev==widgetCollectionCatalogueRevision &&
+       favoritesRevision==widgetCollectionFavoritesRevision &&
+       recentLaunchRevision==widgetCollectionRecentRevision)return;
+
+    const auto all=catalogueSnapshot();
+    std::unordered_map<std::string,const Candidate*> gamesById;
+    gamesById.reserve(all.size());
+    std::vector<const Candidate*> sortedGames;
+    sortedGames.reserve(all.size());
+    for(const auto& item:all) {
+        if(item.kind!=Kind::Game||!desknx::model::isTitleId(item.data))continue;
+        gamesById.emplace(item.data,&item);
+        sortedGames.push_back(&item);
+    }
+    std::sort(sortedGames.begin(),sortedGames.end(),
+        [](const Candidate* a,const Candidate* b) {
+            if(a->title!=b->title)return a->title<b->title;
+            return a->data<b->data;
+        });
+
+    constexpr std::size_t WidgetLimit=6;
+    auto appendById=[&](std::vector<Tile>& target,const std::string& id) {
+        if(target.size()>=WidgetLimit)return;
+        if(std::any_of(target.begin(),target.end(),
+            [&](const Tile& existing){return existing.data==id;}))return;
+        const auto found=gamesById.find(id);
+        if(found==gamesById.end())return;
+        const Candidate& game=*found->second;
+        target.push_back(Tile{Kind::Game,game.title,game.data,0,0,1,1,game.color});
+    };
+
+    std::vector<Tile> favoriteSnapshot;
+    favoriteSnapshot.reserve(WidgetLimit);
+    for(const auto& id:favoriteTitleIds)appendById(favoriteSnapshot,id);
+
+    std::vector<Tile> alphabeticalSnapshot;
+    alphabeticalSnapshot.reserve(WidgetLimit);
+    for(const Candidate* game:sortedGames) {
+        if(alphabeticalSnapshot.size()>=WidgetLimit)break;
+        alphabeticalSnapshot.push_back(
+            Tile{Kind::Game,game->title,game->data,0,0,1,1,game->color});
+    }
+
+    std::vector<Tile> recentSnapshot;
+    recentSnapshot.reserve(WidgetLimit);
+    for(const auto& entry:recentLaunches)
+        if(entry.kind==Kind::Game)appendById(recentSnapshot,entry.data);
+    for(const auto& id:favoriteTitleIds)appendById(recentSnapshot,id);
+    for(const Candidate* game:sortedGames) {
+        if(recentSnapshot.size()>=WidgetLimit)break;
+        appendById(recentSnapshot,game->data);
+    }
+
+    widgetFavoritesCache.swap(favoriteSnapshot);
+    widgetGameLibraryRecentCache.swap(recentSnapshot);
+    widgetGameLibraryAlphabeticalCache.swap(alphabeticalSnapshot);
+    widgetCollectionCatalogueRevision=catalogueRev;
+    widgetCollectionFavoritesRevision=favoritesRevision;
+    widgetCollectionRecentRevision=recentLaunchRevision;
 }
 
 struct NextendoWidgetSnapshot {
@@ -3954,8 +4065,14 @@ void defaultLayout() {
     };
 }
 void refreshAtmosphereVersion() {
-    if(atmosphereVersionChecked)return;
+    if(atmosphereVersionAvailable)return;
+    const Uint32 now=SDL_GetTicks();
+    if(atmosphereVersionChecked&&
+       static_cast<Sint32>(now-nextAtmosphereVersionRetryTick)<0)return;
+    // Keep retries bounded and off the draw path. A transient SPL init failure
+    // (for example during wake) must not permanently hide the version.
     atmosphereVersionChecked=true;
+    nextAtmosphereVersionRetryTick=now+30000;
 
     const Result initRc=splInitialize();
     if(R_FAILED(initRc)) {
@@ -3994,23 +4111,36 @@ int storageStatsThreadMain(void*) {
     while(!SDL_AtomicGet(&storageStatsStop)) {
         const Uint64 now=SDL_GetTicks64();
         if(now>=nextUpdate) {
+            const Uint64 mountBefore=gStorageControlPlane.mountGeneration();
             struct statvfs fs{};
             uint64_t total=0,free=0;
-            const bool available=statvfs("sdmc:/",&fs)==0&&fs.f_frsize>0;
-            if(available) {
-                const uint64_t blockSize=static_cast<uint64_t>(fs.f_frsize);
-                total=static_cast<uint64_t>(fs.f_blocks)*blockSize;
-                free=static_cast<uint64_t>(fs.f_bavail)*blockSize;
+            bool available=false;
+            if(statvfs("sdmc:/",&fs)==0) {
+                const auto capacity=desknx::widgets::storage::calculateCapacity(
+                    static_cast<std::uint64_t>(fs.f_blocks),
+                    static_cast<std::uint64_t>(fs.f_bavail),
+                    static_cast<std::uint64_t>(fs.f_frsize));
+                available=capacity.available;
+                total=capacity.totalBytes;
+                free=capacity.freeBytes;
             }
+            const Uint64 mountGeneration=gStorageControlPlane.mountGeneration();
+            // The SD card may have been removed/reinserted while statvfs was
+            // running. Do not tag an old mount's result with the new generation.
+            available=available&&mountBefore==mountGeneration;
+            const Uint64 sampledAt=SDL_GetTicks64();
             if(storageStatsMutex)SDL_LockMutex(storageStatsMutex);
             backgroundSdTotalBytes=total;
             backgroundSdFreeBytes=free;
-            backgroundStorageStatsAvailable=available&&total>0;
+            backgroundStorageStatsAvailable=available;
+            backgroundStorageUpdatedAt=sampledAt;
+            backgroundStorageMountGeneration=mountGeneration;
             if(storageStatsMutex)SDL_UnlockMutex(storageStatsMutex);
             desknx::diag::Write("storage","stats_refresh",
-                "available=%d total_bytes=%llu free_bytes=%llu",
+                "available=%d total_bytes=%llu free_bytes=%llu mount_generation=%llu",
                 available?1:0,static_cast<unsigned long long>(total),
-                static_cast<unsigned long long>(free));
+                static_cast<unsigned long long>(free),
+                static_cast<unsigned long long>(mountGeneration));
             nextUpdate=now+10000;
         }
         SDL_Delay(100);
@@ -4019,14 +4149,23 @@ int storageStatsThreadMain(void*) {
 }
 
 void refreshStorageStats() {
-    if(!hasWidgetKind(Kind::Storage))return;
-    // The render thread only copies a small snapshot. statvfs runs on its own
-    // worker and can no longer stall a workspace/library frame.
+    // The UI copies a bounded worker snapshot even when no storage tile is
+    // currently on the workspace (the diagnostics surface uses the same data).
+    Uint64 updatedAt=0,mountGeneration=0;
+    bool available=false;
     if(storageStatsMutex)SDL_LockMutex(storageStatsMutex);
     sdTotalBytes=backgroundSdTotalBytes;
     sdFreeBytes=backgroundSdFreeBytes;
-    storageStatsAvailable=backgroundStorageStatsAvailable;
+    available=backgroundStorageStatsAvailable;
+    updatedAt=backgroundStorageUpdatedAt;
+    mountGeneration=backgroundStorageMountGeneration;
     if(storageStatsMutex)SDL_UnlockMutex(storageStatsMutex);
+
+    const Uint64 now=SDL_GetTicks64();
+    const bool sameMount=mountGeneration==gStorageControlPlane.mountGeneration();
+    storageStatsAvailable=available&&sameMount&&sdTotalBytes>0&&sdFreeBytes<=sdTotalBytes;
+    storageStatsFresh=storageStatsAvailable&&
+        desknx::widgets::storage::freshAt(updatedAt,now,30000);
 }
 
 void refreshDiagnosticsSnapshot(bool force=false) {
@@ -4607,9 +4746,11 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             else std::snprintf(cpuText,sizeof(cpuText),"N/A");
             if(systemGpuClockAvailable)std::snprintf(gpuText,sizeof(gpuText),"%u MHz",systemGpuClockHz/1000000u);
             else std::snprintf(gpuText,sizeof(gpuText),"N/A");
-            char batteryText[24]{};
-            if(battery>=0)std::snprintf(batteryText,sizeof(batteryText),"%d%%",battery);
-            else std::snprintf(batteryText,sizeof(batteryText),"N/A");
+            char atmosphereText[32]{};
+            if(atmosphereVersionAvailable)
+                std::snprintf(atmosphereText,sizeof(atmosphereText),"%s",
+                    atmosphereVersion.c_str());
+            else std::snprintf(atmosphereText,sizeof(atmosphereText),"N/A");
             const std::string systemHeading=config.style==1?"THERMAL MONITOR":
                 (config.style==2?"CLOCK MONITOR":"SYSTEM MONITOR");
             widgetHeader(desknx::ui::IconId::Monitor,systemHeading,r.y+9);
@@ -4617,7 +4758,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 if(config.style==2&&dataB)
                     text(cpuText,left,r.y+38,2,WHITE,right);
                 else text(dataA?socText:"HOS "+std::string(firmwareText),left,r.y+38,2,WHITE,right);
-                if(dataB)label("GPU "+std::string(gpuText),r.y+78);
+                if(dataB)label(atmosphereVersionAvailable
+                    ?"AMS "+std::string(atmosphereText)
+                    :"GPU "+std::string(gpuText),r.y+78);
                 else if(dataA)label("PCB "+std::string(pcbText),r.y+78);
             } else if(wide) {
                 if(config.style==2) {
@@ -4635,11 +4778,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     }
                 }
                 if(!dataA&&!dataB)text("HOS "+std::string(firmwareText),left,r.y+43,2,WHITE,right);
+                if(banner3)label("HOS "+std::string(firmwareText)+"  /  AMS "+
+                    std::string(atmosphereText),r.y+r.h-18);
             } else if(standard||dashboard||portrait) {
-                // Larger shapes become a true monitor dashboard: standard
-                // shows four core readings, dashboard/portrait expose five.
-                const char* names[]={"SOC TEMP","PCB TEMP","CPU CLOCK","GPU CLOCK","HOS VERSION","BATTERY"};
-                const char* values[]={socText,pcbText,cpuText,gpuText,firmwareText,batteryText};
+                // The larger dashboard carries both OS layers. Battery is
+                // already a dedicated widget, so its slot is used for AMS.
+                const char* names[]={"SOC TEMP","PCB TEMP","CPU CLOCK","GPU CLOCK","HOS VERSION","ATMOSPHERE"};
+                const char* values[]={socText,pcbText,cpuText,gpuText,firmwareText,atmosphereText};
                 const int count=standard?4:6;
                 const int columns=metrics.gridColumns;
                 const int rows=(count+columns-1)/columns;
@@ -4735,7 +4880,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         } else if(t.kind==Kind::Storage) {
             const uint64_t used=sdTotalBytes>sdFreeBytes?sdTotalBytes-sdFreeBytes:0;
             const int percentUsed=storageStatsAvailable
-                ?static_cast<int>(std::min<uint64_t>(100,(used*100)/std::max<uint64_t>(1,sdTotalBytes)))
+                ?desknx::widgets::storage::percentUsed(sdTotalBytes,sdFreeBytes)
                 :-1;
             const int percent=dataA&&percentUsed>=0?100-percentUsed:percentUsed;
             char usedText[48]{},totalText[48]{};
@@ -4746,7 +4891,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const std::string mainValue=!storageStatsAvailable?"N/A":
                 (config.style==2?freeSpaceText()+" / "+std::string(totalText):
                  (dataA?freeSpaceText()+" FREE":std::string(usedText)));
-            widgetHeader(desknx::ui::IconId::Storage,"SD STORAGE",r.y+9);
+            widgetHeader(desknx::ui::IconId::Storage,
+                storageStatsAvailable&&!storageStatsFresh
+                    ?"SD STORAGE / STALE":"SD STORAGE",r.y+9);
             if(config.style==1&&storageStatsAvailable&&!compact) {
                 text(std::to_string(percent)+"%",left,r.y+34,4,WHITE,right);
                 if(dataA)text(freeSpaceText()+" FREE",left,r.y+(wide?78:92),1,MUTED,right);
@@ -4793,6 +4940,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     }
                 } else text("SD CARD UNAVAILABLE",left,r.y+90,2,RED,right);
             }
+            if(storageStatsAvailable&&!storageStatsFresh)
+                label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"DATA MAY BE OUT OF DATE",
+                      r.y+r.h-18);
         } else if(t.kind==Kind::Calendar) {
             std::time_t now=std::time(nullptr);
             std::tm current{};
@@ -4882,8 +5032,10 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                      left,metrics.clampY(bottom-12,8),1,accent,right);
             }
         } else if(t.kind==Kind::Favorites || t.kind==Kind::GameLibrary) {
-            const std::vector<Tile> games=t.kind==Kind::Favorites?
-                favoriteTiles():gameLibraryTiles(static_cast<std::size_t>(config.itemCount),dataA);
+            const std::vector<Tile>& games=t.kind==Kind::Favorites
+                ?widgetFavoritesCache
+                :(dataA?widgetGameLibraryRecentCache:
+                        widgetGameLibraryAlphabeticalCache);
             const bool favoritesWidget=t.kind==Kind::Favorites;
             widgetHeader(favoritesWidget?desknx::ui::IconId::Heart:desknx::ui::IconId::Library,
                 favoritesWidget?"FAVORITES":"GAME LIBRARY",r.y+9);
@@ -4939,20 +5091,38 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 label(std::to_string(favoriteTitleIds.size())+
                     (languageRussian?" СОХРАНЕНО":" SAVED"),r.y+r.h-18);
         } else if(t.kind==Kind::Nextendo) {
+            // The compact tile's primary metric is the global online total.
+            // Per-game rows are useful only once the tile has room to show them.
+            const auto presence=nextendoWidgetSnapshot();
             const auto popular=nextendoPopularSnapshot();
-            label("NEXTENDO  /  ONLINE",metrics.headerY);
-            if(!popular.available) {
-                textCentered(languageRussian?"ПОЛУЧЕНИЕ ДАННЫХ...":"LOADING LIVE DATA...",
-                             center,metrics.clampY(bodyTop+8,8),1,MUTED,left,right);
-            } else if(popular.count==0) {
-                textCentered(languageRussian?"СЕЙЧАС НЕТ ИГР":"NO SUPPORTED GAMES ONLINE",
+            const std::string heading=presence.fresh
+                ?"NEXTENDO  /  "+std::to_string(presence.total)+" ONLINE"
+                :"NEXTENDO  /  ONLINE STATUS UNKNOWN";
+            label(heading,metrics.headerY);
+            if(!presence.fresh) {
+                textCentered(languageRussian?"СТАТУС НЕДОСТУПЕН":"STATUS UNKNOWN",
                              center,metrics.clampY(bodyTop+8,8),1,MUTED,left,right);
             } else if(compact) {
-                const auto& game=popular.games[0];
-                text(game.title?game.title:(languageRussian?"ИГРА":"UNKNOWN GAME"),
-                     left,bodyTop+5,1,WHITE,right-42);
-                text(std::to_string(game.players),right-38,bodyTop+5,1,GREEN,right);
-                label(languageRussian?"ИГРОКОВ ОНЛАЙН":"PLAYERS ONLINE",r.y+r.h-18);
+                const Color totalColor=presence.total>0?GREEN:WHITE;
+                textCentered(std::to_string(presence.total),center,
+                             metrics.clampY(bodyTop+5,8),3,totalColor,left,right);
+                textCentered(languageRussian?"ИГРОКОВ ОНЛАЙН":"PLAYERS ONLINE",
+                             center,metrics.clampY(bodyTop+43,8),1,MUTED,left,right);
+                if(presence.activeTitles>0)
+                    label(std::to_string(presence.activeTitles)+
+                        (languageRussian?" АКТИВНЫХ ИГР":" ACTIVE GAMES"),
+                        r.y+r.h-18);
+            } else if(presence.total==0) {
+                textCentered(languageRussian?"СЕЙЧАС НЕТ ИГРОКОВ":"NO PLAYERS ONLINE",
+                             center,metrics.clampY(bodyTop+8,8),1,MUTED,left,right);
+            } else if(!popular.available||popular.count==0) {
+                textCentered(std::to_string(presence.total)+
+                    (languageRussian?" ИГРОКОВ ОНЛАЙН":" PLAYERS ONLINE"),
+                    center,metrics.clampY(bodyTop+8,8),2,GREEN,left,right);
+                textCentered(languageRussian
+                    ?"НЕТ ДАННЫХ ПО УСТАНОВЛЕННЫМ ИГРАМ"
+                    :"NO INSTALLED GAME BREAKDOWN",
+                    center,metrics.clampY(bodyTop+48,8),1,MUTED,left,right);
             } else {
                 const int count=std::min<int>(
                     metrics.visibleItems(static_cast<int>(popular.count)),
@@ -4975,12 +5145,306 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                          x+6,y+cellH/2+1,1,GREEN,x+cellW-5);
                 }
                 if(!banner)
-                    label(languageRussian?"САМЫЕ ПОПУЛЯРНЫЕ ИГРЫ":"MOST PLAYED RIGHT NOW",
+                    label(languageRussian?"САМЫЕ ПОПУЛЯРНЫЕ ИГРЫ":"TOP ONLINE GAMES",
                           r.y+r.h-18);
             }
-        } else if(t.kind==Kind::QuickSettings) {
-            if(!quickSettingsSnapshotLoaded&&!quickSettingsSnapshotLoading)
-                refreshQuickSettingsSnapshot(true);
+        } else if(t.kind==Kind::ControllerStatus) {
+            // The controller list is copied from the shared HID telemetry
+            // worker. This branch performs no HID service calls.
+            auto controllerData=controllerStatusSnapshot;
+            if(!gSystemTelemetryReady) {
+                controllerData.loaded=true;
+                controllerData.providerAvailable=false;
+            }
+            const auto view=desknx::widgets::controllers::evaluate(
+                controllerData,SDL_GetTicks64());
+            widgetHeader(desknx::ui::IconId::Gamepad,
+                languageRussian?"КОНТРОЛЛЕРЫ":"CONTROLLERS",r.y+9);
+            const char* statusLabel="UNKNOWN";
+            Color statusColor=MUTED;
+            switch(view.state) {
+                case desknx::widgets::controllers::State::Loading:
+                    statusLabel=languageRussian?"ЗАГРУЗКА":"LOADING";
+                    break;
+                case desknx::widgets::controllers::State::Unavailable:
+                    statusLabel="N/A";
+                    break;
+                case desknx::widgets::controllers::State::Unknown:
+                    statusLabel=languageRussian?"НЕИЗВЕСТНО":"UNKNOWN";
+                    break;
+                case desknx::widgets::controllers::State::Stale:
+                    statusLabel=languageRussian?"УСТАРЕЛО":"STALE";
+                    break;
+                case desknx::widgets::controllers::State::Handheld:
+                    statusLabel=languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD";
+                    statusColor=GREEN;
+                    break;
+                case desknx::widgets::controllers::State::Empty:
+                    statusLabel=languageRussian?"НЕТ КОНТРОЛЛЕРОВ":"NO CONTROLLERS";
+                    break;
+                case desknx::widgets::controllers::State::Ready:
+                    statusLabel=languageRussian?"ПОДКЛЮЧЕНО":"CONNECTED";
+                    statusColor=GREEN;
+                    break;
+            }
+            const auto visibleCount=static_cast<int>(std::min<std::size_t>(
+                view.count,controllerData.entries.size()));
+            auto controllerDescription=[&](int index) {
+                const auto& item=controllerData.entries[
+                    static_cast<std::size_t>(index)];
+                const std::string player=std::to_string(item.player);
+                std::string name=desknx::widgets::controllers::typeName(
+                    item.type,languageRussian);
+                if(item.player!=0&&(dataA||config.style==1||config.style==2))
+                    name="P"+player+"  "+name;
+
+                auto chargePart=[](bool available,std::uint8_t level,bool charging,
+                                   const char* side) {
+                    if(!available)return std::string(side)+" N/A";
+                    return std::string(side)+" "+std::to_string(level)+"/4"+
+                        (charging?"+":"");
+                };
+                if(item.type==desknx::widgets::controllers::Type::JoyConPair||
+                   item.type==desknx::widgets::controllers::Type::Handheld) {
+                    if(item.leftBatteryAvailable||item.rightBatteryAvailable) {
+                        name+="  "+chargePart(item.leftBatteryAvailable,
+                            item.leftBatteryLevel,item.leftCharging,"L");
+                        name+="  "+chargePart(item.rightBatteryAvailable,
+                            item.rightBatteryLevel,item.rightCharging,"R");
+                    } else if(config.style==2) {
+                        name+="  BAT N/A";
+                    }
+                } else if(desknx::widgets::controllers::hasBattery(item.type)) {
+                    name+=item.batteryAvailable
+                        ?"  BAT "+std::to_string(item.batteryLevel)+"/4"+
+                            (item.charging?"+":"")
+                        :"  BAT N/A";
+                }
+                return name;
+            };
+            const bool handheldOnly=view.count==1&&
+                controllerData.entries[0].player==0&&
+                controllerData.entries[0].type==
+                    desknx::widgets::controllers::Type::Handheld;
+            const std::string countText=handheldOnly
+                ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
+                :std::to_string(view.count)+
+                    (languageRussian?" ПОДКЛ.":" CONNECTED");
+            const bool handheldKnown=
+                view.state==desknx::widgets::controllers::State::Ready||
+                view.state==desknx::widgets::controllers::State::Handheld||
+                view.state==desknx::widgets::controllers::State::Empty;
+            const std::string handheldText=!handheldKnown
+                ?"N/A"
+                :(view.handheldControls
+                    ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
+                    :(languageRussian?"НЕ АКТИВЕН":"NOT ACTIVE"));
+            if(compact) {
+                textCentered(view.state==desknx::widgets::controllers::State::Ready
+                    ?(handheldOnly?(languageRussian?"HANDHELD":"HANDHELD"):
+                        std::to_string(view.count)):statusLabel,center,
+                    metrics.clampY(bodyTop+8,18),2,statusColor,left,right);
+                label(handheldOnly
+                    ?(languageRussian?"ВСТРОЕННЫЕ JOY-CON":"BUILT-IN JOY-CONS")
+                    :(view.state==desknx::widgets::controllers::State::Ready
+                        ?(languageRussian?"КОНТРОЛЛЕРОВ":"CONTROLLERS"):handheldText),
+                    r.y+r.h-18);
+            } else if(wide) {
+                const std::string primary=view.state==desknx::widgets::controllers::State::Ready
+                    ?countText:statusLabel;
+                text(primary,left,r.y+35,2,statusColor,right);
+                std::string details;
+                const int detailCount=std::min(visibleCount,
+                    metrics.visibleItems(config.itemCount));
+                for(int i=0;i<detailCount;++i) {
+                    if(!details.empty())details+="  /  ";
+                    details+=controllerDescription(i);
+                }
+                if(details.empty())details=handheldText;
+                text(details,left,r.y+72,1,MUTED,right);
+                if(banner3&&view.state==desknx::widgets::controllers::State::Stale)
+                    label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
+            } else {
+                struct ControllerCell {
+                    std::string name;
+                    std::string value;
+                    Color color;
+                };
+                ControllerCell cells[6]{};
+                int count=0;
+                if(dataB) {
+                    cells[count++]={languageRussian?"РЕЖИМ":"MODE",handheldText,
+                        view.handheldControls?BLUE:MUTED};
+                }
+                const int maxCells=std::max(1,std::min(6,
+                    metrics.visibleItems(config.itemCount)));
+                for(int i=0;i<visibleCount&&count<maxCells;++i) {
+                    const auto& item=controllerData.entries[
+                        static_cast<std::size_t>(i)];
+                    cells[count++]={item.player==0
+                        ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
+                        :(languageRussian?"ИГРОК":"PLAYER"),
+                        controllerDescription(i),GREEN};
+                }
+                if(count==0) {
+                    cells[count++]={languageRussian?"СОСТОЯНИЕ":"STATUS",
+                        statusLabel,statusColor};
+
+                }
+                const int columns=metrics.gridColumns;
+                const int rows=(count+columns-1)/columns;
+                const int gap=6;
+                const int cellW=std::max(1,(right-left-gap*(columns-1))/columns);
+                const int cellH=std::max(32,(bottom-bodyTop-gap*(rows-1))/rows);
+                for(int i=0;i<count;++i) {
+                    const int col=i%columns,row=i/columns;
+                    const int x=left+col*(cellW+gap);
+                    const int y=bodyTop+row*(cellH+gap);
+                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                    text(cells[i].name,x+7,y+6,1,MUTED,x+cellW-5);
+                    text(cells[i].value,x+7,y+cellH/2-1,1,cells[i].color,x+cellW-5);
+                }
+                if(view.state==desknx::widgets::controllers::State::Stale)
+                    label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
+            }
+        } else if(t.kind==Kind::NetworkStatus) {
+            // A NetworkStatus tile is a read-only projection of the shared
+            // SystemTelemetry snapshot. No NIFM/SetSys calls happen here.
+            desknx::widgets::network::Snapshot source{};
+            source.loaded=quickSettingsSnapshotLoaded;
+            source.providerAvailable=gSystemTelemetryReady;
+            source.internetAvailable=quickInternetAvailable;
+            source.internetConnected=quickInternetConnected;
+            source.connectionState=quickInternetConnectionState;
+            source.airplaneAvailable=quickAirplaneAvailable;
+            source.airplaneMode=quickAirplaneMode;
+            source.wifiAvailable=quickWifiAvailable;
+            source.wifiEnabled=quickWifiEnabled;
+            source.linkType=quickConnectionType==NifmInternetConnectionType_Ethernet
+                ?desknx::widgets::network::LinkType::Ethernet
+                :(quickConnectionType==NifmInternetConnectionType_WiFi
+                    ?desknx::widgets::network::LinkType::WiFi
+                    :desknx::widgets::network::LinkType::Unknown);
+            source.wifiStrength=static_cast<std::uint8_t>(
+                std::min<unsigned>(quickWifiStrength,3u));
+            source.updatedAtMs=quickSettingsDataUpdatedAt;
+            const Uint64 networkNow=SDL_GetTicks64();
+            const auto view=desknx::widgets::network::evaluate(source,networkNow);
+
+            std::string statusLong,statusShort;
+            Color statusColor=MUTED;
+            switch(view.state) {
+                case desknx::widgets::network::State::Loading:
+                    statusLong=languageRussian?"ПОЛУЧЕНИЕ ДАННЫХ":"CHECKING NETWORK";
+                    statusShort=languageRussian?"ЗАГРУЗКА":"LOADING";
+                    break;
+                case desknx::widgets::network::State::Unavailable:
+                    statusLong=languageRussian?"СИСТЕМНАЯ СЛУЖБА НЕДОСТУПНА":
+                        "TELEMETRY SERVICE UNAVAILABLE";
+                    statusShort="N/A";
+                    break;
+                case desknx::widgets::network::State::Unknown:
+                    statusLong=languageRussian?"СТАТУС НЕИЗВЕСТЕН":"NETWORK STATUS UNKNOWN";
+                    statusShort="UNKNOWN";
+                    break;
+                case desknx::widgets::network::State::Stale:
+                    statusLong=languageRussian?"ДАННЫЕ УСТАРЕЛИ":"NETWORK DATA STALE";
+                    statusShort="STALE";
+                    break;
+                case desknx::widgets::network::State::AirplaneMode:
+                    statusLong=languageRussian?"АВИАРЕЖИМ ВКЛЮЧЁН":"AIRPLANE MODE";
+                    statusShort="AIRPLANE";
+                    statusColor=BLUE;
+                    break;
+                case desknx::widgets::network::State::Checking:
+                    statusLong=languageRussian?"ПРОВЕРКА СОЕДИНЕНИЯ":"CHECKING CONNECTION";
+                    statusShort="CHECKING";
+                    statusColor=Color{255,190,90,255};
+                    break;
+                case desknx::widgets::network::State::Connected:
+                    statusLong=languageRussian?"ИНТЕРНЕТ ПОДКЛЮЧЁН":"INTERNET CONNECTED";
+                    statusShort="ONLINE";
+                    statusColor=GREEN;
+                    break;
+                case desknx::widgets::network::State::NoInternet:
+                    statusLong=languageRussian?"НЕТ ДОСТУПА К ИНТЕРНЕТУ":"NO INTERNET ACCESS";
+                    statusShort="OFFLINE";
+                    statusColor=RED;
+                    break;
+            }
+            const std::string linkValue=!view.linkTypeAvailable
+                ?"UNKNOWN"
+                :(view.linkType==desknx::widgets::network::LinkType::Ethernet
+                    ?"ETHERNET"
+                    :(view.linkType==desknx::widgets::network::LinkType::WiFi
+                        ?"WI-FI":"UNKNOWN"));
+            const std::string wifiValue=!view.wifiAvailable
+                ?"N/A":(view.wifiEnabled?"ON":"OFF");
+            const std::string signalValue=!view.signalAvailable
+                ?"N/A":std::to_string(view.wifiStrength)+"/3";
+            const std::string airplaneValue=!view.airplaneAvailable
+                ?"N/A":(view.airplaneMode?"ON":"OFF");
+            const std::string ageValue=source.updatedAtMs!=0&&networkNow>=source.updatedAtMs
+                ?std::to_string((networkNow-source.updatedAtMs)/1000u)+"s"
+                :"N/A";
+            widgetHeader(desknx::ui::IconId::Network,
+                languageRussian?"СЕТЬ":"NETWORK STATUS",r.y+9);
+            if(compact) {
+                textCentered(statusShort,center,metrics.clampY(bodyTop+8,18),
+                    2,statusColor,left,right);
+                std::string detail=dataB?linkValue:
+                    (dataA?signalValue:"NETWORK");
+                if(dataA&&view.signalAvailable&&dataB)
+                    detail+="  /  "+signalValue;
+                label(detail,r.y+r.h-18);
+            } else if(wide) {
+                text(statusLong,left,r.y+35,2,statusColor,right);
+                std::string detail=linkValue;
+                if(dataA)detail+="  /  "+signalValue;
+                if(banner3&&dataB)
+                    detail+=std::string("  /  ")+(view.airplaneAvailable
+                        ?(view.airplaneMode?"AIRPLANE ON":"AIRPLANE OFF")
+                        :"AIRPLANE N/A");
+                text(detail,left,r.y+72,1,MUTED,right);
+                if(!banner3&&view.state==desknx::widgets::network::State::Stale)
+                    label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
+            } else {
+                struct NetworkCell {
+                    const char* name;
+                    std::string value;
+                    Color color;
+                };
+                const NetworkCell cells[]={
+                    {languageRussian?"ИНТЕРНЕТ":"INTERNET",statusShort,statusColor},
+                    {languageRussian?"ТИП СЕТИ":"LINK TYPE",linkValue,MUTED},
+                    {"WI-FI",wifiValue,view.wifiAvailable
+                        ?(view.wifiEnabled?GREEN:Color{185,157,122,255}):MUTED},
+                    {languageRussian?"СИГНАЛ":"SIGNAL",dataA?signalValue:"HIDDEN",
+                        view.signalAvailable?BLUE:MUTED},
+                    {languageRussian?"АВИАРЕЖИМ":"AIRPLANE",dataB?airplaneValue:"HIDDEN",
+                        view.airplaneAvailable
+                            ?(view.airplaneMode?BLUE:GREEN):MUTED},
+                    {languageRussian?"ОБНОВЛЕНО":"UPDATED",ageValue,MUTED}
+                };
+                const int count=metrics.visibleItems(config.itemCount);
+                const int columns=metrics.gridColumns;
+                const int rows=(count+columns-1)/columns;
+                const int gap=6;
+                const int cellW=std::max(1,(right-left-gap*(columns-1))/columns);
+                const int cellH=std::max(32,(bottom-bodyTop-gap*(rows-1))/rows);
+                for(int i=0;i<count;++i) {
+                    const int col=i%columns,row=i/columns;
+                    const int x=left+col*(cellW+gap);
+                    const int y=bodyTop+row*(cellH+gap);
+                    const auto& cell=cells[i];
+                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                    text(cell.name,x+7,y+6,1,MUTED,x+cellW-5);
+                    text(cell.value,x+7,y+cellH/2-1,1,cell.color,x+cellW-5);
+                }
+            }
+} else if(t.kind==Kind::QuickSettings) {
+            // Data is requested by the frame-level demand/pump path, never by
+            // an individual widget draw branch.
             label(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",metrics.headerY);
             const std::string brightnessValue=!quickSettingsSnapshotLoaded
                 ?(languageRussian?"ЗАГРУЗКА...":"LOADING...")
@@ -4988,10 +5452,18 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     ?std::to_string(static_cast<int>(std::lround(
                         std::max(0.0f,std::min(1.0f,quickBrightness))*100.0f)))+"%"
                     :"N/A");
-            const std::string networkValue=quickInternetConnected?(languageRussian?"ОНЛАЙН":"ONLINE"):
-                (quickAirplaneMode?(languageRussian?"АВИАРЕЖИМ":"AIRPLANE"):
-                    (quickWifiEnabled?(languageRussian?"ПОДКЛЮЧЕНИЕ":"CONNECTING"):
-                        (languageRussian?"ОФЛАЙН":"OFFLINE")));
+            const std::string networkValue=
+                quickInternetConnectionState==desknx::widgets::network::ConnectionState::Connected
+                    ?(languageRussian?"ОНЛАЙН":"ONLINE")
+                :quickInternetConnectionState==desknx::widgets::network::ConnectionState::Checking
+                    ?(languageRussian?"ПРОВЕРКА":"CHECKING")
+                :quickInternetConnectionState==desknx::widgets::network::ConnectionState::Disconnected
+                    ?(languageRussian?"НЕТ ИНТЕРНЕТА":"NO INTERNET")
+                :quickAirplaneMode
+                    ?(languageRussian?"АВИАРЕЖИМ":"AIRPLANE")
+                :quickWifiAvailable&&!quickWifiEnabled
+                    ?(languageRussian?"WI-FI ВЫКЛЮЧЕН":"WI-FI DISABLED")
+                    :(languageRussian?"СТАТУС НЕИЗВЕСТЕН":"STATUS UNKNOWN");
             struct QuickCell {
                 std::string name;
                 std::string value;
@@ -5241,9 +5713,10 @@ void drawScreen() {
     gWorkspaceBackgroundCache.beginFrame();
     gFontRenderer.beginFrame();
     std::uint32_t telemetryDemand=0;
-    if(hasWidgetKind(Kind::Battery))telemetryDemand|=SystemTelemetry::BatteryDemand;
+    if(hasWidgetKind(Kind::Battery)||hasWidgetKind(Kind::ControllerStatus))
+        telemetryDemand|=SystemTelemetry::BatteryDemand;
     if(hasWidgetKind(Kind::System))telemetryDemand|=SystemTelemetry::SystemDemand;
-    if(hasWidgetKind(Kind::QuickSettings)||quickSettingsOpen)
+    if(hasWidgetKind(Kind::QuickSettings)||hasWidgetKind(Kind::NetworkStatus)||quickSettingsOpen)
         telemetryDemand|=SystemTelemetry::QuickSettingsDemand;
     if(diagnosticsOpen)telemetryDemand|=SystemTelemetry::DiagnosticsDemand;
     static std::uint32_t lastTelemetryDemand=UINT32_MAX;
@@ -5253,6 +5726,9 @@ void drawScreen() {
         gSystemTelemetry.setDemandMask(telemetryDemand);
         lastTelemetryDemand=telemetryDemand;
     }
+    if((hasWidgetKind(Kind::QuickSettings)||hasWidgetKind(Kind::NetworkStatus))&&
+       !gSystemTelemetryReady&&!quickSettingsSnapshotLoaded)
+        refreshQuickSettingsSnapshot(true);
     if(quickSettingsOpen)refreshQuickSettingsSnapshot();
     gModalLayer.beginFrame(renderer,modalSurfaceActive,SW,SH);
     const std::vector<Candidate>& available = listOpen ? visibleCatalogueSnapshot() : visibleCatalogueCache;
@@ -6669,7 +7145,9 @@ void drawScreen() {
         // Storage and catalogue/cache health.
         softCard(152,126,452,132,Color{23,34,49,255},Color{255,255,255,18});
         text("SD CARD",176,146,2,WHITE,580);
-        text(sdMounted?(storageStatsAvailable?"MOUNTED / READABLE":"MOUNTED / SPACE UNKNOWN"):"NOT MOUNTED",
+        text(sdMounted?(storageStatsAvailable
+                ?(storageStatsFresh?"MOUNTED / READABLE":"MOUNTED / STATS STALE")
+                :"MOUNTED / SPACE UNKNOWN"):"NOT MOUNTED",
              176,178,1,sdMounted?okColor:badColor,580);
         if(storageStatsAvailable) {
             char storageText[96]{};
@@ -7350,7 +7828,8 @@ bool isWidgetKind(Kind kind) {
         case Kind::Clock: case Kind::Battery: case Kind::System:
         case Kind::Recent: case Kind::Storage: case Kind::Calendar:
         case Kind::Nextendo: case Kind::Favorites: case Kind::GameLibrary:
-        case Kind::QuickSettings:
+        case Kind::QuickSettings: case Kind::NetworkStatus:
+        case Kind::ControllerStatus:
             return true;
         default:return false;
     }
@@ -7390,6 +7869,8 @@ std::string widgetEditorStyleLabel(Kind kind,int style) {
         case Kind::Favorites:return style==0?"LIST":style==1?"COVER STRIP":"COMPACT";
         case Kind::GameLibrary:return style==0?"LIST":style==1?"COVER STRIP":"COMPACT";
         case Kind::QuickSettings:return style==0?"TOGGLE GRID":style==1?"COMPACT GRID":"STATUS GRID";
+        case Kind::NetworkStatus:return style==0?"CONNECTION STATUS":style==1?"SIGNAL FIRST":"DETAILS";
+        case Kind::ControllerStatus:return style==0?"SUMMARY":style==1?"PLAYER LIST":"DEVICE DETAILS";
         default:return generic[std::max(0,std::min(2,style))];
     }
 }
@@ -7406,6 +7887,8 @@ std::string widgetEditorDataLabel(unsigned bit) {
         case Kind::GameLibrary:
             return bit==0?"RECENT FIRST":bit==1?"SHOW COVER ICONS":"RANDOM GAME ON OPEN";
         case Kind::QuickSettings: return bit==0?"SHOW BRIGHTNESS":"SHOW NETWORK STATE";
+        case Kind::NetworkStatus: return bit==0?"SHOW WI-FI SIGNAL":"SHOW LINK / AIRPLANE STATE";
+        case Kind::ControllerStatus: return bit==0?"SHOW PLAYER NUMBERS":"SHOW HANDHELD STATUS";
         default:return bit==0?"DATA A":"DATA B";
     }
 }
@@ -8247,6 +8730,7 @@ void activateWidget(const Tile& t) {
             setStatus(clockText(true),3500);
             break;
         case Kind::QuickSettings:
+        case Kind::NetworkStatus:
             openQuickSettings();
             break;
         case Kind::Recent:
@@ -10442,6 +10926,15 @@ int main(int,char**) {
         measureMainLoopStage(5,[&]{pumpSteamGridDbPicker();});
         measureMainLoopStage(6,[&]{pumpSteamGridDbCacheCleanup();});
         measureMainLoopStage(7,[&]{pumpSystemTelemetrySnapshot();});
+        // SPL is sampled on the main update path at a bounded retry cadence;
+        // it is never opened by the widget renderer.
+        if(hasWidgetKind(Kind::System)&&!atmosphereVersionAvailable)
+            refreshAtmosphereVersion();
+        // Build the bounded Nextendo summary before tile rendering. The
+        // helper caches for five seconds and performs no network request here.
+        if(hasWidgetKind(Kind::Favorites)||hasWidgetKind(Kind::GameLibrary))
+            prepareWidgetCollectionSnapshots();
+        if(hasWidgetKind(Kind::Nextendo))(void)nextendoWidgetSnapshot();
         const Uint32 persistenceNow=SDL_GetTicks();
         if(activeWorkspaceMarkerPending&&static_cast<Sint32>(persistenceNow-activeWorkspaceMarkerDue)>=0)
             measureMainLoopStage(8,[&]{(void)flushActiveWorkspaceSave();});

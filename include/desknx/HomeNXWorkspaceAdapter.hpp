@@ -27,6 +27,8 @@ enum class EntryKind : std::uint8_t {
     FavoritesWidget,
     GameLibraryWidget,
     QuickSettingsWidget,
+    NetworkStatusWidget,
+    ControllerStatusWidget,
     Unsupported
 };
 
@@ -136,6 +138,8 @@ inline EntryKind projectedKind(model::Kind kind) {
         case model::Kind::Favorites: return EntryKind::FavoritesWidget;
         case model::Kind::GameLibrary: return EntryKind::GameLibraryWidget;
         case model::Kind::QuickSettings: return EntryKind::QuickSettingsWidget;
+        case model::Kind::NetworkStatus: return EntryKind::NetworkStatusWidget;
+        case model::Kind::ControllerStatus: return EntryKind::ControllerStatusWidget;
         case model::Kind::Unsupported: return EntryKind::Unsupported;
     }
     return EntryKind::Unsupported;

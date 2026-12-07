@@ -14,7 +14,10 @@ constexpr int Rows = 3;
 constexpr int MaxItems = 600;
 constexpr int MaxDesks = 12;
 
-enum class Kind { Game, Nro, Clock, Battery, System, Recent, Storage, Calendar, Nextendo, Favorites, GameLibrary, QuickSettings, Unsupported };
+// Append new widget kinds; never reorder persisted kinds or change their codes.
+enum class Kind { Game, Nro, Clock, Battery, System, Recent, Storage, Calendar,
+                  Nextendo, Favorites, GameLibrary, QuickSettings, Unsupported,
+                  NetworkStatus, ControllerStatus };
 
 struct Tile {
     Kind kind{Kind::Game};
@@ -75,6 +78,8 @@ inline std::string typeCode(Kind kind) {
         case Kind::GameLibrary: return "L";
         case Kind::QuickSettings: return "Q";
         case Kind::Unsupported: return "U";
+        case Kind::NetworkStatus: return "W";
+        case Kind::ControllerStatus: return "D";
     }
     return "U";
 }
@@ -92,6 +97,8 @@ inline Kind parseKind(const std::string& value) {
     if (value == "F") return Kind::Favorites;
     if (value == "L") return Kind::GameLibrary;
     if (value == "Q") return Kind::QuickSettings;
+    if (value == "W") return Kind::NetworkStatus;
+    if (value == "D") return Kind::ControllerStatus;
     return Kind::Unsupported;
 }
 
