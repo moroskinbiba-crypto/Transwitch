@@ -705,6 +705,119 @@ struct WorkspaceAppearanceResetConfirmationLayout {
     static constexpr ChromeRect cancelButton{635,382,240,48};
     static constexpr int initialFocus=1; // Cancel
 };
+struct MediaPickerLayout {
+    static constexpr int VisibleRows=8,FirstRowY=166,RowStep=48,RowHeight=44;
+    static constexpr ChromeRect backButton{930,82,92,44};
+    static constexpr ChromeRect albumButton{782,82,132,44};
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {260,FirstRowY+visibleRow*RowStep,760,RowHeight};
+    }
+    static constexpr int visibleRowAt(int x,int y) noexcept {
+        for(int i=0;i<VisibleRows;++i)if(row(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr int indexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int rowIndex=visibleRowAt(x,y);
+        if(rowIndex<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+rowIndex;
+        return index<itemCount?index:-1;
+    }
+    static constexpr int offsetForSelection(int selected,int offset,int itemCount) noexcept {
+        if(itemCount<=VisibleRows||itemCount<=0)return 0;
+        const int maximum=itemCount-VisibleRows;
+        int result=offset<0?0:(offset>maximum?maximum:offset);
+        if(selected<result)result=selected;
+        else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
+        return result<0?0:(result>maximum?maximum:result);
+    }
+    static constexpr int visibleCount(int offset,int itemCount) noexcept {
+        if(offset<0||itemCount<=offset)return 0;
+        const int remaining=itemCount-offset;
+        return remaining<VisibleRows?remaining:VisibleRows;
+    }
+};
+
+struct NextendoLayout {
+    static constexpr int VisibleRows=8,FirstRowY=180,RowStep=48,RowHeight=44;
+    static constexpr ChromeRect closeButton{920,102,100,44};
+    static constexpr ChromeRect clientIdButton{270,574,220,44};
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {270,FirstRowY+visibleRow*RowStep,740,RowHeight};
+    }
+    static constexpr int visibleRowAt(int x,int y) noexcept {
+        for(int i=0;i<VisibleRows;++i)if(row(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr int indexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int rowIndex=visibleRowAt(x,y);
+        if(rowIndex<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+rowIndex;
+        return index<itemCount?index:-1;
+    }
+    static constexpr int offsetForSelection(int selected,int offset,int itemCount) noexcept {
+        if(itemCount<=VisibleRows||itemCount<=0)return 0;
+        const int maximum=itemCount-VisibleRows;
+        int result=offset<0?0:(offset>maximum?maximum:offset);
+        if(selected<result)result=selected;
+        else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
+        return result<0?0:(result>maximum?maximum:result);
+    }
+    static constexpr int visibleCount(int offset,int itemCount) noexcept {
+        if(offset<0||itemCount<=offset)return 0;
+        const int remaining=itemCount-offset;
+        return remaining<VisibleRows?remaining:VisibleRows;
+    }
+};
+
+struct SteamGridDbLayout {
+    static constexpr int MatchVisibleRows=8,MatchFirstY=198,MatchRowStep=47,MatchRowHeight=44;
+    static constexpr int AssetVisibleRows=6,AssetFirstY=274,AssetRowStep=46,AssetRowHeight=44;
+    static constexpr ChromeRect closeButton{1082,58,94,46};
+    static constexpr ChromeRect matchSelectButton{842,574,160,46};
+    static constexpr ChromeRect matchSearchButton{1016,574,136,46};
+    static constexpr ChromeRect restoreButton{108,574,236,46};
+    static constexpr ChromeRect titleSearchButton{358,574,178,46};
+    static constexpr ChromeRect applyButton{854,574,318,46};
+    static constexpr ChromeRect matchRow(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=MatchVisibleRows)return {};
+        return {126,MatchFirstY+visibleRow*MatchRowStep,1028,MatchRowHeight};
+    }
+    static constexpr int matchRowAt(int x,int y) noexcept {
+        for(int i=0;i<MatchVisibleRows;++i)if(matchRow(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr int matchIndexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int rowIndex=matchRowAt(x,y);
+        if(rowIndex<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+rowIndex;
+        return index<itemCount?index:-1;
+    }
+    static constexpr ChromeRect artworkTab(int index) noexcept {
+        if(index<0||index>=4)return {};
+        return {116+index*258,184,238,44};
+    }
+    static constexpr ChromeRect assetRow(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=AssetVisibleRows)return {};
+        return {124,AssetFirstY+visibleRow*AssetRowStep,350,AssetRowHeight};
+    }
+    static constexpr int assetRowAt(int x,int y) noexcept {
+        for(int i=0;i<AssetVisibleRows;++i)if(assetRow(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr int assetIndexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int rowIndex=assetRowAt(x,y);
+        if(rowIndex<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+rowIndex;
+        return index<itemCount?index:-1;
+    }
+    static constexpr ChromeRect cachedTypeRow(int index) noexcept {
+        if(index<0||index>=4)return {};
+        return {126,290+index*48,340,44};
+    }
+};
+
 
 enum class MotionMode : std::uint8_t { Full, Reduced, LowPerformance };
 enum class MotionCurve : std::uint8_t { Linear, EaseOutCubic, EaseInOutCubic };

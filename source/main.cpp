@@ -325,6 +325,7 @@ enum class SteamGridDbPickerView { Matches, Assets };
 bool steamGridDbPickerOpen=false, steamGridDbOfflineFallback=false, steamGridDbApplyPending=false, steamGridDbStartupPruned=false;
 bool steamGridDbPreviewAppliedNotified=false;
 bool steamGridDbTouchTracking=false, steamGridDbTouchDragged=false;
+SDL_FingerID steamGridDbTouchFingerId=0;
 int steamGridDbTouchStartX=0, steamGridDbTouchStartY=0;
 int steamGridDbMatchIndex=0, steamGridDbMatchOffset=0;
 int steamGridDbKindIndex=1, steamGridDbAssetOffset=0;
@@ -340,7 +341,7 @@ std::vector<std::string> favoriteTitleIds;
 std::vector<Tile> favoritesView;
 bool favoritesOpen=false, recentGamesOnly=false, gameLibraryMode=false;
 int favoritesIndex=0, favoritesOffset=0;
-enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite, WorkspacePicker };
+enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite, WorkspacePicker, MediaPicker, Nextendo };
 enum class SettingsTouchMode : std::uint8_t { None, Row, Decrease, Increase };
 bool settingsTouchTracking=false,settingsTouchMoved=false;
 SDL_FingerID settingsTouchFingerId=0;
@@ -420,7 +421,7 @@ bool resetAppearancePrompt=false;
 int resetAppearanceFocus=1;
 bool workspaceSettingsReturnToLauncher=false;
 bool nextendoOpen=false;
-int nextendoSelected=0;
+int nextendoSelected=0,nextendoOffset=0;
 bool quickSettingsOpen=false;
 int quickSettingsIndex=0;
 bool quickSettingsSnapshotLoaded=false;
@@ -1426,8 +1427,8 @@ void refreshMediaPicker() {
         });
     mediaPickerIndex=std::max(0,std::min(mediaPickerIndex,
         std::max(0,static_cast<int>(mediaPickerEntries.size())-1)));
-    mediaPickerOffset=std::max(0,std::min(mediaPickerOffset,
-        std::max(0,static_cast<int>(mediaPickerEntries.size())-12)));
+    mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+        mediaPickerIndex,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
     desknx::diag::Write("media","picker_scan_complete",
         "path=%s entries=%zu elapsed_ms=%llu",
         mediaPickerDirectory.c_str(),mediaPickerEntries.size(),
@@ -2240,7 +2241,8 @@ void steamGridDbMoveAsset(int direction) {
     const int next=((state.selectedAsset+direction)%count+count)%count;
     if(gSteamGridDbService.selectAsset(next)) {
         if(next<steamGridDbAssetOffset)steamGridDbAssetOffset=next;
-        if(next>=steamGridDbAssetOffset+7)steamGridDbAssetOffset=next-6;
+        if(next>=steamGridDbAssetOffset+desknx::ui::SteamGridDbLayout::AssetVisibleRows)
+            steamGridDbAssetOffset=next-desknx::ui::SteamGridDbLayout::AssetVisibleRows+1;
     }
 }
 void steamGridDbRestoreSystem() {
@@ -6231,15 +6233,22 @@ void drawScreen() {
     }
     if(gSurfaceManager.contains(SurfaceId::Nextendo)) {
         const auto popular=nextendoPopularSnapshot();
+        const int popularCount=static_cast<int>(popular.count);
+        nextendoSelected=popularCount>0
+            ?std::max(0,std::min(popularCount-1,nextendoSelected)):0;
+        nextendoOffset=desknx::ui::NextendoLayout::offsetForSelection(
+            nextendoSelected,nextendoOffset,popularCount);
 
         modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,30});
         text(languageRussian?"NEXTENDO  /  ПОПУЛЯРНЫЕ ИГРЫ":
             "NEXTENDO  /  POPULAR GAMES",266,104,3,WHITE,850);
-        text(popular.available?std::to_string(popular.totalPlayers)+" PLAYERS ONLINE":
-            (languageRussian?"НЕТ СВЕЖИХ ДАННЫХ":"NO LIVE DATA"),
+        text(popular.available
+                ?std::to_string(popular.totalPlayers)+(languageRussian?" ИГРОКОВ В СЕТИ":" PLAYERS ONLINE")
+                :(languageRussian?"НЕТ СВЕЖИХ ДАННЫХ":"NO LIVE DATA"),
             268,149,1,popular.available?GREEN:MUTED,850);
-        roundRect(926,108,86,32,9,Color{49,52,61,255});
-        text("B BACK",940,119,1,WHITE,1003);
+        const auto close=desknx::ui::NextendoLayout::closeButton;
+        roundRect(close.x,close.y,close.width,close.height,9,Color{49,52,61,255});
+        text(languageRussian?"B НАЗАД":"B BACK",close.x+20,close.y+16,1,WHITE,close.x+close.width-8);
         if(!popular.available) {
             text(languageRussian?"ПОДКЛЮЧЕНИЕ К NEXTENDO...":
                 "CONNECTING TO NEXTENDO...",290,238,2,MUTED,980);
@@ -6247,26 +6256,30 @@ void drawScreen() {
             text(languageRussian?"НЕТ ИГР С АКТИВНЫМ ОНЛАЙНОМ":
                 "NO SUPPORTED GAMES ARE ONLINE",290,238,2,MUTED,980);
         } else {
-            for(std::size_t i=0;i<popular.count;++i) {
-                const int yy=184+static_cast<int>(i)*36;
-                const bool selected=static_cast<int>(i)==nextendoSelected;
-                if(selected)roundRect(270,yy-4,740,32,9,Color{39,61,88,255});
-                roundRect(284,yy+2,26,24,8,Color{32,66,91,255});
-                text(std::to_string(i+1),292,yy+9,1,BLUE,305);
-                text(popular.games[i].title?popular.games[i].title:"Unknown game",
-                     326,yy+8,2,selected?Color{255,255,255,255}:MUTED,900);
-                text(std::to_string(popular.games[i].players)+" ONLINE",
-                     908,yy+10,1,GREEN,996);
+            const int visible=desknx::ui::NextendoLayout::visibleCount(nextendoOffset,popularCount);
+            for(int rowIndex=0;rowIndex<visible;++rowIndex) {
+                const int index=nextendoOffset+rowIndex;
+                const auto row=desknx::ui::NextendoLayout::row(rowIndex);
+                const bool selected=index==nextendoSelected;
+                if(selected)roundRect(row.x,row.y,row.width,row.height,9,Color{39,61,88,255});
+                roundRect(row.x+12,row.y+10,26,24,8,Color{32,66,91,255});
+                text(std::to_string(index+1),row.x+20,row.y+16,1,BLUE,row.x+38);
+                text(popular.games[index].title?popular.games[index].title:"Unknown game",
+                     row.x+56,row.y+15,2,selected?Color{255,255,255,255}:MUTED,row.x+610);
+                text(std::to_string(popular.games[index].players)+
+                    (languageRussian?" В СЕТИ":" ONLINE"),
+                    row.x+640,row.y+17,1,GREEN,row.x+row.width-10);
             }
         }
+        const auto clientId=desknx::ui::NextendoLayout::clientIdButton;
+        roundRect(clientId.x,clientId.y,clientId.width,clientId.height,10,Color{34,45,62,255});
+        text(languageRussian?"Y  ID КЛИЕНТА":"Y  CLIENT ID",clientId.x+18,clientId.y+16,1,WHITE,
+            clientId.x+clientId.width-10);
         const std::string catalogStatus=nextendoCatalogStatusText();
-        text("CATALOG  /  "+catalogStatus,270,574,1,MUTED,990);
-        text("Y  CLIENT ID     A / B  CLOSE     UP / DOWN  SELECT",
-            270,590,1,BLUE,990);
-        // The friends endpoint is account-scoped; never show a fabricated
-        // zero or an anonymous list until OAuth PKCE + friends scope is granted.
-        text("FRIENDS ONLINE  /  OAUTH FRIENDS SCOPE REQUIRED",
-            270,608,1,MUTED,990);
+        text((languageRussian?"КАТАЛОГ  /  ":"CATALOG  /  ")+catalogStatus,
+            510,588,1,MUTED,1000);
+        text(languageRussian?"В СЕТИ ДРУЗЬЯ  /  НУЖЕН ДОСТУП OAUTH":
+            "FRIENDS ONLINE  /  OAUTH FRIENDS SCOPE REQUIRED",510,608,1,MUTED,1000);
     }
     if(gSurfaceManager.contains(SurfaceId::SystemMenu)) {
         using ToolLayout=desknx::ui::ToolsMenuLayout;
@@ -6715,45 +6728,68 @@ void drawScreen() {
         text(perfText,176,652,1,MUTED,1060);
     }
     if(gSurfaceManager.contains(SurfaceId::MediaPicker)) {
-
+        const auto title=languageRussian
+            ?(mediaPickerType==MediaPickerType::Wallpaper?"ВЫБРАТЬ ОБОИ":
+              mediaPickerType==MediaPickerType::WorkspaceBackground?"ВЫБРАТЬ ФОН РАБОЧЕГО СТОЛА":
+              mediaPickerType==MediaPickerType::Font?"ВЫБРАТЬ ШРИФТ":
+              mediaPickerType==MediaPickerType::GameIcon?"ВЫБРАТЬ ИКОНКУ ИГРЫ":"ВЫБРАТЬ НАБОР ИКОНОК")
+            :(mediaPickerType==MediaPickerType::Wallpaper?"CHOOSE WALLPAPER":
+              mediaPickerType==MediaPickerType::WorkspaceBackground?"CHOOSE DESKTOP BACKGROUND":
+              mediaPickerType==MediaPickerType::Font?"CHOOSE FONT":
+              mediaPickerType==MediaPickerType::GameIcon?"CHOOSE GAME ICON":"CHOOSE ICON PACK");
         modalCard(220,58,840,604,Color{17,24,36,255},Color{255,255,255,25});
-        text(mediaPickerType==MediaPickerType::Wallpaper?"CHOOSE WALLPAPER":
-             mediaPickerType==MediaPickerType::WorkspaceBackground?"CHOOSE DESKTOP BACKGROUND":
-             mediaPickerType==MediaPickerType::Font?"CHOOSE FONT":
-             mediaPickerType==MediaPickerType::GameIcon?"CHOOSE GAME ICON":"CHOOSE ICON PACK",
-             264,88,3,WHITE,1000);
+        text(title,264,88,3,WHITE,1000);
         const bool browsingAlbum=mediaPickerDirectory.compare(
             0,std::string(ALBUM_ROOT).size(),ALBUM_ROOT)==0;
-        text(browsingAlbum?"NINTENDO ALBUM":"MEDIA LIBRARY",266,128,1,MUTED,1000);
+        text(browsingAlbum?(languageRussian?"АЛЬБОМ NINTENDO":"NINTENDO ALBUM"):
+             (languageRussian?"МЕДИАТЕКА":"MEDIA LIBRARY"),266,128,1,MUTED,1000);
         if(mediaPickerType==MediaPickerType::WorkspaceBackground) {
-            roundRect(782,86,132,34,10,Color{38,76,119,255});
-            text(browsingAlbum?"MEDIA":"ALBUM",808,98,1,Color{255,255,255,255},908);
+            const auto album=desknx::ui::MediaPickerLayout::albumButton;
+            roundRect(album.x,album.y,album.width,album.height,10,Color{38,76,119,255});
+            text(browsingAlbum?(languageRussian?"МЕДИА":"MEDIA"):"ALBUM",
+                album.x+26,album.y+16,1,Color{255,255,255,255},album.x+album.width-8);
         }
-        roundRect(930,86,92,34,10,Color{54,57,66,255});
-        text("B  BACK",944,98,1,WHITE,1012);
+        const auto back=desknx::ui::MediaPickerLayout::backButton;
+        roundRect(back.x,back.y,back.width,back.height,10,Color{54,57,66,255});
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+16,1,WHITE,back.x+back.width-8);
         if(mediaPickerEntries.empty()) {
-            text("NO SUPPORTED FILES FOUND",286,220,2,WHITE,980);
+            text(languageRussian?"ПОДХОДЯЩИЕ ФАЙЛЫ НЕ НАЙДЕНЫ":"NO SUPPORTED FILES FOUND",
+                286,220,2,WHITE,980);
             text(mediaPickerType==MediaPickerType::IconPack
-                 ?"CREATE A FOLDER HERE FOR YOUR ICON PACK"
-                 :"COPY JPG / PNG OR TTF / OTF FILES INTO THIS FOLDER",
+                 ?(languageRussian?"СОЗДАЙТЕ ЗДЕСЬ ПАПКУ С НАБОРОМ ИКОНОК":
+                                   "CREATE A FOLDER HERE FOR YOUR ICON PACK")
+                 :(languageRussian?"СКОПИРУЙТЕ СЮДА JPG / PNG ИЛИ TTF / OTF":
+                                   "COPY JPG / PNG OR TTF / OTF FILES INTO THIS FOLDER"),
                  286,256,1,MUTED,1000);
         }
-        for(int row=0;row<12;++row) {
-            const int index=mediaPickerOffset+row;
-            if(index>=static_cast<int>(mediaPickerEntries.size()))break;
-            const auto& entry=mediaPickerEntries[static_cast<size_t>(index)];
-            const int yy=166+row*34;
-            if(index==mediaPickerIndex)roundRect(260,yy,760,30,8,Color{35,61,93,255});
-            const char* entryType=entry.directory?"FOLDER":
-                (mediaPickerType==MediaPickerType::Font?"FONT":"IMAGE");
-            text(entryType,278,yy+10,1,entry.directory?BLUE:MUTED,370);
-            text(entry.name,388,yy+10,1,index==mediaPickerIndex?Color{255,255,255,255}:MUTED,1004);
+        const int entryCount=static_cast<int>(mediaPickerEntries.size());
+        mediaPickerIndex=entryCount>0?std::max(0,std::min(entryCount-1,mediaPickerIndex)):0;
+        mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+            mediaPickerIndex,mediaPickerOffset,entryCount);
+        const int visible=desknx::ui::MediaPickerLayout::visibleCount(mediaPickerOffset,entryCount);
+        for(int rowIndex=0;rowIndex<visible;++rowIndex) {
+            const int index=mediaPickerOffset+rowIndex;
+            const auto& entry=mediaPickerEntries[static_cast<std::size_t>(index)];
+            const auto row=desknx::ui::MediaPickerLayout::row(rowIndex);
+            if(index==mediaPickerIndex)
+                roundRect(row.x,row.y,row.width,row.height,8,Color{35,61,93,255});
+            const char* entryType=entry.directory
+                ?(languageRussian?"ПАПКА":"FOLDER")
+                :(mediaPickerType==MediaPickerType::Font
+                    ?(languageRussian?"ШРИФТ":"FONT"):(languageRussian?"ИЗОБРАЖЕНИЕ":"IMAGE"));
+            text(entryType,row.x+18,row.y+16,1,entry.directory?BLUE:MUTED,row.x+108);
+            text(entry.name,row.x+132,row.y+16,1,
+                index==mediaPickerIndex?Color{255,255,255,255}:MUTED,row.x+row.width-14);
         }
-        text(std::to_string(mediaPickerIndex+1)+" / "+std::to_string(mediaPickerEntries.size())+
-             "    A OPEN / APPLY",266,590,1,MUTED,650);
+        text((entryCount==0?"0":std::to_string(mediaPickerIndex+1))+" / "+
+             std::to_string(entryCount)+(languageRussian?"    A ОТКРЫТЬ / ВЫБРАТЬ":
+                                                   "    A OPEN / APPLY"),
+             266,590,1,MUTED,650);
         text(mediaPickerType==MediaPickerType::WorkspaceBackground
-             ?"UP/DOWN SELECT   A OPEN/APPLY   X ALBUM   B BACK"
-             :"UP / DOWN SELECT     B BACK",
+             ?(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   A ОТКРЫТЬ/ВЫБРАТЬ   X АЛЬБОМ   B НАЗАД":
+                               "UP/DOWN SELECT   A OPEN/APPLY   X ALBUM   B BACK")
+             :(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   A ВЫБРАТЬ   B НАЗАД":
+                               "UP/DOWN SELECT   A SELECT   B BACK"),
              682,590,1,BLUE,1018);
     }
     if(gSurfaceManager.contains(SurfaceId::PowerMenu)) {
@@ -6806,97 +6842,105 @@ void drawScreen() {
         const auto sgdb=gSteamGridDbService.snapshot();
 
         modalCard(64,34,1152,652,Color{15,23,36,255},Color{255,255,255,38});
-        text("STEAMGRIDDB  /  GAME ARTWORK",108,62,3,WHITE,900);
+        text(languageRussian?"STEAMGRIDDB  /  ОБЛОЖКИ ИГР":"STEAMGRIDDB  /  GAME ARTWORK",108,62,3,WHITE,900);
         text(steamGridDbCurrentTitle,110,105,2,MUTED,820);
         char sgdbIdText[48]{};
         std::snprintf(sgdbIdText,sizeof(sgdbIdText),"TITLE ID  %016llX",
             static_cast<unsigned long long>(steamGridDbCurrentTitleId));
         text(sgdbIdText,110,133,1,MUTED,650);
-        roundRect(1082,62,94,38,10,Color{52,61,74,255});
-        text("B  BACK",1098,75,1,WHITE,1168);
+        const auto sgdbClose=desknx::ui::SteamGridDbLayout::closeButton;
+        roundRect(sgdbClose.x,sgdbClose.y,sgdbClose.width,sgdbClose.height,10,Color{52,61,74,255});
+        text(languageRussian?"B НАЗАД":"B BACK",sgdbClose.x+16,sgdbClose.y+17,1,WHITE,sgdbClose.x+sgdbClose.width-8);
 
         if(steamGridDbPickerView==SteamGridDbPickerView::Matches) {
-            text("CHOOSE THE CORRECT GAME ENTRY",112,171,1,BLUE,850);
+            text(languageRussian?"ВЫБЕРИТЕ ПОДХОДЯЩУЮ ИГРУ":"CHOOSE THE CORRECT GAME ENTRY",112,171,1,BLUE,850);
             if(sgdb.status==desknx::steamgriddb::ServiceStatus::Searching) {
                 roundRect(132,235,1016,86,14,Color{24,38,56,255});
-                text("SEARCHING STEAMGRIDDB...",164,266,2,WHITE,1090);
+                text(languageRussian?"ПОИСК В STEAMGRIDDB...":"SEARCHING STEAMGRIDDB...",164,266,2,WHITE,1090);
             } else if(sgdb.games.empty()) {
                 roundRect(132,235,1016,86,14,Color{24,38,56,255});
-                text(sgdb.message.empty()?"NO MATCHES FOUND":sgdb.message,164,266,2,WHITE,1100);
+                text(sgdb.message.empty()?(languageRussian?"СОВПАДЕНИЙ НЕТ":"NO MATCHES FOUND"):sgdb.message,164,266,2,WHITE,1100);
             } else {
                 const int count=std::min(8,static_cast<int>(sgdb.games.size())-steamGridDbMatchOffset);
                 for(int row=0;row<count;++row) {
                     const int index=steamGridDbMatchOffset+row;
-                    const int y=198+row*47;
+                    const auto matchRow=desknx::ui::SteamGridDbLayout::matchRow(row);
                     const bool selected=index==steamGridDbMatchIndex;
-                    roundRect(126,y,1028,40,10,selected?Color{40,72,111,255}:Color{25,35,49,255});
-                    text(sgdb.games[static_cast<size_t>(index)].name,150,y+12,1,
-                        selected?Color{255,255,255,255}:MUTED,880);
+                    roundRect(matchRow.x,matchRow.y,matchRow.width,matchRow.height,10,
+                        selected?Color{40,72,111,255}:Color{25,35,49,255});
+                    text(sgdb.games[static_cast<size_t>(index)].name,matchRow.x+24,matchRow.y+14,1,
+                        selected?Color{255,255,255,255}:MUTED,matchRow.x+754);
                     char score[24]{};
                     std::snprintf(score,sizeof(score),"%u%%",
                         static_cast<unsigned>(std::max(0.0f,std::min(1.0f,
                             sgdb.games[static_cast<size_t>(index)].matchScore))*100.0f));
-                    text(score,1046,y+12,1,selected?GREEN:BLUE,1126);
+                    text(score,1046,matchRow.y+14,1,selected?GREEN:BLUE,1126);
                 }
             }
             text(sgdb.message,130,590,1,MUTED,780);
-            roundRect(842,574,160,42,11,Color{37,80,128,255});
-            text("A  SELECT",878,588,1,Color{255,255,255,255},990);
-            roundRect(1016,574,136,42,11,Color{34,45,62,255});
-            text("Y  SEARCH",1040,588,1,WHITE,1140);
-            text("UP / DOWN  SELECT MATCH",132,635,1,BLUE,520);
+            const auto selectMatch=desknx::ui::SteamGridDbLayout::matchSelectButton;
+            roundRect(selectMatch.x,selectMatch.y,selectMatch.width,selectMatch.height,11,Color{37,80,128,255});
+            text(languageRussian?"A ВЫБРАТЬ":"A SELECT",selectMatch.x+36,selectMatch.y+18,1,WHITE,
+                selectMatch.x+selectMatch.width-10);
+            const auto searchMatch=desknx::ui::SteamGridDbLayout::matchSearchButton;
+            roundRect(searchMatch.x,searchMatch.y,searchMatch.width,searchMatch.height,11,Color{34,45,62,255});
+            text(languageRussian?"Y ПОИСК":"Y SEARCH",searchMatch.x+24,searchMatch.y+18,1,WHITE,
+                searchMatch.x+searchMatch.width-10);
+            text(languageRussian?"ВВЕРХ/ВНИЗ  ВЫБРАТЬ ИГРУ":"UP / DOWN  SELECT MATCH",132,635,1,BLUE,650);
         } else {
-            text(steamGridDbOfflineFallback?"OFFLINE LIBRARY  /  CACHED ARTWORK":
-                (sgdb.message.empty()?"CHOOSE ARTWORK TYPE AND IMAGE":sgdb.message),
+            text(steamGridDbOfflineFallback
+                    ?(languageRussian?"ОФЛАЙН-БИБЛИОТЕКА  /  СОХРАНЁННЫЕ ОБЛОЖКИ":"OFFLINE LIBRARY  /  CACHED ARTWORK")
+                    :(sgdb.message.empty()
+                        ?(languageRussian?"ВЫБЕРИТЕ ТИП ИЗОБРАЖЕНИЯ":"CHOOSE ARTWORK TYPE AND IMAGE"):sgdb.message),
                 112,164,1,steamGridDbOfflineFallback?GREEN:BLUE,900);
-            static const int tabX[]={116,374,632,890};
             for(int i=0;i<4;++i) {
-                const int x=tabX[i];
+                const auto tab=desknx::ui::SteamGridDbLayout::artworkTab(i);
                 const auto kind=steamGridDbCacheKind(i);
                 const bool cached=gSteamGridDbService.cache().hasArtwork(steamGridDbCurrentTitleId,kind);
-                roundRect(x,188,238,38,10,i==steamGridDbKindIndex?
+                roundRect(tab.x,tab.y,tab.width,tab.height,10,i==steamGridDbKindIndex?
                     Color{42,82,126,255}:Color{29,39,54,255});
-                text(steamGridDbKindLabel(i),x+18,200,1,
-                    i==steamGridDbKindIndex?Color{255,255,255,255}:(cached?GREEN:MUTED),x+220);
-                if(cached)roundRect(x+208,202,8,8,4,GREEN);
+                text(steamGridDbKindLabel(i),tab.x+18,tab.y+17,1,
+                    i==steamGridDbKindIndex?Color{255,255,255,255}:(cached?GREEN:MUTED),tab.x+tab.width-18);
+                if(cached)roundRect(tab.x+tab.width-22,tab.y+17,8,8,4,GREEN);
             }
             sidePanelCard(108,238,382,316,Color{22,31,45,255},Color{255,255,255,18});
             if(steamGridDbOfflineFallback) {
-                text("CACHED FILES",132,260,1,BLUE,465);
+                text(languageRussian?"СОХРАНЁННЫЕ ФАЙЛЫ":"CACHED FILES",132,260,1,BLUE,465);
                 for(int i=0;i<4;++i) {
                     const bool cached=gSteamGridDbService.cache().hasArtwork(
                         steamGridDbCurrentTitleId,steamGridDbCacheKind(i));
-                    const int y=295+i*48;
+                    const auto row=desknx::ui::SteamGridDbLayout::cachedTypeRow(i);
                     if(i==steamGridDbKindIndex)
-                        roundRect(126,y-5,340,38,9,Color{40,68,101,255});
-                    text(steamGridDbKindLabel(i),148,y+7,1,
-                        i==steamGridDbKindIndex?Color{255,255,255,255}:(cached?GREEN:MUTED),290);
-                    text(cached?"DOWNLOADED":"NOT CACHED",312,y+7,1,
-                        cached?GREEN:MUTED,456);
+                        roundRect(row.x,row.y,row.width,row.height,9,Color{40,68,101,255});
+                    text(steamGridDbKindLabel(i),row.x+22,row.y+16,1,
+                        i==steamGridDbKindIndex?Color{255,255,255,255}:(cached?GREEN:MUTED),row.x+164);
+                    text(cached?(languageRussian?"ЗАГРУЖЕНО":"DOWNLOADED"):
+                        (languageRussian?"НЕТ В КЭШЕ":"NOT CACHED"),row.x+184,row.y+16,1,
+                        cached?GREEN:MUTED,row.x+row.width-10);
                 }
-                text("SELECT A TYPE TO USE ITS SAVED IMAGE",132,512,1,MUTED,470);
+                text(languageRussian?"ВЫБЕРИТЕ ТИП ДЛЯ ИСПОЛЬЗОВАНИЯ СОХРАНЁННОГО ФАЙЛА":
+                    "SELECT A TYPE TO USE ITS SAVED IMAGE",132,512,1,MUTED,480);
             } else if(sgdb.status==desknx::steamgriddb::ServiceStatus::LoadingAssets) {
-                text("LOADING ARTWORK...",138,365,2,WHITE,460);
+                text(languageRussian?"ЗАГРУЗКА ОБЛОЖЕК...":"LOADING ARTWORK...",138,365,2,WHITE,460);
             } else if(sgdb.assets.empty()) {
-                text(sgdb.message.empty()?"NO ARTWORK FOUND":sgdb.message,132,360,1,MUTED,466);
+                text(sgdb.message.empty()?(languageRussian?"ИЗОБРАЖЕНИЙ НЕТ":"NO ARTWORK FOUND"):sgdb.message,132,360,1,MUTED,466);
             } else {
-                text("AVAILABLE IMAGES",132,260,1,BLUE,465);
-                const int count=std::min(7,static_cast<int>(sgdb.assets.size())-steamGridDbAssetOffset);
-                for(int row=0;row<count;++row) {
-                    const int index=steamGridDbAssetOffset+row;
+                text(languageRussian?"ДОСТУПНЫЕ ИЗОБРАЖЕНИЯ":"AVAILABLE IMAGES",132,254,1,BLUE,465);
+                const int count=std::min(desknx::ui::SteamGridDbLayout::AssetVisibleRows,
+                    static_cast<int>(sgdb.assets.size())-steamGridDbAssetOffset);
+                for(int rowIndex=0;rowIndex<count;++rowIndex) {
+                    const int index=steamGridDbAssetOffset+rowIndex;
                     const auto& asset=sgdb.assets[static_cast<size_t>(index)];
-                    const int y=289+row*36;
+                    const auto row=desknx::ui::SteamGridDbLayout::assetRow(rowIndex);
                     const bool selected=index==sgdb.selectedAsset;
-                    roundRect(124,y,350,31,8,selected?
+                    roundRect(row.x,row.y,row.width,row.height,8,selected?
                         Color{40,72,111,255}:Color{28,38,52,255});
                     char dimensions[48]{};
-                    std::snprintf(dimensions,sizeof(dimensions),"%dx%d",
-                        asset.width,asset.height);
-                    text(dimensions,141,y+9,1,selected?Color{255,255,255,255}:MUTED,225);
-                    text(std::to_string(asset.score),385,y+9,1,
-                        selected?GREEN:MUTED,458);
+                    std::snprintf(dimensions,sizeof(dimensions),"%dx%d",asset.width,asset.height);
+                    text(dimensions,row.x+17,row.y+16,1,selected?Color{255,255,255,255}:MUTED,row.x+104);
+                    text(std::to_string(asset.score),row.x+260,row.y+16,1,selected?GREEN:MUTED,row.x+row.width-10);
                 }
-                text("UP / DOWN TO BROWSE",132,542,1,MUTED,470);
+                text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,556,1,MUTED,470);
             }
             sidePanelCard(510,238,662,316,Color{22,31,45,255},Color{255,255,255,18});
             if(steamGridDbPreviewTexture) {
@@ -6908,8 +6952,8 @@ void drawScreen() {
                     SDL_RenderCopy(renderer,steamGridDbPreviewTexture,nullptr,&target);
                 }
             } else {
-                text("LARGE PREVIEW",714,372,2,MUTED,970);
-                text("SELECT AN IMAGE TO PREVIEW",682,410,1,MUTED,970);
+                text(languageRussian?"ПРЕДПРОСМОТР":"LARGE PREVIEW",714,372,2,MUTED,970);
+                text(languageRussian?"ВЫБЕРИТЕ ИЗОБРАЖЕНИЕ":"SELECT AN IMAGE TO PREVIEW",682,410,1,MUTED,970);
             }
             if(!steamGridDbOfflineFallback&&sgdb.selectedAsset>=0&&
                sgdb.selectedAsset<static_cast<int>(sgdb.assets.size())) {
@@ -6917,17 +6961,24 @@ void drawScreen() {
                 text(std::to_string(asset.width)+" x "+std::to_string(asset.height)+
                     "   /   SCORE "+std::to_string(asset.score),530,526,1,BLUE,1150);
             } else if(steamGridDbOfflineFallback) {
-                text("SAVED ON SD CARD  /  AVAILABLE WITHOUT INTERNET",530,526,1,GREEN,1150);
+                text(languageRussian?"СОХРАНЕНО НА SD  /  ДОСТУПНО БЕЗ ИНТЕРНЕТА":
+                    "SAVED ON SD CARD  /  AVAILABLE WITHOUT INTERNET",530,526,1,GREEN,1150);
             }
-            roundRect(108,574,236,42,11,Color{48,52,65,255});
-            text("Y  RESTORE SYSTEM",126,588,1,WHITE,330);
-            roundRect(358,574,178,42,11,Color{34,45,62,255});
-            text("X  SEARCH TITLE",374,588,1,WHITE,525);
-            roundRect(854,574,318,42,11,
+            const auto restore=desknx::ui::SteamGridDbLayout::restoreButton;
+            roundRect(restore.x,restore.y,restore.width,restore.height,11,Color{48,52,65,255});
+            text(languageRussian?"Y  СИСТЕМНАЯ":"Y  RESTORE SYSTEM",restore.x+18,restore.y+19,1,WHITE,restore.x+restore.width-8);
+            const auto search=desknx::ui::SteamGridDbLayout::titleSearchButton;
+            roundRect(search.x,search.y,search.width,search.height,11,Color{34,45,62,255});
+            text(languageRussian?"X  ПОИСК":"X  SEARCH TITLE",search.x+16,search.y+19,1,WHITE,search.x+search.width-8);
+            const auto apply=desknx::ui::SteamGridDbLayout::applyButton;
+            roundRect(apply.x,apply.y,apply.width,apply.height,11,
                 steamGridDbOfflineFallback?Color{30,105,79,255}:Color{37,80,128,255});
-            text(steamGridDbOfflineFallback?"A  USE CACHED TYPE":"A  APPLY SELECTED",
-                steamGridDbOfflineFallback?886:884,588,1,Color{255,255,255,255},1150);
-            text("LEFT / RIGHT  ART TYPE     UP / DOWN  IMAGE",112,635,1,BLUE,700);
+            text(steamGridDbOfflineFallback
+                    ?(languageRussian?"A  ИСПОЛЬЗОВАТЬ ИЗ КЭША":"A  USE CACHED TYPE")
+                    :(languageRussian?"A  ПРИМЕНИТЬ":"A  APPLY SELECTED"),
+                apply.x+30,apply.y+19,1,WHITE,apply.x+apply.width-10);
+            text(languageRussian?"ВЛЕВО/ВПРАВО  ТИП  /  ВВЕРХ/ВНИЗ  ИЗОБРАЖЕНИЕ":
+                "LEFT / RIGHT  ART TYPE     UP / DOWN  IMAGE",112,635,1,BLUE,760);
         }
     }
 
@@ -8325,8 +8376,10 @@ void keyInput(u64 keys, bool fromRepeat) {
             }
             if(count>0&&(keys&HidNpadButton_Down)) {
                 steamGridDbMatchIndex=(steamGridDbMatchIndex+1)%count;
-                if(steamGridDbMatchIndex>=steamGridDbMatchOffset+8)
-                    steamGridDbMatchOffset=steamGridDbMatchIndex-7;
+                if(steamGridDbMatchIndex>=steamGridDbMatchOffset+
+                   desknx::ui::SteamGridDbLayout::MatchVisibleRows)
+                    steamGridDbMatchOffset=steamGridDbMatchIndex-
+                        desknx::ui::SteamGridDbLayout::MatchVisibleRows+1;
             }
             if(keys&HidNpadButton_A)steamGridDbChooseMatch(steamGridDbMatchIndex);
             if(keys&HidNpadButton_Y)steamGridDbEditSearchTitle();
@@ -8367,6 +8420,8 @@ void keyInput(u64 keys, bool fromRepeat) {
             nextendoSelected=(nextendoSelected-1+count)%count;
         if(count>0&&keys&HidNpadButton_Down)
             nextendoSelected=(nextendoSelected+1)%count;
+        nextendoOffset=desknx::ui::NextendoLayout::offsetForSelection(
+            nextendoSelected,nextendoOffset,count);
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::UserPicker)) {
@@ -8396,11 +8451,13 @@ void keyInput(u64 keys, bool fromRepeat) {
             if(keys&HidNpadButton_Up) {
                 mediaPickerIndex=(mediaPickerIndex-1+static_cast<int>(mediaPickerEntries.size()))%
                     static_cast<int>(mediaPickerEntries.size());
-                if(mediaPickerIndex<mediaPickerOffset)mediaPickerOffset=mediaPickerIndex;
+                mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+                    mediaPickerIndex,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
             }
             if(keys&HidNpadButton_Down) {
                 mediaPickerIndex=(mediaPickerIndex+1)%static_cast<int>(mediaPickerEntries.size());
-                if(mediaPickerIndex>=mediaPickerOffset+12)mediaPickerOffset=mediaPickerIndex-11;
+                mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+                    mediaPickerIndex,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
             }
             if(keys&HidNpadButton_A)applyMediaPickerSelection(mediaPickerIndex);
         }
@@ -8856,8 +8913,11 @@ void touchInput(const SDL_Event&e) {
             !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::Favorites);
         const bool chooseWorkspace=modalListTouchMode==ModalListTouchMode::WorkspacePicker&&
             !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::WorkspacePicker);
+        const bool chooseMedia=modalListTouchMode==ModalListTouchMode::MediaPicker&&
+            !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::MediaPicker);
         const int removeIndex=modalListTouchStartIndex;
         const int workspaceIndex=modalListTouchStartIndex;
+        const int mediaIndex=modalListTouchStartIndex;
         modalListTouchTracking=false;
         modalListTouchMoved=false;
         modalListTouchMode=ModalListTouchMode::None;
@@ -8865,6 +8925,12 @@ void touchInput(const SDL_Event&e) {
             const int rx=static_cast<int>(e.tfinger.x*SW),ry=static_cast<int>(e.tfinger.y*SH);
             const int released=desknx::ui::WorkspacePickerLayout::indexAt(rx,ry,workspacePickerOffset,static_cast<int>(desks.size()));
             if(released==workspaceIndex)selectWorkspace(workspaceIndex);
+        }
+        if(chooseMedia) {
+            const int rx=static_cast<int>(e.tfinger.x*SW),ry=static_cast<int>(e.tfinger.y*SH);
+            const int released=desknx::ui::MediaPickerLayout::indexAt(
+                rx,ry,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
+            if(released==mediaIndex)applyMediaPickerSelection(mediaIndex);
         }
         if(removeFavorite) {
             favoritesView=favoriteTiles();
@@ -8881,9 +8947,12 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERMOTION&&modalListTouchTracking&&
        e.tfinger.fingerId==modalListTouchFingerId) {
+        const int x=static_cast<int>(e.tfinger.x*SW);
         const int y=static_cast<int>(e.tfinger.y*SH);
         const int delta=modalListTouchStartY-y;
-        if(std::abs(delta)>=14)modalListTouchMoved=true;
+        const int horizontalDelta=modalListTouchStartX-x;
+        if(std::abs(delta)>=14||std::abs(horizontalDelta)>=14)
+            modalListTouchMoved=true;
         if(modalListTouchMoved) {
             const int steps=delta/desknx::ui::ModalListLayout::RowStep;
             if(modalListTouchMode==ModalListTouchMode::Recent&&
@@ -8905,6 +8974,20 @@ void touchInput(const SDL_Event&e) {
                 const int pickerSteps=delta/desknx::ui::WorkspacePickerLayout::RowStep;
                 workspacePickerIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
                 workspacePickerOffset=desknx::ui::WorkspacePickerLayout::offsetForSelection(workspacePickerIndex,workspacePickerOffset,count);
+            } else if(modalListTouchMode==ModalListTouchMode::MediaPicker&&
+                      gSurfaceManager.isTop(SurfaceId::MediaPicker)) {
+                const int count=static_cast<int>(mediaPickerEntries.size());
+                const int pickerSteps=delta/desknx::ui::MediaPickerLayout::RowStep;
+                mediaPickerIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
+                mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+                    mediaPickerIndex,mediaPickerOffset,count);
+            } else if(modalListTouchMode==ModalListTouchMode::Nextendo&&
+                      gSurfaceManager.isTop(SurfaceId::Nextendo)) {
+                const int count=static_cast<int>(nextendoPopularSnapshot().count);
+                const int pickerSteps=delta/desknx::ui::NextendoLayout::RowStep;
+                nextendoSelected=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
+                nextendoOffset=desknx::ui::NextendoLayout::offsetForSelection(
+                    nextendoSelected,nextendoOffset,count);
             }
         }
         return;
@@ -8913,15 +8996,23 @@ void touchInput(const SDL_Event&e) {
         if(e.type==SDL_FINGERDOWN) {
             const int x=static_cast<int>(e.tfinger.x*SW);
             const int y=static_cast<int>(e.tfinger.y*SH);
-            if(x>=920&&x<=1020&&y>=100&&y<=152) {
+            if(desknx::ui::NextendoLayout::closeButton.contains(x,y)) {
                 nextendoOpen=false;
-            } else if(x>=270&&x<=490&&y>=582&&y<=620) {
+            } else if(desknx::ui::NextendoLayout::clientIdButton.contains(x,y)) {
                 editNextendoClientId();
-            } else if(y>=180&&y<540) {
-                const int row=(y-180)/36;
-                const auto popular=nextendoPopularSnapshot();
-                if(row>=0&&static_cast<std::size_t>(row)<popular.count)
-                    nextendoSelected=row;
+            } else {
+                const int index=desknx::ui::NextendoLayout::indexAt(
+                    x,y,nextendoOffset,static_cast<int>(nextendoPopularSnapshot().count));
+                if(index>=0) {
+                    nextendoSelected=index;
+                    modalListTouchTracking=true;
+                    modalListTouchMoved=false;
+                    modalListTouchFingerId=e.tfinger.fingerId;
+                    modalListTouchStartX=x;
+                    modalListTouchStartY=y;
+                    modalListTouchStartIndex=index;
+                    modalListTouchMode=ModalListTouchMode::Nextendo;
+                }
             }
         }
         return;
@@ -9003,40 +9094,51 @@ void touchInput(const SDL_Event&e) {
     }
     if(gSurfaceManager.isTop(SurfaceId::SteamGridDb)) {
         if(e.type==SDL_FINGERDOWN) {
+            if(steamGridDbTouchTracking)return;
             steamGridDbTouchTracking=true;
             steamGridDbTouchDragged=false;
+            steamGridDbTouchFingerId=e.tfinger.fingerId;
             steamGridDbTouchStartX=static_cast<int>(e.tfinger.x*SW);
             steamGridDbTouchStartY=static_cast<int>(e.tfinger.y*SH);
             return;
         }
+        if(steamGridDbTouchTracking&&
+           (e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
+           e.tfinger.fingerId!=steamGridDbTouchFingerId)return;
         if(e.type==SDL_FINGERMOTION&&steamGridDbTouchTracking) {
+            const int x=static_cast<int>(e.tfinger.x*SW);
             const int y=static_cast<int>(e.tfinger.y*SH);
             const int delta=steamGridDbTouchStartY-y;
+            const int horizontalDelta=steamGridDbTouchStartX-x;
+            if(std::abs(delta)>=18||std::abs(horizontalDelta)>=18)
+                steamGridDbTouchDragged=true;
             if(steamGridDbPickerView==SteamGridDbPickerView::Matches&&
-               steamGridDbTouchStartX>=126&&steamGridDbTouchStartX<=1154&&
-               steamGridDbTouchStartY>=198&&steamGridDbTouchStartY<574) {
+               desknx::ui::SteamGridDbLayout::matchRowAt(
+                   steamGridDbTouchStartX,steamGridDbTouchStartY)>=0) {
                 if(std::abs(delta)>=18)steamGridDbTouchDragged=true;
-                const int steps=delta/47;
+                const int steps=delta/desknx::ui::SteamGridDbLayout::MatchRowStep;
                 if(steps!=0) {
                     const int count=static_cast<int>(gSteamGridDbService.snapshot().games.size());
                     if(count>0) {
                         steamGridDbMatchIndex=((steamGridDbMatchIndex+steps)%count+count)%count;
                         if(steamGridDbMatchIndex<steamGridDbMatchOffset)
                             steamGridDbMatchOffset=steamGridDbMatchIndex;
-                        if(steamGridDbMatchIndex>=steamGridDbMatchOffset+8)
-                            steamGridDbMatchOffset=steamGridDbMatchIndex-7;
+                        if(steamGridDbMatchIndex>=steamGridDbMatchOffset+
+                           desknx::ui::SteamGridDbLayout::MatchVisibleRows)
+                            steamGridDbMatchOffset=steamGridDbMatchIndex-
+                                desknx::ui::SteamGridDbLayout::MatchVisibleRows+1;
                     }
-                    steamGridDbTouchStartY-=steps*47;
+                    steamGridDbTouchStartY-=steps*desknx::ui::SteamGridDbLayout::MatchRowStep;
                 }
             } else if(steamGridDbPickerView==SteamGridDbPickerView::Assets&&
                       !steamGridDbOfflineFallback&&
-                      steamGridDbTouchStartX>=124&&steamGridDbTouchStartX<=474&&
-                      steamGridDbTouchStartY>=289&&steamGridDbTouchStartY<541) {
+                      desknx::ui::SteamGridDbLayout::assetRowAt(
+                          steamGridDbTouchStartX,steamGridDbTouchStartY)>=0) {
                 if(std::abs(delta)>=18)steamGridDbTouchDragged=true;
-                const int steps=delta/36;
+                const int steps=delta/desknx::ui::SteamGridDbLayout::AssetRowStep;
                 if(steps!=0) {
                     steamGridDbMoveAsset(steps);
-                    steamGridDbTouchStartY-=steps*36;
+                    steamGridDbTouchStartY-=steps*desknx::ui::SteamGridDbLayout::AssetRowStep;
                 }
             }
             return;
@@ -9049,34 +9151,38 @@ void touchInput(const SDL_Event&e) {
             steamGridDbTouchDragged=false;
             if(!tap)return;
 
-            if(x>=1082&&x<=1178&&y>=62&&y<=102) {
+            if(desknx::ui::SteamGridDbLayout::closeButton.contains(x,y)) {
                 steamGridDbClosePicker();
             } else if(steamGridDbApplyPending) {
                 return;
             } else if(steamGridDbPickerView==SteamGridDbPickerView::Matches) {
-                if(y>=198&&y<574&&x>=126&&x<=1154) {
-                    const int row=(y-198)/47;
-                    const int count=static_cast<int>(gSteamGridDbService.snapshot().games.size());
-                    const int index=steamGridDbMatchOffset+row;
-                    if(index>=0&&index<count) {
-                        steamGridDbMatchIndex=index;
-                        steamGridDbChooseMatch(index);
-                    }
-                } else if(x>=842&&x<=1002&&y>=574&&y<=616) {
+                const int count=static_cast<int>(gSteamGridDbService.snapshot().games.size());
+                const int index=desknx::ui::SteamGridDbLayout::matchIndexAt(
+                    x,y,steamGridDbMatchOffset,count);
+                if(index>=0) {
+                    steamGridDbMatchIndex=index;
+                    steamGridDbChooseMatch(index);
+                } else if(desknx::ui::SteamGridDbLayout::matchSelectButton.contains(x,y)) {
                     steamGridDbChooseMatch(steamGridDbMatchIndex);
-                } else if(x>=1016&&x<=1152&&y>=574&&y<=616) {
+                } else if(desknx::ui::SteamGridDbLayout::matchSearchButton.contains(x,y)) {
                     steamGridDbEditSearchTitle();
                 }
             } else {
-                static const int tabX[]={116,374,632,890};
-                if(y>=188&&y<=226) {
-                    for(int i=0;i<4;++i)if(x>=tabX[i]&&x<=tabX[i]+238) {
-                        if(i!=steamGridDbKindIndex)steamGridDbChangeKind(i-steamGridDbKindIndex);
-                        break;
+                int tappedTab=-1;
+                for(int i=0;i<4;++i)
+                    if(desknx::ui::SteamGridDbLayout::artworkTab(i).contains(x,y)) {
+                        tappedTab=i;break;
                     }
-                } else if(steamGridDbOfflineFallback&&x>=126&&x<=466&&y>=290&&y<486) {
-                    const int index=std::max(0,std::min(3,(y-290)/48));
-                    if(index!=steamGridDbKindIndex) {
+                if(tappedTab>=0) {
+                    if(tappedTab!=steamGridDbKindIndex)
+                        steamGridDbChangeKind(tappedTab-steamGridDbKindIndex);
+                } else if(steamGridDbOfflineFallback) {
+                    int index=-1;
+                    for(int i=0;i<4;++i)
+                        if(desknx::ui::SteamGridDbLayout::cachedTypeRow(i).contains(x,y)) {
+                            index=i;break;
+                        }
+                    if(index>=0&&index!=steamGridDbKindIndex) {
                         steamGridDbKindIndex=index;
                         steamGridDbDestroyPreview();
                         if(gSteamGridDbService.cache().hasArtwork(steamGridDbCurrentTitleId,
@@ -9084,16 +9190,17 @@ void touchInput(const SDL_Event&e) {
                             steamGridDbPreviewLoadedPath=gSteamGridDbService.cache().pathFor(
                                 steamGridDbCurrentTitleId,steamGridDbCacheKind(index));
                     }
-                } else if(!steamGridDbOfflineFallback&&x>=124&&x<=474&&y>=289&&y<541) {
-                    const int index=steamGridDbAssetOffset+(y-289)/36;
+                } else {
                     const auto state=gSteamGridDbService.snapshot();
-                    if(index>=0&&index<static_cast<int>(state.assets.size()))
-                        gSteamGridDbService.selectAsset(index);
-                } else if(x>=108&&x<=344&&y>=574&&y<=616) {
+                    const int index=desknx::ui::SteamGridDbLayout::assetIndexAt(
+                        x,y,steamGridDbAssetOffset,static_cast<int>(state.assets.size()));
+                    if(index>=0)gSteamGridDbService.selectAsset(index);
+                }
+                if(desknx::ui::SteamGridDbLayout::restoreButton.contains(x,y)) {
                     steamGridDbRestoreSystem();
-                } else if(x>=358&&x<=536&&y>=574&&y<=616) {
+                } else if(desknx::ui::SteamGridDbLayout::titleSearchButton.contains(x,y)) {
                     steamGridDbEditSearchTitle();
-                } else if(x>=854&&x<=1172&&y>=574&&y<=616) {
+                } else if(desknx::ui::SteamGridDbLayout::applyButton.contains(x,y)) {
                     if(steamGridDbOfflineFallback) {
                         steamGridDbApplyCurrentCached();
                     } else {
@@ -9156,18 +9263,28 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::MediaPicker)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=930&&x<=1022&&y>=86&&y<=120) {
+        if(desknx::ui::MediaPickerLayout::backButton.contains(x,y)) {
             mediaPickerBack();
-        } else if(mediaPickerType==MediaPickerType::WorkspaceBackground &&
-                  x>=782&&x<=914&&y>=86&&y<=120) {
+        } else if(mediaPickerType==MediaPickerType::WorkspaceBackground&&
+                  desknx::ui::MediaPickerLayout::albumButton.contains(x,y)) {
             mediaPickerDirectory=mediaPickerDirectory.compare(
                 0,std::string(ALBUM_ROOT).size(),ALBUM_ROOT)==0
                 ?std::string(MEDIA_ROOT):std::string(ALBUM_ROOT);
             mediaPickerIndex=mediaPickerOffset=0;
             refreshMediaPicker();
-        } else if(x>=260&&x<=1020&&y>=166&&y<574) {
-            const int row=(y-166)/34;
-            applyMediaPickerSelection(mediaPickerOffset+row);
+        } else {
+            const int index=desknx::ui::MediaPickerLayout::indexAt(
+                x,y,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
+            if(index>=0) {
+                mediaPickerIndex=index;
+                modalListTouchTracking=true;
+                modalListTouchMoved=false;
+                modalListTouchFingerId=e.tfinger.fingerId;
+                modalListTouchStartX=x;
+                modalListTouchStartY=y;
+                modalListTouchStartIndex=index;
+                modalListTouchMode=ModalListTouchMode::MediaPicker;
+            }
         }
         return;
     }
