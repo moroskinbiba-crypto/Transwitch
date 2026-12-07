@@ -177,6 +177,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/shutdown_persistence_test.cpp -o /tmp/desknx-shutdown-persistence-test
           /tmp/desknx-shutdown-persistence-test
 
+      - name: Test Quick Settings widget state validation
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/quick_settings_test.cpp -o /tmp/desknx-quick-settings-test
+          /tmp/desknx-quick-settings-test
+
       - name: Test immutable widget snapshot contract
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/widget_snapshot_test.cpp -o /tmp/desknx-widget-snapshot-test
