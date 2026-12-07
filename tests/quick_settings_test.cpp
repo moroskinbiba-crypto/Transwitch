@@ -149,6 +149,27 @@ void testItemKinds() {
 }
 
 
+void testNavigationRejectsInvalidEnumsAndHandlesExtremeDeltas() {
+    QuickSettingsState qs;
+    qs.selectItem(ItemIndex::Brightness);
+    qs.selectItem(ItemIndex::Count);
+    qs.selectItem(static_cast<ItemIndex>(255));
+    assert(qs.selectedItem() == ItemIndex::Brightness);
+
+    qs.moveVertical(std::numeric_limits<int>::max());
+    assert(qs.selectedItem() == ItemIndex::PowerActions);
+    qs.moveVertical(std::numeric_limits<int>::min());
+    assert(qs.selectedItem() == ItemIndex::MusicTransport);
+
+    qs.cycleMusicControl(std::numeric_limits<int>::max());
+    assert(qs.selectedMusicControl() == MusicControl::Next);
+    qs.cycleMusicControl(std::numeric_limits<int>::min());
+    assert(qs.selectedMusicControl() == MusicControl::Prev);
+
+    qs.cyclePowerAction(std::numeric_limits<int>::min());
+    assert(qs.selectedPower() == PowerAction::Reboot);
+}
+
 void testRejectsInvalidTelemetryAndSliderInputs() {
     QuickSettingsState qs;
     const float originalSfx = qs.sfxVolume();
@@ -199,6 +220,7 @@ int main() {
     testPlaylistToggle();
     testBatteryStatus();
     testItemKinds();
+    testNavigationRejectsInvalidEnumsAndHandlesExtremeDeltas();
     testRejectsInvalidTelemetryAndSliderInputs();
     std::puts("quick_settings_test: ok");
     return 0;
