@@ -4111,6 +4111,7 @@ int storageStatsThreadMain(void*) {
     while(!SDL_AtomicGet(&storageStatsStop)) {
         const Uint64 now=SDL_GetTicks64();
         if(now>=nextUpdate) {
+            const Uint64 mountBefore=gStorageControlPlane.mountGeneration();
             struct statvfs fs{};
             uint64_t total=0,free=0;
             bool available=false;
@@ -4123,8 +4124,11 @@ int storageStatsThreadMain(void*) {
                 total=capacity.totalBytes;
                 free=capacity.freeBytes;
             }
-            const Uint64 sampledAt=SDL_GetTicks64();
             const Uint64 mountGeneration=gStorageControlPlane.mountGeneration();
+            // The SD card may have been removed/reinserted while statvfs was
+            // running. Do not tag an old mount's result with the new generation.
+            available=available&&mountBefore==mountGeneration;
+            const Uint64 sampledAt=SDL_GetTicks64();
             if(storageStatsMutex)SDL_LockMutex(storageStatsMutex);
             backgroundSdTotalBytes=total;
             backgroundSdFreeBytes=free;
