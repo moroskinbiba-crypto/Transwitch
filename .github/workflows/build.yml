@@ -67,6 +67,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/visual_geometry_test.cpp -o /tmp/desknx-visual-geometry-test
           /tmp/desknx-visual-geometry-test
 
+      - name: Test bounded maintenance job queue policy
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/bounded_job_queue_test.cpp -o /tmp/desknx-bounded-job-queue-test
+          /tmp/desknx-bounded-job-queue-test
+
       - name: Test modal surface stack ownership and backdrop rules
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/surface_manager_test.cpp -o /tmp/desknx-surface-manager-test
