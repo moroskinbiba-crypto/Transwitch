@@ -1,5 +1,6 @@
 #include <desknx/InputOwnership.hpp>
 
+#include <array>
 #include <cassert>
 #include <cstdint>
 
@@ -35,4 +36,29 @@ int main() {
     assert(isCapturedFinger(firstFinger, firstFinger));
     assert(!isCapturedFinger(firstFinger, secondFinger));
     assert(isCapturedFinger(std::int64_t{0}, std::int64_t{0}));
+
+    // The global pointer arbiter keeps each gesture exclusive, including
+    // workspace tile drags and Library selection (the two older paths).
+    constexpr std::array noCaptures={
+        desknx::input::FingerCapture<std::int64_t>{false,firstFinger},
+        desknx::input::FingerCapture<std::int64_t>{false,secondFinger}
+    };
+    assert(desknx::input::fingerEventAllowed(firstFinger,noCaptures));
+    constexpr std::array oneCapture={
+        desknx::input::FingerCapture<std::int64_t>{true,firstFinger},
+        desknx::input::FingerCapture<std::int64_t>{false,secondFinger}
+    };
+    assert(desknx::input::fingerEventAllowed(firstFinger,oneCapture));
+    assert(!desknx::input::fingerEventAllowed(secondFinger,oneCapture));
+    constexpr std::array twoSameOwnerCaptures={
+        desknx::input::FingerCapture<std::int64_t>{true,firstFinger},
+        desknx::input::FingerCapture<std::int64_t>{true,firstFinger}
+    };
+    assert(desknx::input::fingerEventAllowed(firstFinger,twoSameOwnerCaptures));
+    constexpr std::array conflictingCaptures={
+        desknx::input::FingerCapture<std::int64_t>{true,firstFinger},
+        desknx::input::FingerCapture<std::int64_t>{true,secondFinger}
+    };
+    assert(!desknx::input::fingerEventAllowed(firstFinger,conflictingCaptures));
+    assert(!desknx::input::fingerEventAllowed(secondFinger,conflictingCaptures));
 }

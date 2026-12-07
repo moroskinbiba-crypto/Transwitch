@@ -9004,11 +9004,16 @@ void touchInput(const SDL_Event&e) {
     cancelStaleModalTouchCaptures();
     const bool isFingerEvent=e.type==SDL_FINGERDOWN||
         e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP;
-    if(steamGridDbTouchTracking&&isFingerEvent&&
-       !desknx::input::isCapturedFinger(steamGridDbTouchFingerId,e.tfinger.fingerId))return;
-    if(settingsTouchTracking&&
-       (e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
-       e.tfinger.fingerId!=settingsTouchFingerId)return;
+    if(isFingerEvent) {
+        const std::array captures={
+            desknx::input::FingerCapture<SDL_FingerID>{touchPressActive,touchPressFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{catalogueTouchActive,catalogueTouchFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{modalListTouchTracking,modalListTouchFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{settingsTouchTracking,settingsTouchFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{steamGridDbTouchTracking,steamGridDbTouchFingerId}
+        };
+        if(!desknx::input::fingerEventAllowed(e.tfinger.fingerId,captures))return;
+    }
     if(e.type==SDL_FINGERUP&&settingsTouchTracking&&
        e.tfinger.fingerId==settingsTouchFingerId) {
         const SettingsTouchMode mode=settingsTouchMode;
@@ -9067,9 +9072,6 @@ void touchInput(const SDL_Event&e) {
     }
     // The finger that began a list gesture exclusively owns touch input until
     // release. A second finger must not activate a toolbar or another row.
-    if(modalListTouchTracking&&
-       (e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
-       e.tfinger.fingerId!=modalListTouchFingerId)return;
     if(e.type==SDL_FINGERUP&&modalListTouchTracking&&
        e.tfinger.fingerId==modalListTouchFingerId) {
         const bool removeFavorite=modalListTouchMode==ModalListTouchMode::RemoveFavorite&&

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace desknx::input {
@@ -34,6 +36,25 @@ constexpr bool shouldCancelTouchCapture(bool tracking,
 template <typename FingerId>
 constexpr bool isCapturedFinger(FingerId captured, FingerId incoming) noexcept {
     return captured == incoming;
+}
+
+template <typename FingerId>
+struct FingerCapture {
+    bool active{false};
+    FingerId id{};
+};
+
+// A pointer event may advance any active gesture only when it belongs to every
+// active capture. This deliberately handles the unusual case where two state
+// machines are accidentally active at once: the event cannot steal either.
+template <typename FingerId, std::size_t Count>
+constexpr bool fingerEventAllowed(
+    FingerId incoming,
+    const std::array<FingerCapture<FingerId>,Count>& captures) noexcept {
+    for(const auto& capture:captures) {
+        if(capture.active&&!isCapturedFinger(capture.id,incoming))return false;
+    }
+    return true;
 }
 
 } // namespace desknx::input

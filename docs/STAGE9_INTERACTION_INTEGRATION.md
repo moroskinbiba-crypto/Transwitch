@@ -120,3 +120,15 @@ Implemented:
 ## Increment 8 — compile regression correction
 
 The first CI run after centralizing the primary launcher geometry caught a simple but real enum-qualifier error in the Controller Support header action. The action now refers to the declared `LauncherHeaderAction` enum. This was corrected before the stage can advance; the next CI run must verify both build paths on this corrected head.
+
+
+## Increment 9 — exclusive multi-touch arbitration
+
+A further review found the older workspace-tile and Library touch handlers did not reject a second finger. In those paths a secondary finger could generate motion or finger-up that moved/dropped the first finger's tile or ended a Library gesture. Settings, modal lists and SteamGridDB had local ownership checks, but they were duplicated and easy to forget for future surfaces.
+
+Implemented:
+- Added a reusable `FingerCapture` descriptor and one SDL-independent `fingerEventAllowed` arbiter.
+- Every finger down/motion/up is checked against all active gesture captures before any screen handler runs.
+- The arbiter covers workspace drag/tap, Library selection, modal lists, Settings and SteamGridDB.
+- The older local per-surface checks were removed so there is one authoritative policy.
+- Tests cover inactive captures, a single owner, multiple same-owner captures, and inconsistent simultaneous owners. Inconsistent capture states fail closed.

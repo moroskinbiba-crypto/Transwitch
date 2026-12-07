@@ -555,3 +555,11 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - The first CI compile exposed an incorrect enum qualifier in the new header hit-target policy.
 - Corrected the Controller Support action to use the declared LauncherHeaderAction enum.
 - Re-ran the VisualContracts geometry check through the updated CI revision.
+
+
+## 2026-12-07 — Stage 9, increment 9: exclusive multi-touch arbitration
+
+- Extended the central touch policy to validate every incoming finger event against all active captures.
+- Included workspace tile drags and Library card gestures, which previously had no secondary-finger guard.
+- Kept the independent list, Settings and SteamGridDB state machines, but removed their duplicated partial guards in favor of one event gate.
+- Added tests for no capture, single capture, shared owner IDs and conflicting active captures.
