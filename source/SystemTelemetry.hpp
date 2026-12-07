@@ -245,19 +245,20 @@ private:
     }
 
     static desknx::widgets::controllers::Type controllerType(u32 style) {
-        using desknx::widgets::controllers::Type;
-        if (style & HidNpadStyleTag_NpadFullKey) return Type::ProController;
-        if (style & HidNpadStyleTag_NpadJoyDual) return Type::JoyConPair;
-        if (style & HidNpadStyleTag_NpadJoyLeft) return Type::JoyConLeft;
-        if (style & HidNpadStyleTag_NpadJoyRight) return Type::JoyConRight;
-        if (style & HidNpadStyleTag_NpadHandheld) return Type::Handheld;
-        if (style & HidNpadStyleTag_NpadGc) return Type::GameCube;
-        if (style & (HidNpadStyleTag_NpadPalma | HidNpadStyleTag_NpadLark |
-                     HidNpadStyleTag_NpadLucia | HidNpadStyleTag_NpadLagon |
-                     HidNpadStyleTag_NpadLager)) return Type::Retro;
-        if (style & (HidNpadStyleTag_NpadSystem | HidNpadStyleTag_NpadSystemExt))
-            return Type::Generic;
-        return Type::Unknown;
+        using desknx::widgets::controllers::StyleMasks;
+        static constexpr StyleMasks masks{
+            HidNpadStyleTag_NpadFullKey,
+            HidNpadStyleTag_NpadJoyDual,
+            HidNpadStyleTag_NpadJoyLeft,
+            HidNpadStyleTag_NpadJoyRight,
+            HidNpadStyleTag_NpadHandheld,
+            HidNpadStyleTag_NpadGc,
+            HidNpadStyleTag_NpadPalma | HidNpadStyleTag_NpadLark |
+                HidNpadStyleTag_NpadLucia | HidNpadStyleTag_NpadLagon |
+                HidNpadStyleTag_NpadLager,
+            HidNpadStyleTag_NpadSystem | HidNpadStyleTag_NpadSystemExt
+        };
+        return desknx::widgets::controllers::typeFromStyle(style,masks);
     }
 
     static void sampleJoycons(Snapshot& out) {
