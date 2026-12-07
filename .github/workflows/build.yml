@@ -172,6 +172,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/workspace_navigation_layout_test.cpp -o /tmp/desknx-workspace-navigation-test
           /tmp/desknx-workspace-navigation-test
 
+      - name: Test Media Picker, Nextendo and SteamGridDB modal geometry
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/modal_picker_layout_test.cpp -o /tmp/desknx-modal-picker-layout-test
+          /tmp/desknx-modal-picker-layout-test
+
       - name: Test library and widget-editor touch geometry
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/library_widget_touch_geometry_test.cpp -o /tmp/desknx-library-widget-touch-test
