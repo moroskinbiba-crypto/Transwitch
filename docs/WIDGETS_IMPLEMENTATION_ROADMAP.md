@@ -22,11 +22,11 @@ Target: native DeskNX NRO; this plan does not authorize changes to `main` or a r
 | Battery | Existing `SystemTelemetry` worker (PSM + HID Joy-Con) | The worker now invalidates an old value before a failed PSM retry. Add explicit timestamp/availability to the widget-facing snapshot, test resume/session loss and detach/reconnect on hardware. |
 | System | `SystemTelemetry` temperatures/clocks + libnx HOS version | Atmosphère config sampling is now invoked outside drawing, throttled and retryable; show Atmosphère on the System tile. Verify SPL behavior on supported firmware and wake. |
 | Recent | In-memory launch history loaded from persistent history | Publish a bounded immutable list before drawing; avoid rebuilding the list/temporary tiles per frame; test empty history, deleted titles and renamed titles. |
-| Storage | Background `storageStatsThreadMain()` using `statvfs`; mutex-protected copy | Preserve background I/O. Add sample time and SD mount-generation invalidation; test card removal/reinsert and worker creation failure. |
+| Storage | Background `storageStatsThreadMain()` using `statvfs`; mutex-protected copy | Timestamped snapshot, monotonic freshness, overflow-safe capacity math and mount-generation rejection are implemented in PR #86. Verify real SD removal/reinsert and worker creation failure on hardware. |
 | Calendar | System time + in-memory calendar notes | Move date conversion to a frame snapshot; define timezone/DST rollover behavior; test month boundaries, leap years, empty notes and corrupted notes. |
 | Nextendo | Existing network worker + `PresenceFeed` TTL/expiry + bounded popular-title cache | 1×1 now prioritizes the total online count. Keep UNKNOWN separate from zero; test expiry, opt-out, failed refresh, unknown title IDs and no installed-title breakdown. |
-| Favorites | Local favorites store + catalogue | Build a bounded snapshot outside drawing; preserve stable order and tolerate removed/uninstalled title IDs; avoid per-frame vector copies. |
-| Game Library | Local installed-title catalogue | Publish a cached bounded view; invalidate on rescan; preserve filters/sort order and distinguish games from homebrew. Do not scan the SD card from a widget. |
+| Favorites | Local favorites store + catalogue | Bounded six-entry widget cache keyed by catalogue/favorites revisions is implemented in PR #86; verify persistence/reload and deleted-title reconciliation on hardware. |
+| Game Library | Local installed-title catalogue | Bounded recent/alphabetical caches keyed by catalogue, favorites and launch-history revisions are implemented in PR #86; verify rescan invalidation and game/homebrew separation. No SD scan is performed by a widget. |
 | Quick Settings | Existing `SystemTelemetry` worker and bounded command queue | Render path no longer requests a service refresh. Finish command-state/timeout presentation, verify actual system state after writes and test docked Bluetooth rejection, sleep/resume and service loss. |
 
 The existing 10 kinds are not all complete. The current PR is foundation + targeted corrections, not a declaration that all ten are finished.
@@ -80,6 +80,9 @@ Snapshots contain copied values only. They must not carry service handles, point
 - Correct the compact Nextendo metric and keep presence unknown when its feed expires.
 - Restore Atmosphère sampling for the System widget without calling SPL from drawing.
 - Add sensor decoding tests and CI coverage.
+- Add Network Status (P0) backed by the existing NIFM/SetSys snapshot; distinguish unavailable, unknown, checking, online, airplane and stale states.
+- Add Controller Status (P1) to the existing HID poller; report player-slot style and handheld mode without adding a second polling service.
+- Register all 10 existing widget kinds and both new kinds in the widget chooser/catalogue.
 
 Exit criteria: strict host tests pass; both NRO build targets compile; no new warning is hidden by relaxed compiler flags; the production main branch remains untouched.
 
@@ -101,8 +104,8 @@ Exit criteria: all ten kinds have meaningful content in 1×1, 2×1, 3×1, 2×2, 
 
 | New kind | Owner / source | Delivery notes |
 |---|---|---|
-| Network Status (P0) | Existing `SystemTelemetry` + NIFM/SetSys snapshot | Show transport state separately from Internet reachability; unknown is not offline; signal strength is not an Internet test. |
-| Controller Status (P1) | HID/controller polling owner | Connected device, type, battery steps and charging; handle detach/reconnect and handheld mode; never invent a percentage finer than Horizon supplies. |
+| Network Status (P0) | Existing `SystemTelemetry` + NIFM/SetSys snapshot | First production implementation and all-size renderer added in PR #86 with state/freshness/persistence tests. It deliberately shows Unknown when NIFM cannot confirm a result; hardware checks still required for captive/no-Internet and radio-off cases. |
+| Controller Status (P1) | Existing `SystemTelemetry` HID poller | First production implementation added in PR #86: connected player slots, controller styles, handheld mode, bounded eight-entry snapshots and stale/unavailable states. Individual battery/charging per controller is not yet exposed; detach/reconnect and device-style mapping require hardware validation. |
 | Playtime (P1) | Existing NS/PDM play statistics + launch history cache | Distinguish queried-zero from not queried/unsupported; bounded title aggregation and monotonic cache revision. |
 | Notes (P1) | Local notes store | Atomic writes, backup/recovery, size and count caps, stable IDs, UTF-8 validation and conflict-safe editor lifecycle. |
 | Profile (P1) | Explicitly selected console user | Show current active user from existing user selection; no account scraping or unconsented personal-data display; safe fallback when profile image/name is unavailable. |
@@ -199,4 +202,4 @@ CI success is necessary but does not replace physical Switch testing. No merge t
 
 ## 9. Current implementation boundary
 
-Wave A changes are being made on `implementation/widgets-wave-a-20261207` in draft PR #86, based on the widget-spec branch. `main` remains untouched. The PR must be kept draft until code review, CI and physical Switch validation are complete. This roadmap is an execution contract; it is not evidence that a wave is complete.
+Wave A and the first P0/P1 provider slices are being implemented on `implementation/widgets-wave-a-20261207` in draft PR #86, based on the widget-spec branch. Network Status and Controller Status now have production data paths, responsive renderers, catalogue entries and host test coverage, but still require clean native CI and physical Switch validation. Existing-widget collection caching and Storage freshness hardening are also included. `main` remains untouched. The PR must stay draft until code review, CI and the hardware matrix are complete. This roadmap is an execution contract, not evidence that all 21 widgets are complete.
