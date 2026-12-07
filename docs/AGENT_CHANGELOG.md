@@ -563,3 +563,11 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Included workspace tile drags and Library card gestures, which previously had no secondary-finger guard.
 - Kept the independent list, Settings and SteamGridDB state machines, but removed their duplicated partial guards in favor of one event gate.
 - Added tests for no capture, single capture, shared owner IDs and conflicting active captures.
+
+
+## 2026-12-07 — Stage 9, increment 10: global pointer ownership
+
+- Added one global finger owner for every UI tap, including immediate controls that do not create a screen-local gesture.
+- Secondary fingers are ignored until the owning finger releases.
+- Focus/background cleanup now releases the global pointer owner as well as local gesture state.
+- Gesture-specific capture checks remain as a second line of defense for stateful gestures.

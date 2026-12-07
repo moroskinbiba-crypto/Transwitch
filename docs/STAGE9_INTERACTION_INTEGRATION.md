@@ -132,3 +132,14 @@ Implemented:
 - The arbiter covers workspace drag/tap, Library selection, modal lists, Settings and SteamGridDB.
 - The older local per-surface checks were removed so there is one authoritative policy.
 - Tests cover inactive captures, a single owner, multiple same-owner captures, and inconsistent simultaneous owners. Inconsistent capture states fail closed.
+
+
+## Increment 10 — global pointer ownership
+
+The previous central arbiter correctly protected gestures with explicit state, but immediate tap actions (such as Back, toolbar actions and simple modal buttons) did not always create such a state. A second finger could therefore act on another control before the first finger's release.
+
+Implemented:
+- The first `SDL_FINGERDOWN` owns the global UI pointer until its matching `SDL_FINGERUP`.
+- All other finger-down/motion/up events are ignored while another finger owns the pointer.
+- The owner is released on matching finger-up and on focus/background transitions.
+- Per-surface gesture ownership remains in place as a defensive check for long-running gestures and stale state.

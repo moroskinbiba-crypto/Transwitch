@@ -406,6 +406,10 @@ bool touchPressActive=false;
 int lastHomeTapX=-1,lastHomeTapY=-1,lastHomeTapDesk=-1;
 Uint32 lastHomeTapTick=0;
 SDL_FingerID touchPressFingerId=0;
+// A finger-down on any UI control owns the pointer until its matching release,
+// including immediate one-tap actions that do not start a screen-local gesture.
+bool gUiPointerFingerActive=false;
+SDL_FingerID gUiPointerFingerId=0;
 int touchPressStartX=0, touchPressStartY=0;
 int touchDragOffsetX=0, touchDragOffsetY=0;
 int catalogueTouchStartY=0, catalogueTouchRow=0, lastCatalogueTap=-1;
@@ -7255,6 +7259,11 @@ void cancelTouchCapturesForFocusLoss() {
     steamGridDbTouchFingerId=0;
     steamGridDbTouchStartX=steamGridDbTouchStartY=0;
 
+    // Immediate one-tap controls do not have a local gesture tracker. Retire
+    // the global pointer owner as part of the same focus/background cleanup.
+    gUiPointerFingerActive=false;
+    gUiPointerFingerId=0;
+
     // Avoid interpreting a post-resume tap as the second half of a double tap
     // or a dock rename gesture. The first deliberate tap after resume is fresh.
     lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
@@ -9005,6 +9014,29 @@ void touchInput(const SDL_Event&e) {
     const bool isFingerEvent=e.type==SDL_FINGERDOWN||
         e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP;
     if(isFingerEvent) {
+        // Even a simple one-tap control (for example a modal Back button) owns
+        // the pointer until its matching release. This prevents a second finger
+        // from activating another control while the first action is still held.
+        const SDL_FingerID incoming=e.tfinger.fingerId;
+        if(e.type==SDL_FINGERDOWN) {
+            if(gUiPointerFingerActive&&
+               !desknx::input::isCapturedFinger(gUiPointerFingerId,incoming))return;
+            if(!gUiPointerFingerActive) {
+                gUiPointerFingerActive=true;
+                gUiPointerFingerId=incoming;
+            }
+        } else if(gUiPointerFingerActive&&
+                  !desknx::input::isCapturedFinger(gUiPointerFingerId,incoming)) {
+            return;
+        }
+        // Release the global owner before dispatching FINGERUP. The remaining
+        // gesture-specific arbiter below still checks every active capture;
+        // the event loop is single-threaded, so no new FINGERDOWN can interleave.
+        if(e.type==SDL_FINGERUP&&gUiPointerFingerActive&&
+           desknx::input::isCapturedFinger(gUiPointerFingerId,incoming)) {
+            gUiPointerFingerActive=false;
+            gUiPointerFingerId=0;
+        }
         const std::array captures={
             desknx::input::FingerCapture<SDL_FingerID>{touchPressActive,touchPressFingerId},
             desknx::input::FingerCapture<SDL_FingerID>{catalogueTouchActive,catalogueTouchFingerId},
