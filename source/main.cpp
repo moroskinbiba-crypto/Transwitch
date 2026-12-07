@@ -5142,7 +5142,135 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     label(languageRussian?"САМЫЕ ПОПУЛЯРНЫЕ ИГРЫ":"TOP ONLINE GAMES",
                           r.y+r.h-18);
             }
-        } else if(t.kind==Kind::QuickSettings) {
+        } else if(t.kind==Kind::NetworkStatus) {
+            // A NetworkStatus tile is a read-only projection of the shared
+            // SystemTelemetry snapshot. No NIFM/SetSys calls happen here.
+            desknx::widgets::network::Snapshot source{};
+            source.loaded=quickSettingsSnapshotLoaded;
+            source.internetAvailable=quickInternetAvailable;
+            source.internetConnected=quickInternetConnected;
+            source.connectionState=quickInternetConnectionState;
+            source.airplaneAvailable=quickAirplaneAvailable;
+            source.airplaneMode=quickAirplaneMode;
+            source.wifiAvailable=quickWifiAvailable;
+            source.wifiEnabled=quickWifiEnabled;
+            source.linkType=quickConnectionType==NifmInternetConnectionType_Ethernet
+                ?desknx::widgets::network::LinkType::Ethernet
+                :(quickConnectionType==NifmInternetConnectionType_WiFi
+                    ?desknx::widgets::network::LinkType::WiFi
+                    :desknx::widgets::network::LinkType::Unknown);
+            source.wifiStrength=static_cast<std::uint8_t>(
+                std::min<unsigned>(quickWifiStrength,3u));
+            source.updatedAtMs=quickSettingsDataUpdatedAt;
+            const Uint64 networkNow=SDL_GetTicks64();
+            const auto view=desknx::widgets::network::evaluate(source,networkNow);
+
+            std::string statusLong,statusShort;
+            Color statusColor=MUTED;
+            switch(view.state) {
+                case desknx::widgets::network::State::Loading:
+                    statusLong=languageRussian?"ПОЛУЧЕНИЕ ДАННЫХ":"CHECKING NETWORK";
+                    statusShort=languageRussian?"ЗАГРУЗКА":"LOADING";
+                    break;
+                case desknx::widgets::network::State::Unknown:
+                    statusLong=languageRussian?"СТАТУС НЕИЗВЕСТЕН":"NETWORK STATUS UNKNOWN";
+                    statusShort="UNKNOWN";
+                    break;
+                case desknx::widgets::network::State::Stale:
+                    statusLong=languageRussian?"ДАННЫЕ УСТАРЕЛИ":"NETWORK DATA STALE";
+                    statusShort="STALE";
+                    break;
+                case desknx::widgets::network::State::AirplaneMode:
+                    statusLong=languageRussian?"АВИАРЕЖИМ ВКЛЮЧЁН":"AIRPLANE MODE";
+                    statusShort="AIRPLANE";
+                    statusColor=BLUE;
+                    break;
+                case desknx::widgets::network::State::Connecting:
+                    statusLong=languageRussian?"ПОДКЛЮЧЕНИЕ К СЕТИ":"CONNECTING TO NETWORK";
+                    statusShort="CONNECTING";
+                    statusColor=Color{255,190,90,255};
+                    break;
+                case desknx::widgets::network::State::Connected:
+                    statusLong=languageRussian?"ИНТЕРНЕТ ПОДКЛЮЧЁН":"INTERNET CONNECTED";
+                    statusShort="ONLINE";
+                    statusColor=GREEN;
+                    break;
+                case desknx::widgets::network::State::NoInternet:
+                    statusLong=languageRussian?"НЕТ ДОСТУПА К ИНТЕРНЕТУ":"NO INTERNET ACCESS";
+                    statusShort="OFFLINE";
+                    statusColor=RED;
+                    break;
+            }
+            const std::string linkValue=!view.linkTypeAvailable
+                ?"UNKNOWN"
+                :(view.linkType==desknx::widgets::network::LinkType::Ethernet
+                    ?"ETHERNET"
+                    :(view.linkType==desknx::widgets::network::LinkType::WiFi
+                        ?"WI-FI":"UNKNOWN"));
+            const std::string wifiValue=!view.wifiAvailable
+                ?"N/A":(view.wifiEnabled?"ON":"OFF");
+            const std::string signalValue=!view.signalAvailable
+                ?"N/A":std::to_string(view.wifiStrength)+"/3";
+            const std::string airplaneValue=!view.airplaneAvailable
+                ?"N/A":(view.airplaneMode?"ON":"OFF");
+            const std::string ageValue=source.updatedAtMs!=0&&networkNow>=source.updatedAtMs
+                ?std::to_string((networkNow-source.updatedAtMs)/1000u)+"s"
+                :"N/A";
+            widgetHeader(desknx::ui::IconId::Network,statusLong,r.y+9);
+            if(compact) {
+                textCentered(statusShort,center,metrics.clampY(bodyTop+8,18),
+                    2,statusColor,left,right);
+                std::string detail=dataB?linkValue:
+                    (dataA?signalValue:"NETWORK");
+                if(dataA&&view.signalAvailable&&dataB)
+                    detail+="  /  "+signalValue;
+                label(detail,r.y+r.h-18);
+            } else if(wide) {
+                text(statusLong,left,r.y+35,2,statusColor,right);
+                std::string detail=linkValue;
+                if(dataA)detail+="  /  "+signalValue;
+                if(banner3&&dataB)
+                    detail+="  /  "+(view.airplaneAvailable
+                        ?(view.airplaneMode?"AIRPLANE ON":"AIRPLANE OFF")
+                        :"AIRPLANE N/A");
+                text(detail,left,r.y+72,1,MUTED,right);
+                if(!banner3&&view.state==desknx::widgets::network::State::Stale)
+                    label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
+            } else {
+                struct NetworkCell {
+                    const char* name;
+                    std::string value;
+                    Color color;
+                };
+                const NetworkCell cells[]={
+                    {languageRussian?"ИНТЕРНЕТ":"INTERNET",statusShort,statusColor},
+                    {languageRussian?"ТИП СЕТИ":"LINK TYPE",linkValue,MUTED},
+                    {"WI-FI",wifiValue,view.wifiAvailable
+                        ?(view.wifiEnabled?GREEN:Color{185,157,122,255}):MUTED},
+                    {languageRussian?"СИГНАЛ":"SIGNAL",dataA?signalValue:"HIDDEN",
+                        view.signalAvailable?BLUE:MUTED},
+                    {languageRussian?"АВИАРЕЖИМ":"AIRPLANE",dataB?airplaneValue:"HIDDEN",
+                        view.airplaneAvailable
+                            ?(view.airplaneMode?BLUE:GREEN):MUTED},
+                    {languageRussian?"ОБНОВЛЕНО":"UPDATED",ageValue,MUTED}
+                };
+                const int count=metrics.visibleItems(config.itemCount);
+                const int columns=metrics.gridColumns;
+                const int rows=(count+columns-1)/columns;
+                const int gap=6;
+                const int cellW=std::max(1,(right-left-gap*(columns-1))/columns);
+                const int cellH=std::max(32,(bottom-bodyTop-gap*(rows-1))/rows);
+                for(int i=0;i<count;++i) {
+                    const int col=i%columns,row=i/columns;
+                    const int x=left+col*(cellW+gap);
+                    const int y=bodyTop+row*(cellH+gap);
+                    const auto& cell=cells[i];
+                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                    text(cell.name,x+7,y+6,1,MUTED,x+cellW-5);
+                    text(cell.value,x+7,y+cellH/2-1,1,cell.color,x+cellW-5);
+                }
+            }
+} else if(t.kind==Kind::QuickSettings) {
             // Data is requested by the frame-level demand/pump path, never by
             // an individual widget draw branch.
             label(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",metrics.headerY);
