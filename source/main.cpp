@@ -5184,9 +5184,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     break;
             }
             const auto visibleCount=static_cast<int>(std::min<std::size_t>(
-                view.count,controllerStatusSnapshot.entries.size()));
+                view.count,controllerData.entries.size()));
             auto controllerDescription=[&](int index) {
-                const auto& item=controllerStatusSnapshot.entries[
+                const auto& item=controllerData.entries[
                     static_cast<std::size_t>(index)];
                 const std::string player=std::to_string(item.player);
                 if(config.style==1)
@@ -5245,7 +5245,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 const int maxCells=std::max(1,std::min(6,
                     metrics.visibleItems(config.itemCount)));
                 for(int i=0;i<visibleCount&&count<maxCells;++i) {
-                    const auto& item=controllerStatusSnapshot.entries[
+                    const auto& item=controllerData.entries[
                         static_cast<std::size_t>(i)];
                     cells[count++]={languageRussian?"ИГРОК":"PLAYER",
                         controllerDescription(i),GREEN};
