@@ -21,6 +21,15 @@ enum class Type : std::uint8_t {
 struct Controller {
     std::uint8_t player{0}; // 1..8, zero for non-player handheld context
     Type type{Type::Unknown};
+    bool batteryAvailable{false};
+    std::uint8_t batteryLevel{0}; // Horizon's native 0..4 scale; never converted to fake precision.
+    bool charging{false};
+    bool leftBatteryAvailable{false};
+    std::uint8_t leftBatteryLevel{0};
+    bool leftCharging{false};
+    bool rightBatteryAvailable{false};
+    std::uint8_t rightBatteryLevel{0};
+    bool rightCharging{false};
 };
 
 struct StyleMasks {
@@ -47,7 +56,47 @@ inline Type typeFromStyle(std::uint32_t style,
     return Type::Unknown;
 }
 
-constexpr std::size_t MaxControllers = 8;
+inline bool hasBattery(Type type) noexcept {
+    return type==Type::ProController || type==Type::JoyConPair ||
+           type==Type::JoyConLeft || type==Type::JoyConRight ||
+           type==Type::Handheld;
+}
+
+// libnx/Horizon expose a four-step battery level (0..4). Preserve that
+// precision and reject unsupported/unpowered/malformed readings.
+inline bool assignSingleBattery(Controller& controller, bool powered,
+                                std::uint32_t level, bool charging) noexcept {
+    if (!hasBattery(controller.type) || !powered || level>4u) {
+        controller.batteryAvailable=false;
+        return false;
+    }
+    controller.batteryAvailable=true;
+    controller.batteryLevel=static_cast<std::uint8_t>(level);
+    controller.charging=charging;
+    return true;
+}
+
+inline bool assignSplitBattery(Controller& controller,
+                               bool leftPowered, std::uint32_t leftLevel,
+                               bool leftCharging,
+                               bool rightPowered, std::uint32_t rightLevel,
+                               bool rightCharging) noexcept {
+    if (controller.type!=Type::JoyConPair && controller.type!=Type::Handheld)
+        return false;
+    controller.leftBatteryAvailable=leftPowered && leftLevel<=4u;
+    controller.rightBatteryAvailable=rightPowered && rightLevel<=4u;
+    if (controller.leftBatteryAvailable) {
+        controller.leftBatteryLevel=static_cast<std::uint8_t>(leftLevel);
+        controller.leftCharging=leftCharging;
+    }
+    if (controller.rightBatteryAvailable) {
+        controller.rightBatteryLevel=static_cast<std::uint8_t>(rightLevel);
+        controller.rightCharging=rightCharging;
+    }
+    return controller.leftBatteryAvailable || controller.rightBatteryAvailable;
+}
+
+constexpr std::size_t MaxControllers = 9; // eight player slots plus handheld context
 constexpr std::uint64_t DefaultMaxAgeMs = 12000;
 
 struct Snapshot {
