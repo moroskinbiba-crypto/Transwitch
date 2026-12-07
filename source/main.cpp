@@ -553,9 +553,7 @@ void pumpSystemTelemetrySnapshot() {
             ?desknx::widgets::network::ConnectionState::Unknown
             :(snap.internetConnected
                 ?desknx::widgets::network::ConnectionState::Connected
-                :(snap.internetStatus==NifmInternetConnectionStatus_ConnectingUnknown1
-                    ?desknx::widgets::network::ConnectionState::Connecting
-                    :desknx::widgets::network::ConnectionState::Disconnected));
+                :desknx::widgets::network::ConnectionState::Checking);
         quickSettingsDataUpdatedAt=SDL_GetTicks64();
         quickWifiStrength=snap.wifiStrength;
         quickAudioTarget=snap.audioTarget;
@@ -568,8 +566,8 @@ void pumpSystemTelemetrySnapshot() {
                 :(languageRussian?"WI-FI ПОДКЛЮЧЁН  /  СИГНАЛ ":"WI-FI CONNECTED  /  SIGNAL ")+
                     std::to_string(quickWifiStrength)+"/3";
         else if(quickInternetAvailable&&quickInternetConnectionState==
-                desknx::widgets::network::ConnectionState::Connecting)
-            quickNetworkStatus=languageRussian?"ПОДКЛЮЧЕНИЕ...":"CONNECTING...";
+                desknx::widgets::network::ConnectionState::Checking)
+            quickNetworkStatus=languageRussian?"ПРОВЕРКА СОЕДИНЕНИЯ...":"CHECKING CONNECTION...";
         else if(quickInternetAvailable)
             quickNetworkStatus=languageRussian?"НЕТ ДОСТУПА К ИНТЕРНЕТУ":"NO INTERNET CONNECTION";
         else if(quickWifiAvailable&&quickWifiEnabled)
@@ -5186,8 +5184,8 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     statusColor=BLUE;
                     break;
                 case desknx::widgets::network::State::Connecting:
-                    statusLong=languageRussian?"ПОДКЛЮЧЕНИЕ К СЕТИ":"CONNECTING TO NETWORK";
-                    statusShort="CONNECTING";
+                    statusLong=languageRussian?"ПРОВЕРКА СОЕДИНЕНИЯ":"CHECKING CONNECTION";
+                    statusShort="CHECKING";
                     statusColor=Color{255,190,90,255};
                     break;
                 case desknx::widgets::network::State::Connected:
@@ -5284,8 +5282,8 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const std::string networkValue=
                 quickInternetConnectionState==desknx::widgets::network::ConnectionState::Connected
                     ?(languageRussian?"ОНЛАЙН":"ONLINE")
-                :quickInternetConnectionState==desknx::widgets::network::ConnectionState::Connecting
-                    ?(languageRussian?"ПОДКЛЮЧЕНИЕ":"CONNECTING")
+                :quickInternetConnectionState==desknx::widgets::network::ConnectionState::Checking
+                    ?(languageRussian?"ПРОВЕРКА":"CHECKING")
                 :quickInternetConnectionState==desknx::widgets::network::ConnectionState::Disconnected
                     ?(languageRussian?"НЕТ ИНТЕРНЕТА":"NO INTERNET")
                 :quickAirplaneMode
