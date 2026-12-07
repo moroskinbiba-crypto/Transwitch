@@ -163,3 +163,13 @@ Implemented:
 ## Increment 13 — tested pointer-capture state machine
 
 To avoid leaving the global pointer owner as a loosely-coupled boolean/ID pair, the state is now an SDL-independent `ExclusivePointerCapture` type. Its API owns the entire lifecycle: first finger claims, only the matching finger may continue, only the matching finger may release, and focus loss cancels the capture. This state machine is directly covered by host tests.
+
+
+## Increment 14 — synchronous applet interruption
+
+The focus/background event handler covers normal SDL lifecycle notifications, but libnx software-keyboard, Gallery and Controller Support applets take the foreground synchronously. A transition like this must not rely solely on receiving an SDL focus event: the applet may return to the launcher before SDL has delivered a corresponding pointer release.
+
+Implemented:
+- The shared touch-capture cleanup is now called immediately after `swkbdShow` returns, including both native and system-applet wrappers.
+- Controller Support and Album/Gallery applet return paths also retire any pointer ownership and double-tap state.
+- This is safe for both controller- and touch-initiated applets and ensures the first deliberate input after return starts a fresh gesture.

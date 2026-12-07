@@ -1986,6 +1986,8 @@ const std::vector<Candidate>& visibleCatalogueSnapshot() {
     return visibleCatalogueCache;
 }
 Result showKeyboard(SwkbdConfig* config, char* output, size_t outputSize);
+// Shared cleanup for focus loss and synchronous system-applet interruptions.
+void cancelTouchCapturesForFocusLoss();
 int widgetEditorRowCount(Kind kind);
 void cycleTheme(int direction) {
     themeIndex=(themeIndex+direction+2)%2;
@@ -2829,6 +2831,9 @@ Result showKeyboard(SwkbdConfig* config, char* output, size_t outputSize) {
     // foreground. A synchronous BUSY IPC round-trip delayed keyboard startup.
     const Uint64 started=SDL_GetTicks64();
     const Result dialogRc=swkbdShow(config,output,outputSize);
+    // swkbd takes the foreground synchronously. Do not rely on SDL always
+    // delivering FOCUS_LOST before the next controller/touch frame.
+    cancelTouchCapturesForFocusLoss();
     desknx::diag::Write("keyboard","dialog_return","rc=0x%08X elapsed_ms=%llu",
         static_cast<unsigned int>(dialogRc),static_cast<unsigned long long>(SDL_GetTicks64()-started));
     return dialogRc;
@@ -2945,6 +2950,7 @@ void stopHeartbeatThread() {
 Result showKeyboard(SwkbdConfig* config, char* output, size_t outputSize) {
     const Uint64 started=SDL_GetTicks64();
     const Result rc=swkbdShow(config,output,outputSize);
+    cancelTouchCapturesForFocusLoss();
     desknx::diag::Write("keyboard","dialog_return","rc=0x%08X elapsed_ms=%llu",
         static_cast<unsigned int>(rc),static_cast<unsigned long long>(SDL_GetTicks64()-started));
     return rc;
@@ -9003,6 +9009,7 @@ void openControllerSupport() {
         "rc=0x%08X elapsed_ms=%llu",
         static_cast<unsigned int>(rc),
         static_cast<unsigned long long>(SDL_GetTicks64()-started));
+    cancelTouchCapturesForFocusLoss();
     if(R_FAILED(rc))setStatus("PADS MENU UNAVAILABLE",3000);
 }
 
@@ -9805,6 +9812,7 @@ void touchInput(const SDL_Event&e) {
                     const Uint64 galleryStarted=SDL_GetTicks64();
                     desknx::diag::Write("gallery","launch_begin","applet=album_all_files");
                     const Result galleryRc=albumLaShowAllAlbumFiles();
+                    cancelTouchCapturesForFocusLoss();
                     desknx::diag::Write("gallery","return","rc=0x%08X elapsed_ms=%llu",
                         static_cast<unsigned int>(galleryRc),
                         static_cast<unsigned long long>(SDL_GetTicks64()-galleryStarted));

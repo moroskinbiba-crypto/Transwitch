@@ -591,3 +591,10 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Replaced the global active/id pair with an SDL-independent ExclusivePointerCapture state machine.
 - Encoded claim, same-finger continuation, foreign-finger rejection, matching release and focus-loss cancellation in one reusable type.
 - Added deterministic state-transition tests.
+
+
+## 2026-12-07 — Stage 9, increment 14: synchronous applet interruption
+
+- Reused the complete touch/controller reset path when the Switch software keyboard, Gallery applet or Controller Support applet returns.
+- Avoided relying on SDL FOCUS_LOST delivery for synchronous libnx applet transitions.
+- Ensured a held touch that opened an applet cannot retain a stale pointer owner or double-tap candidate after the applet closes.
