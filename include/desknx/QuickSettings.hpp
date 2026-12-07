@@ -103,15 +103,15 @@ public:
     ItemIndex selectedItem() const { return m_selectedItem; }
 
     void moveVertical(int dir) {
-        int idx = static_cast<int>(m_selectedItem);
-        idx += dir;
-        if (idx < 0) idx = 0;
-        if (idx >= kItemCount) idx = kItemCount - 1;
+        const long long next =
+            static_cast<long long>(m_selectedItem) + static_cast<long long>(dir);
+        const int idx = next < 0 ? 0 :
+            (next >= kItemCount ? kItemCount - 1 : static_cast<int>(next));
         m_selectedItem = static_cast<ItemIndex>(idx);
     }
 
     void selectItem(ItemIndex item) {
-        if (static_cast<int>(item) >= 0 && static_cast<int>(item) < kItemCount)
+        if (item < ItemIndex::Count)
             m_selectedItem = item;
     }
 
@@ -120,11 +120,10 @@ public:
     MusicControl selectedMusicControl() const { return m_selectedMusicControl; }
 
     void cycleMusicControl(int dir) {
-        int idx = static_cast<int>(m_selectedMusicControl);
-        idx += dir;
-        // wrap around
-        while (idx < 0) idx += kMusicControlCount;
-        idx %= kMusicControlCount;
+        // Reduce the delta before adding it. This keeps INT_MIN/INT_MAX safe.
+        int idx = (static_cast<int>(m_selectedMusicControl) +
+                   (dir % kMusicControlCount)) % kMusicControlCount;
+        if (idx < 0) idx += kMusicControlCount;
         m_selectedMusicControl = static_cast<MusicControl>(idx);
     }
 
