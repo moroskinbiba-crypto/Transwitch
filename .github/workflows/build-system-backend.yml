@@ -133,6 +133,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/visual_contracts_test.cpp -o /tmp/desknx-visual-contracts-test
           /tmp/desknx-visual-contracts-test
 
+      - name: Test SD widget capacity and freshness rules
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/storage_widget_snapshot_test.cpp -o /tmp/desknx-storage-widget-test
+          /tmp/desknx-storage-widget-test
+
       - name: Test Atmosphere and Joy-Con widget sensor decoding
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/widget_sensors_test.cpp -o /tmp/desknx-widget-sensors-test
