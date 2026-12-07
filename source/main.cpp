@@ -8360,8 +8360,10 @@ void keyInput(u64 keys, bool fromRepeat) {
             }
             if(count>0&&(keys&HidNpadButton_Down)) {
                 steamGridDbMatchIndex=(steamGridDbMatchIndex+1)%count;
-                if(steamGridDbMatchIndex>=steamGridDbMatchOffset+8)
-                    steamGridDbMatchOffset=steamGridDbMatchIndex-7;
+                if(steamGridDbMatchIndex>=steamGridDbMatchOffset+
+                   desknx::ui::SteamGridDbLayout::MatchVisibleRows)
+                    steamGridDbMatchOffset=steamGridDbMatchIndex-
+                        desknx::ui::SteamGridDbLayout::MatchVisibleRows+1;
             }
             if(keys&HidNpadButton_A)steamGridDbChooseMatch(steamGridDbMatchIndex);
             if(keys&HidNpadButton_Y)steamGridDbEditSearchTitle();
@@ -8402,6 +8404,8 @@ void keyInput(u64 keys, bool fromRepeat) {
             nextendoSelected=(nextendoSelected-1+count)%count;
         if(count>0&&keys&HidNpadButton_Down)
             nextendoSelected=(nextendoSelected+1)%count;
+        nextendoOffset=desknx::ui::NextendoLayout::offsetForSelection(
+            nextendoSelected,nextendoOffset,count);
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::UserPicker)) {
@@ -8431,11 +8435,13 @@ void keyInput(u64 keys, bool fromRepeat) {
             if(keys&HidNpadButton_Up) {
                 mediaPickerIndex=(mediaPickerIndex-1+static_cast<int>(mediaPickerEntries.size()))%
                     static_cast<int>(mediaPickerEntries.size());
-                if(mediaPickerIndex<mediaPickerOffset)mediaPickerOffset=mediaPickerIndex;
+                mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+                    mediaPickerIndex,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
             }
             if(keys&HidNpadButton_Down) {
                 mediaPickerIndex=(mediaPickerIndex+1)%static_cast<int>(mediaPickerEntries.size());
-                if(mediaPickerIndex>=mediaPickerOffset+12)mediaPickerOffset=mediaPickerIndex-11;
+                mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+                    mediaPickerIndex,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
             }
             if(keys&HidNpadButton_A)applyMediaPickerSelection(mediaPickerIndex);
         }
