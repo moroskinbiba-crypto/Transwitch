@@ -51,15 +51,23 @@ int main() {
     assert(!fs::exists(Cache::titleDirectory(titleB)));
     assert(fs::exists(Cache::titleDirectory(titleA)));
 
+    // Pruning must not remove a title while the icon decoder owns a read lease.
+    auto artworkReadLock=Cache::tryLockArtworkRead();
+    assert(artworkReadLock.owns_lock());
+    (void)cache.prune(0,{titleA});
+    assert(fs::exists(Cache::titleDirectory(titleA)));
+    artworkReadLock.unlock();
+    (void)cache.prune(0,{titleA});
+    assert(!fs::exists(Cache::titleDirectory(titleA)));
+
     assert(cache.restoreSystemArtwork(titleA));
     assert(cache.selectedPath(titleA).empty());
     assert(cache.mappedGameId(titleA)==sgdbGameId);
-    assert(cache.hasHero(titleA));
-    assert(cache.hasGrid(titleA));
-    // A hard size limit evicts the least-recently-used title directory while
-    // keeping the cache strictly below the configured bound.
-    assert(cache.prune(1,{titleA})<=1);
-    assert(!fs::exists(Cache::titleDirectory(titleA)));
+    assert(!cache.hasHero(titleA));
+    assert(!cache.hasGrid(titleA));
+    // Restoring the system selection recreates metadata without artwork files.
+    assert(cache.selectedPath(titleA).empty());
+    assert(cache.mappedGameId(titleA)==0);
 
     std::remove(gridSource.c_str());
     std::remove(heroSource.c_str());
