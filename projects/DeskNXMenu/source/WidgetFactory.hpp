@@ -56,6 +56,10 @@ public:
                 tile.title = "Quick Settings";
                 tile.data = "quick-settings";
                 break;
+            case model::Kind::NetworkStatus:
+                tile.title = "Network Status";
+                tile.data = "network-status";
+                break;
             default:
                 tile.title = "Widget";
                 tile.data.clear();
