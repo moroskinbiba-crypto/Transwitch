@@ -773,7 +773,7 @@ struct NextendoLayout {
 
 struct SteamGridDbLayout {
     static constexpr int MatchVisibleRows=8,MatchFirstY=198,MatchRowStep=47,MatchRowHeight=44;
-    static constexpr int AssetVisibleRows=6,AssetFirstY=289,AssetRowStep=48,AssetRowHeight=44;
+    static constexpr int AssetVisibleRows=6,AssetFirstY=274,AssetRowStep=46,AssetRowHeight=44;
     static constexpr ChromeRect closeButton{1082,58,94,46};
     static constexpr ChromeRect matchSelectButton{842,574,160,46};
     static constexpr ChromeRect matchSearchButton{1016,574,136,46};
