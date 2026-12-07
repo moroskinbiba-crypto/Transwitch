@@ -10,7 +10,7 @@ enum class State : std::uint8_t {
     Unknown,
     Stale,
     AirplaneMode,
-    Connecting,
+    Checking,
     Connected,
     NoInternet
 };
@@ -23,7 +23,7 @@ enum class LinkType : std::uint8_t {
 
 enum class ConnectionState : std::uint8_t {
     Unknown,
-    Connecting,
+    Checking,
     Connected,
     Disconnected
 };
@@ -102,8 +102,8 @@ inline Presentation evaluate(const Snapshot& snapshot, std::uint64_t nowMs,
             case ConnectionState::Connected:
                 out.state = State::Connected;
                 break;
-            case ConnectionState::Connecting:
-                out.state = State::Connecting;
+            case ConnectionState::Checking:
+                out.state = State::Checking;
                 break;
             case ConnectionState::Disconnected:
                 out.state = State::NoInternet;
