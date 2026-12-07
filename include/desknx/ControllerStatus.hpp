@@ -23,6 +23,30 @@ struct Controller {
     Type type{Type::Unknown};
 };
 
+struct StyleMasks {
+    std::uint32_t proController{0};
+    std::uint32_t joyConPair{0};
+    std::uint32_t joyConLeft{0};
+    std::uint32_t joyConRight{0};
+    std::uint32_t handheld{0};
+    std::uint32_t gameCube{0};
+    std::uint32_t retro{0};
+    std::uint32_t generic{0};
+};
+
+inline Type typeFromStyle(std::uint32_t style,
+                          const StyleMasks& masks) noexcept {
+    if (style & masks.proController) return Type::ProController;
+    if (style & masks.joyConPair) return Type::JoyConPair;
+    if (style & masks.joyConLeft) return Type::JoyConLeft;
+    if (style & masks.joyConRight) return Type::JoyConRight;
+    if (style & masks.handheld) return Type::Handheld;
+    if (style & masks.gameCube) return Type::GameCube;
+    if (style & masks.retro) return Type::Retro;
+    if (style & masks.generic) return Type::Generic;
+    return Type::Unknown;
+}
+
 constexpr std::size_t MaxControllers = 8;
 constexpr std::uint64_t DefaultMaxAgeMs = 12000;
 
