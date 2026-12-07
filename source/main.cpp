@@ -4939,20 +4939,38 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 label(std::to_string(favoriteTitleIds.size())+
                     (languageRussian?" СОХРАНЕНО":" SAVED"),r.y+r.h-18);
         } else if(t.kind==Kind::Nextendo) {
+            // The compact tile's primary metric is the global online total.
+            // Per-game rows are useful only once the tile has room to show them.
+            const auto presence=nextendoWidgetSnapshot();
             const auto popular=nextendoPopularSnapshot();
-            label("NEXTENDO  /  ONLINE",metrics.headerY);
-            if(!popular.available) {
-                textCentered(languageRussian?"ПОЛУЧЕНИЕ ДАННЫХ...":"LOADING LIVE DATA...",
-                             center,metrics.clampY(bodyTop+8,8),1,MUTED,left,right);
-            } else if(popular.count==0) {
-                textCentered(languageRussian?"СЕЙЧАС НЕТ ИГР":"NO SUPPORTED GAMES ONLINE",
+            const std::string heading=presence.fresh
+                ?"NEXTENDO  /  "+std::to_string(presence.total)+" ONLINE"
+                :"NEXTENDO  /  ONLINE STATUS UNKNOWN";
+            label(heading,metrics.headerY);
+            if(!presence.fresh) {
+                textCentered(languageRussian?"СТАТУС НЕДОСТУПЕН":"STATUS UNKNOWN",
                              center,metrics.clampY(bodyTop+8,8),1,MUTED,left,right);
             } else if(compact) {
-                const auto& game=popular.games[0];
-                text(game.title?game.title:(languageRussian?"ИГРА":"UNKNOWN GAME"),
-                     left,bodyTop+5,1,WHITE,right-42);
-                text(std::to_string(game.players),right-38,bodyTop+5,1,GREEN,right);
-                label(languageRussian?"ИГРОКОВ ОНЛАЙН":"PLAYERS ONLINE",r.y+r.h-18);
+                const Color totalColor=presence.total>0?GREEN:WHITE;
+                textCentered(std::to_string(presence.total),center,
+                             metrics.clampY(bodyTop+5,8),3,totalColor,left,right);
+                textCentered(languageRussian?"ИГРОКОВ ОНЛАЙН":"PLAYERS ONLINE",
+                             center,metrics.clampY(bodyTop+43,8),1,MUTED,left,right);
+                if(presence.activeTitles>0)
+                    label(std::to_string(presence.activeTitles)+
+                        (languageRussian?" АКТИВНЫХ ИГР":" ACTIVE GAMES"),
+                        r.y+r.h-18);
+            } else if(presence.total==0) {
+                textCentered(languageRussian?"СЕЙЧАС НЕТ ИГРОКОВ":"NO PLAYERS ONLINE",
+                             center,metrics.clampY(bodyTop+8,8),1,MUTED,left,right);
+            } else if(!popular.available||popular.count==0) {
+                textCentered(std::to_string(presence.total)+
+                    (languageRussian?" ИГРОКОВ ОНЛАЙН":" PLAYERS ONLINE"),
+                    center,metrics.clampY(bodyTop+8,8),2,GREEN,left,right);
+                textCentered(languageRussian
+                    ?"НЕТ ДАННЫХ ПО УСТАНОВЛЕННЫМ ИГРАМ"
+                    :"NO INSTALLED GAME BREAKDOWN",
+                    center,metrics.clampY(bodyTop+48,8),1,MUTED,left,right);
             } else {
                 const int count=std::min<int>(
                     metrics.visibleItems(static_cast<int>(popular.count)),
@@ -4975,12 +4993,12 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                          x+6,y+cellH/2+1,1,GREEN,x+cellW-5);
                 }
                 if(!banner)
-                    label(languageRussian?"САМЫЕ ПОПУЛЯРНЫЕ ИГРЫ":"MOST PLAYED RIGHT NOW",
+                    label(languageRussian?"САМЫЕ ПОПУЛЯРНЫЕ ИГРЫ":"TOP ONLINE GAMES",
                           r.y+r.h-18);
             }
         } else if(t.kind==Kind::QuickSettings) {
-            if(!quickSettingsSnapshotLoaded&&!quickSettingsSnapshotLoading)
-                refreshQuickSettingsSnapshot(true);
+            // Data is requested by the frame-level demand/pump path, never by
+            // an individual widget draw branch.
             label(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",metrics.headerY);
             const std::string brightnessValue=!quickSettingsSnapshotLoaded
                 ?(languageRussian?"ЗАГРУЗКА...":"LOADING...")
@@ -5253,6 +5271,9 @@ void drawScreen() {
         gSystemTelemetry.setDemandMask(telemetryDemand);
         lastTelemetryDemand=telemetryDemand;
     }
+    if(hasWidgetKind(Kind::QuickSettings)&&!gSystemTelemetryReady&&
+       !quickSettingsSnapshotLoaded)
+        refreshQuickSettingsSnapshot(true);
     if(quickSettingsOpen)refreshQuickSettingsSnapshot();
     gModalLayer.beginFrame(renderer,modalSurfaceActive,SW,SH);
     const std::vector<Candidate>& available = listOpen ? visibleCatalogueSnapshot() : visibleCatalogueCache;
@@ -10442,6 +10463,9 @@ int main(int,char**) {
         measureMainLoopStage(5,[&]{pumpSteamGridDbPicker();});
         measureMainLoopStage(6,[&]{pumpSteamGridDbCacheCleanup();});
         measureMainLoopStage(7,[&]{pumpSystemTelemetrySnapshot();});
+        // Build the bounded Nextendo summary before tile rendering. The
+        // helper caches for five seconds and performs no network request here.
+        if(hasWidgetKind(Kind::Nextendo))(void)nextendoWidgetSnapshot();
         const Uint32 persistenceNow=SDL_GetTicks();
         if(activeWorkspaceMarkerPending&&static_cast<Sint32>(persistenceNow-activeWorkspaceMarkerDue)>=0)
             measureMainLoopStage(8,[&]{(void)flushActiveWorkspaceSave();});
