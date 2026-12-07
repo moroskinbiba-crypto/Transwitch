@@ -46,6 +46,7 @@
 #include "SteamGridDbService.hpp"
 #include "desknx/WidgetConfig.hpp"
 #include <desknx/StorageStats.hpp>
+#include <desknx/NetworkStatus.hpp>
 #include "SvgIconCache.hpp"
 #include "VisualEngine.hpp"
 #include "UiComponents.hpp"
@@ -441,7 +442,10 @@ bool quickSettingsSnapshotLoading=false;
 Uint32 quickSettingsSnapshotTick=0;
 bool quickAirplaneMode=false,quickWifiEnabled=false,quickBluetoothEnabled=false,quickSoundMuted=false;
 bool quickAirplaneAvailable=false,quickWifiAvailable=false,quickBluetoothAvailable=false,
-     quickSoundAvailable=false,quickBrightnessAvailable=false,quickInternetConnected=false;
+     quickSoundAvailable=false,quickBrightnessAvailable=false,
+     quickInternetAvailable=false,quickInternetConnected=false;
+NifmInternetConnectionType quickConnectionType=NifmInternetConnectionType_WiFi;
+Uint64 quickSettingsDataUpdatedAt=0;
 float quickBrightness=0.5f;
 unsigned quickWifiStrength=0;
 AudioTarget quickAudioTarget=AudioTarget_Speaker;
@@ -540,19 +544,25 @@ void pumpSystemTelemetrySnapshot() {
         quickBluetoothAvailable=snap.bluetoothAvailable;
         quickSoundAvailable=snap.soundAvailable;
         quickBrightnessAvailable=snap.brightnessAvailable;
+        quickInternetAvailable=snap.internetAvailable;
         quickInternetConnected=snap.internetConnected;
+        quickConnectionType=snap.connectionType;
+        quickSettingsDataUpdatedAt=SDL_GetTicks64();
         quickWifiStrength=snap.wifiStrength;
         quickAudioTarget=snap.audioTarget;
         quickBrightness=snap.brightness;
         if(quickAirplaneAvailable&&quickAirplaneMode)
             quickNetworkStatus=languageRussian?"АВИАРЕЖИМ ВКЛЮЧЁН":"AIRPLANE MODE ON";
-        else if(quickInternetConnected)
+        else if(quickInternetAvailable&&quickInternetConnected)
             quickNetworkStatus=snap.connectionType==NifmInternetConnectionType_Ethernet
                 ?(languageRussian?"ПРОВОДНАЯ СЕТЬ ПОДКЛЮЧЕНА":"ETHERNET CONNECTED")
                 :(languageRussian?"WI-FI ПОДКЛЮЧЁН  /  СИГНАЛ ":"WI-FI CONNECTED  /  SIGNAL ")+
                     std::to_string(quickWifiStrength)+"/3";
+        else if(quickInternetAvailable)
+            quickNetworkStatus=languageRussian?"НЕТ ДОСТУПА К ИНТЕРНЕТУ":"NO INTERNET CONNECTION";
         else if(quickWifiAvailable&&quickWifiEnabled)
-            quickNetworkStatus=languageRussian?"WI-FI ВКЛЮЧЁН  /  НЕТ ИНТЕРНЕТА":"WI-FI ENABLED  /  NO INTERNET";
+            quickNetworkStatus=languageRussian?"WI-FI ВКЛЮЧЁН  /  СТАТУС ИНТЕРНЕТА НЕИЗВЕСТЕН":
+                "WI-FI ENABLED  /  INTERNET STATUS UNKNOWN";
         else if(quickWifiAvailable)
             quickNetworkStatus=languageRussian?"WI-FI ВЫКЛЮЧЕН":"WI-FI DISABLED";
         else
@@ -1948,6 +1958,7 @@ std::string typeName(Kind k) {
         case Kind::Favorites:return "WIDGET / FAVORITES";
         case Kind::GameLibrary:return "WIDGET / GAME LIBRARY";
         case Kind::QuickSettings:return "WIDGET / QUICK SETTINGS";
+        case Kind::NetworkStatus:return "WIDGET / NETWORK STATUS";
         case Kind::Unsupported:return "UNSUPPORTED";
     }
     return "ITEM";
@@ -5384,7 +5395,7 @@ void drawScreen() {
     std::uint32_t telemetryDemand=0;
     if(hasWidgetKind(Kind::Battery))telemetryDemand|=SystemTelemetry::BatteryDemand;
     if(hasWidgetKind(Kind::System))telemetryDemand|=SystemTelemetry::SystemDemand;
-    if(hasWidgetKind(Kind::QuickSettings)||quickSettingsOpen)
+    if(hasWidgetKind(Kind::QuickSettings)||hasWidgetKind(Kind::NetworkStatus)||quickSettingsOpen)
         telemetryDemand|=SystemTelemetry::QuickSettingsDemand;
     if(diagnosticsOpen)telemetryDemand|=SystemTelemetry::DiagnosticsDemand;
     static std::uint32_t lastTelemetryDemand=UINT32_MAX;
@@ -5394,8 +5405,8 @@ void drawScreen() {
         gSystemTelemetry.setDemandMask(telemetryDemand);
         lastTelemetryDemand=telemetryDemand;
     }
-    if(hasWidgetKind(Kind::QuickSettings)&&!gSystemTelemetryReady&&
-       !quickSettingsSnapshotLoaded)
+    if((hasWidgetKind(Kind::QuickSettings)||hasWidgetKind(Kind::NetworkStatus))&&
+       !gSystemTelemetryReady&&!quickSettingsSnapshotLoaded)
         refreshQuickSettingsSnapshot(true);
     if(quickSettingsOpen)refreshQuickSettingsSnapshot();
     gModalLayer.beginFrame(renderer,modalSurfaceActive,SW,SH);
@@ -7496,7 +7507,7 @@ bool isWidgetKind(Kind kind) {
         case Kind::Clock: case Kind::Battery: case Kind::System:
         case Kind::Recent: case Kind::Storage: case Kind::Calendar:
         case Kind::Nextendo: case Kind::Favorites: case Kind::GameLibrary:
-        case Kind::QuickSettings:
+        case Kind::QuickSettings: case Kind::NetworkStatus:
             return true;
         default:return false;
     }
@@ -7536,6 +7547,7 @@ std::string widgetEditorStyleLabel(Kind kind,int style) {
         case Kind::Favorites:return style==0?"LIST":style==1?"COVER STRIP":"COMPACT";
         case Kind::GameLibrary:return style==0?"LIST":style==1?"COVER STRIP":"COMPACT";
         case Kind::QuickSettings:return style==0?"TOGGLE GRID":style==1?"COMPACT GRID":"STATUS GRID";
+        case Kind::NetworkStatus:return style==0?"CONNECTION STATUS":style==1?"SIGNAL FIRST":"DETAILS";
         default:return generic[std::max(0,std::min(2,style))];
     }
 }
@@ -7552,6 +7564,7 @@ std::string widgetEditorDataLabel(unsigned bit) {
         case Kind::GameLibrary:
             return bit==0?"RECENT FIRST":bit==1?"SHOW COVER ICONS":"RANDOM GAME ON OPEN";
         case Kind::QuickSettings: return bit==0?"SHOW BRIGHTNESS":"SHOW NETWORK STATE";
+        case Kind::NetworkStatus: return bit==0?"SHOW WI-FI SIGNAL":"SHOW LINK / AIRPLANE STATE";
         default:return bit==0?"DATA A":"DATA B";
     }
 }
@@ -8393,6 +8406,7 @@ void activateWidget(const Tile& t) {
             setStatus(clockText(true),3500);
             break;
         case Kind::QuickSettings:
+        case Kind::NetworkStatus:
             openQuickSettings();
             break;
         case Kind::Recent:
