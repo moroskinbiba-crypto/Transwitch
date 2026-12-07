@@ -53,6 +53,7 @@
 #include "../include/desknx/UiMotion.hpp"
 #include "../include/desknx/ModalLayer.hpp"
 #include "../include/desknx/SurfaceManager.hpp"
+#include "../include/desknx/InputOwnership.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -82,12 +83,7 @@ namespace {
 using namespace desknx::model;
 constexpr int SW = 1280, SH = 720, COLS = Columns, ROWS = Rows;
 constexpr int CW = 154, CH = 112, GX = 14, GY = 14, LEFT = 141, TOP = 150;
-constexpr int DeskTabX=desknx::ui::WorkspaceDockLayout::TabX;
-constexpr int DeskTabWidth=desknx::ui::WorkspaceDockLayout::TabWidth;
-constexpr int DeskTabStep=desknx::ui::WorkspaceDockLayout::TabStep;
 constexpr int VisibleDeskTabs=desknx::ui::WorkspaceDockLayout::VisibleTabCount;
-constexpr int ToolbarStartX=64, ToolbarButtonWidth=100, ToolbarButtonStep=108, ToolbarButtonCount=3;
-constexpr int toolbarButtonX(int index) { return ToolbarStartX + index*ToolbarButtonStep; }
 constexpr int MAX_ITEMS = MaxItems, MAX_DESKS = MaxDesks;
 // NsApplicationView flag bits follow SLaunch's documented mapping.
 constexpr u32 NsViewFlagIsGameCard = BIT(6);
@@ -411,6 +407,9 @@ bool touchPressActive=false;
 int lastHomeTapX=-1,lastHomeTapY=-1,lastHomeTapDesk=-1;
 Uint32 lastHomeTapTick=0;
 SDL_FingerID touchPressFingerId=0;
+// A finger-down on any UI control owns the pointer until its matching release,
+// including immediate one-tap actions that do not start a screen-local gesture.
+desknx::input::ExclusivePointerCapture<SDL_FingerID> gUiPointerCapture;
 int touchPressStartX=0, touchPressStartY=0;
 int touchDragOffsetX=0, touchDragOffsetY=0;
 int catalogueTouchStartY=0, catalogueTouchRow=0, lastCatalogueTap=-1;
@@ -420,6 +419,8 @@ int recentIndex=0, recentOffset=0, systemMenuIndex=0, appSettingsIndex=0, appSet
 bool resetAppearancePrompt=false;
 int resetAppearanceFocus=1;
 bool workspaceSettingsReturnToLauncher=false;
+// Focus loss invalidates held-stick repeat state on the next controller poll.
+bool gInputFocusResetPending=false;
 bool nextendoOpen=false;
 int nextendoSelected=0,nextendoOffset=0;
 bool quickSettingsOpen=false;
@@ -1985,6 +1986,8 @@ const std::vector<Candidate>& visibleCatalogueSnapshot() {
     return visibleCatalogueCache;
 }
 Result showKeyboard(SwkbdConfig* config, char* output, size_t outputSize);
+// Shared cleanup for focus loss and synchronous system-applet interruptions.
+void cancelTouchCapturesForFocusLoss();
 int widgetEditorRowCount(Kind kind);
 void cycleTheme(int direction) {
     themeIndex=(themeIndex+direction+2)%2;
@@ -2828,6 +2831,9 @@ Result showKeyboard(SwkbdConfig* config, char* output, size_t outputSize) {
     // foreground. A synchronous BUSY IPC round-trip delayed keyboard startup.
     const Uint64 started=SDL_GetTicks64();
     const Result dialogRc=swkbdShow(config,output,outputSize);
+    // swkbd takes the foreground synchronously. Do not rely on SDL always
+    // delivering FOCUS_LOST before the next controller/touch frame.
+    cancelTouchCapturesForFocusLoss();
     desknx::diag::Write("keyboard","dialog_return","rc=0x%08X elapsed_ms=%llu",
         static_cast<unsigned int>(dialogRc),static_cast<unsigned long long>(SDL_GetTicks64()-started));
     return dialogRc;
@@ -2944,6 +2950,7 @@ void stopHeartbeatThread() {
 Result showKeyboard(SwkbdConfig* config, char* output, size_t outputSize) {
     const Uint64 started=SDL_GetTicks64();
     const Result rc=swkbdShow(config,output,outputSize);
+    cancelTouchCapturesForFocusLoss();
     desknx::diag::Write("keyboard","dialog_return","rc=0x%08X elapsed_ms=%llu",
         static_cast<unsigned int>(rc),static_cast<unsigned long long>(SDL_GetTicks64()-started));
     return rc;
@@ -5066,6 +5073,65 @@ bool currentWorkspaceIsEmpty() {
         desks[static_cast<size_t>(deskIndex)].tiles.empty();
 }
 
+void cancelStaleModalTouchCaptures() {
+    using desknx::ui::SurfaceId;
+    using desknx::input::shouldCancelTouchCapture;
+
+    // Library and Settings captures may survive a surface transition if the
+    // initiating pointer never sends FINGERUP (for example after an applet or
+    // asynchronous surface change). Cancel them as soon as they lose ownership.
+    if(shouldCancelTouchCapture(catalogueTouchActive,
+                               gSurfaceManager.isTop(SurfaceId::Library))) {
+        catalogueTouchActive=false;
+        catalogueTouchMoved=false;
+        catalogueTouchFingerId=0;
+        catalogueTouchStartY=0;
+        catalogueTouchRow=0;
+        lastCatalogueTap=-1;
+    }
+    if(shouldCancelTouchCapture(settingsTouchTracking,
+                               gSurfaceManager.isTop(SurfaceId::LauncherSettings))) {
+        settingsTouchTracking=false;
+        settingsTouchMoved=false;
+        settingsTouchFingerId=0;
+        settingsTouchStartX=settingsTouchStartY=settingsTouchStartLocal=0;
+        settingsTouchSetting=-1;
+        settingsTouchMode=SettingsTouchMode::None;
+    }
+
+    // Modal lists share one capture variable, so resolve its actual owner from
+    // the mode instead of assuming that any visible parent may retain the
+    // pointer. This also handles a child modal appearing above a list.
+    SurfaceId modalOwner=SurfaceId::EmptyDesktop;
+    switch(modalListTouchMode) {
+        case ModalListTouchMode::Recent: modalOwner=SurfaceId::RecentGames;break;
+        case ModalListTouchMode::Favorites:
+        case ModalListTouchMode::RemoveFavorite: modalOwner=SurfaceId::Favorites;break;
+        case ModalListTouchMode::WorkspacePicker: modalOwner=SurfaceId::WorkspacePicker;break;
+        case ModalListTouchMode::MediaPicker: modalOwner=SurfaceId::MediaPicker;break;
+        case ModalListTouchMode::Nextendo: modalOwner=SurfaceId::Nextendo;break;
+        case ModalListTouchMode::None: break;
+    }
+    if(modalListTouchTracking&&
+       (modalOwner==SurfaceId::EmptyDesktop||!gSurfaceManager.isTop(modalOwner))) {
+        modalListTouchTracking=false;
+        modalListTouchMoved=false;
+        modalListTouchFingerId=0;
+        modalListTouchStartX=modalListTouchStartY=modalListTouchStartIndex=0;
+        modalListTouchMode=ModalListTouchMode::None;
+    }
+
+    // Do not keep an artwork-picker pointer capture after its modal loses
+    // input ownership because of an async completion or parent transition.
+    if(shouldCancelTouchCapture(steamGridDbTouchTracking,
+                               gSurfaceManager.isTop(SurfaceId::SteamGridDb))) {
+        steamGridDbTouchTracking=false;
+        steamGridDbTouchDragged=false;
+        steamGridDbTouchFingerId=0;
+        steamGridDbTouchStartX=steamGridDbTouchStartY=0;
+    }
+}
+
 void refreshSurfaceManager() {
     using desknx::ui::SurfaceId;
     gSurfaceManager.beginFrame();
@@ -5292,72 +5358,77 @@ void drawScreen() {
         {2,false,"GALLERY"},{0,appSettingsMenu,"SETTINGS"},
         {1,false,"PADS"}
     };
-    for(int i=0;i<ToolbarButtonCount;++i) {
+    using HeaderLayout=desknx::ui::LauncherHeaderLayout;
+    for(int i=0;i<HeaderLayout::ToolCount;++i) {
+        const auto bounds=HeaderLayout::toolButton(i);
         const auto& item=headerTools[i];
-        const int x=toolbarButtonX(i);
+        const int x=bounds.x;
         const Color activeColor=themeIndex==1?Color{35,75,94,255}:Color{48,82,124,255};
         if(themePolicy.windowsClassic||
            desknx::ui::ThemePolicyForIndex(themeIndex).squareButtons||headerStyle==0) {
-            uiButton(x,24,ToolbarButtonWidth,48,13,
+            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,13,
                 desknx::ui::ButtonVariant::Glass,
                 item.active?activeColor:Color{37,47,62,230},
                 Color{120,174,235,150},item.active,false,
                 BLUE);
         } else if(headerStyle==1) {
-            if(item.active)uiButton(x,22,ToolbarButtonWidth,46,9,
+            if(item.active)uiButton(x,22,bounds.width,46,9,
                 desknx::ui::ButtonVariant::Solid,
                 Color{static_cast<Uint8>(activeColor.r/2),
                       static_cast<Uint8>(activeColor.g/2),
                       static_cast<Uint8>(activeColor.b/2),180},
                 Color{0,0,0,0},true,false,BLUE);
-            if(item.active)gUiComponents.divider(x,76,ToolbarButtonWidth,
-                SDL_Color{(BLUE).r,
-                          (BLUE).g,
-                          (BLUE).b,255});
+            if(item.active)gUiComponents.divider(x,76,bounds.width,
+                SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
         } else {
-            if(item.active)uiButton(x,22,ToolbarButtonWidth,46,14,
+            if(item.active)uiButton(x,22,bounds.width,46,14,
                 desknx::ui::ButtonVariant::Solid,
                 Color{static_cast<Uint8>(activeColor.r/2),
                       static_cast<Uint8>(activeColor.g/2),
                       static_cast<Uint8>(activeColor.b/2),130},
                 Color{0,0,0,0},true,false,BLUE);
-            if(item.active)gUiComponents.divider(x+18,72,ToolbarButtonWidth-36,
-                SDL_Color{(BLUE).r,
-                          (BLUE).g,
-                          (BLUE).b,255});
+            if(item.active)gUiComponents.divider(x+18,72,bounds.width-36,
+                SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
         }
         const Color toolIconColor=themePolicy.windowsClassic
             ?Color{64,64,64,255}:(item.active?Color{255,255,255,255}:Color{204,214,228,255});
         const Color toolTextColor=themePolicy.windowsClassic
             ?Color{0,0,0,255}:(item.active?Color{255,255,255,255}:Color{179,191,207,255});
-        drawSystemIcon(item.icon,x+12,31,24,toolIconColor);
+        drawSystemIcon(item.icon,x+12,bounds.y+7,24,toolIconColor);
         const int labelWidth=static_cast<int>(std::string(item.label).size())*6;
-        text(item.label,x+std::max(5,(ToolbarButtonWidth-labelWidth)/2),56,1,
-             toolTextColor,x+ToolbarButtonWidth-4);
+        text(item.label,x+std::max(5,(bounds.width-labelWidth)/2),bounds.y+32,1,
+             toolTextColor,x+bounds.width-4);
     }
     // Compact overflow button keeps the quick tools reachable by touch without
     // restoring a fourth top-level navigation destination.
-    uiButton(392,24,44,48,14,desknx::ui::ButtonVariant::Chip,
-        Color{37,47,62,230},Color{255,255,255,24});
-    text("...",403,42,2,WHITE,431);
-    softCard(448,24,374,48,Color{32,43,59,235},Color{255,255,255,24});
-    drawSystemIcon(desknx::ui::IconId::User,464,34,27,
+    const auto overflow=HeaderLayout::overflowButton;
+    uiButton(overflow.x,overflow.y,overflow.width,overflow.height,14,
+        desknx::ui::ButtonVariant::Chip,Color{37,47,62,230},Color{255,255,255,24});
+    text("...",overflow.x+11,overflow.y+18,2,WHITE,overflow.x+overflow.width-5);
+    const auto profile=HeaderLayout::userProfileButton;
+    softCard(profile.x,profile.y,profile.width,profile.height,
+        Color{32,43,59,235},Color{255,255,255,24});
+    drawSystemIcon(desknx::ui::IconId::User,profile.x+16,profile.y+10,27,
         themePolicy.windowsClassic?Color{64,64,64,255}:Color{215,228,246,255});
-    text(selectedUserLabel,504,41,2,WHITE,710);
+    text(selectedUserLabel,profile.x+56,profile.y+17,2,WHITE,profile.x+262);
 #ifdef DESKNX_SYSTEM_APPLET
-    text("CHANGE",732,43,1,BLUE,806);
+    text("CHANGE",profile.x+284,profile.y+19,1,BLUE,profile.x+358);
 #else
-    text("SYSTEM",732,43,1,MUTED,806);
+    text("SYSTEM",profile.x+284,profile.y+19,1,MUTED,profile.x+358);
 #endif
-    uiButton(832,24,170,48,18,desknx::ui::ButtonVariant::Chip,
-        Color{32,43,59,235},Color{255,255,255,18});
-    text(nextendoTotalLabel(),846,43,1,GREEN,990);
-    uiButton(1012,24,190,48,18,desknx::ui::ButtonVariant::Chip,
-        Color{32,43,59,235},Color{255,255,255,18});
-    text(clockText(),1040,37,3,WHITE,1136);
-    rect(1148,34,1,26,Color{255,255,255,30});
-    text(battery>=0?std::to_string(battery)+"%":"BAT --",1158,43,1,
-         battery>=20?GREEN:RED,1198);
+    const auto nextendoBadge=HeaderLayout::nextendoIndicator;
+    uiButton(nextendoBadge.x,nextendoBadge.y,nextendoBadge.width,nextendoBadge.height,18,
+        desknx::ui::ButtonVariant::Chip,Color{32,43,59,235},Color{255,255,255,18});
+    text(nextendoTotalLabel(),nextendoBadge.x+14,nextendoBadge.y+19,1,GREEN,
+        nextendoBadge.x+nextendoBadge.width-12);
+    const auto clockBadge=HeaderLayout::clockIndicator;
+    uiButton(clockBadge.x,clockBadge.y,clockBadge.width,clockBadge.height,18,
+        desknx::ui::ButtonVariant::Chip,Color{32,43,59,235},Color{255,255,255,18});
+    text(clockText(),clockBadge.x+28,clockBadge.y+13,3,WHITE,clockBadge.x+124);
+    rect(clockBadge.x+136,clockBadge.y+10,1,26,Color{255,255,255,30});
+    text(battery>=0?std::to_string(battery)+"%":"BAT --",
+        clockBadge.x+146,clockBadge.y+19,1,battery>=20?GREEN:RED,
+        clockBadge.x+clockBadge.width-5);
 
     // SOCOMA keeps a flat framed workspace; Windows 98 renders it as a classic window.
     if(themePolicy.flatSurfaces) {
@@ -5545,18 +5616,30 @@ void drawScreen() {
             "error=%s",SDL_GetError());
     modalComposeFailed=!modalComposeOk;
     if(emptyDesktopSurface&&!gSurfaceManager.hasBlockingSurface()) {
-        softCard(350,248,580,204,Color{19,29,43,250},Color{255,255,255,38});
-        roundRect(386,276,50,50,15,Color{38,76,119,255});
-        drawSystemIcon(desknx::ui::IconId::Library,399,289,24,Color{255,255,255,255});
-        text("THIS DESKTOP IS EMPTY",456,276,3,WHITE,890);
+        using EmptyLayout=desknx::ui::EmptyDesktopLayout;
+        const auto surface=EmptyLayout::surface;
+        const auto icon=EmptyLayout::iconBadge;
+        const auto add=EmptyLayout::addAppsButton;
+        const auto create=EmptyLayout::createWorkspaceButton;
+        softCard(surface.x,surface.y,surface.width,surface.height,
+            Color{19,29,43,250},Color{255,255,255,38});
+        roundRect(icon.x,icon.y,icon.width,icon.height,15,Color{38,76,119,255});
+        drawSystemIcon(desknx::ui::IconId::Library,icon.x+13,icon.y+13,24,
+            Color{255,255,255,255});
+        text("THIS DESKTOP IS EMPTY",EmptyLayout::titleX,EmptyLayout::titleY,
+            3,WHITE,EmptyLayout::titleRight);
         text("Add games, homebrew or widgets to build your workspace.",
-             456,319,2,MUTED,890);
-        uiButton(386,376,206,48,13,desknx::ui::ButtonVariant::Solid,
-            Color{43,111,190,255},Color{255,255,255,35},true,false,BLUE);
-        text("Y  ADD APPS",431,391,2,WHITE,570);
-        uiButton(604,376,284,48,13,desknx::ui::ButtonVariant::Chip,
-            Color{32,45,63,255},Color{255,255,255,20});
-        text("+  CREATE ANOTHER DESKTOP",626,391,1,WHITE,872);
+            EmptyLayout::descriptionX,EmptyLayout::descriptionY,2,MUTED,
+            EmptyLayout::descriptionRight);
+        uiButton(add.x,add.y,add.width,add.height,13,
+            desknx::ui::ButtonVariant::Solid,Color{43,111,190,255},
+            Color{255,255,255,35},true,false,BLUE);
+        text("Y  ADD APPS",add.x+45,add.y+15,2,WHITE,add.x+add.width-22);
+        uiButton(create.x,create.y,create.width,create.height,13,
+            desknx::ui::ButtonVariant::Chip,Color{32,45,63,255},
+            Color{255,255,255,20});
+        text("+  CREATE ANOTHER DESKTOP",create.x+22,create.y+15,1,WHITE,
+            create.x+create.width-16);
     }
     if(gSurfaceManager.contains(SurfaceId::Library)) {
 
@@ -5859,31 +5942,40 @@ void drawScreen() {
             }
             text(std::to_string(listIndex+1)+" OF "+std::to_string(available.size()),
                  mx+800,my+438,1,MUTED,mx+mw-30);
-            roundRect(mx+792,my+462,228,38,11,Color{49,119,199,255});
-            text("A  ADD TO WORKSPACE",mx+823,my+475,1,Color{255,255,255,255},mx+mw-30);
-            const int actionY=my+508;
+            using DetailLayout=desknx::ui::LibraryDetailLayout;
+            const auto add=DetailLayout::addButton;
+            roundRect(add.x,add.y,add.width,add.height,11,Color{49,119,199,255});
+            text("A  ADD TO WORKSPACE",add.x+31,add.y+13,1,
+                Color{255,255,255,255},mx+mw-30);
             if(selected.kind==Kind::Game) {
                 const bool selectedFavorite=isFavoriteTitleId(selected.data);
-                const int starX=mx+792;
-                uiButton(starX,actionY,40,32,9,desknx::ui::ButtonVariant::Chip,
+                const auto star=DetailLayout::favoriteButton;
+                uiButton(star.x,star.y,star.width,star.height,9,
+                    desknx::ui::ButtonVariant::Chip,
                     selectedFavorite?Color{75,58,29,255}:Color{34,48,65,255},
                     selectedFavorite?Color{255,207,112,110}:Color{255,255,255,24},
                     false,false,selectedFavorite?Color{255,207,112,255}:MUTED);
                 drawSystemIcon(selectedFavorite?desknx::ui::IconId::StarFilled:
-                    desknx::ui::IconId::StarOutline,starX+11,actionY+7,18,
+                    desknx::ui::IconId::StarOutline,star.x+11,star.y+7,18,
                     selectedFavorite?Color{255,207,112,255}:Color{178,190,207,255});
                 if(editing) {
-                    uiButton(mx+838,actionY,76,32,9,desknx::ui::ButtonVariant::Chip,
+                    const auto name=DetailLayout::renameButton;
+                    uiButton(name.x,name.y,name.width,name.height,9,
+                        desknx::ui::ButtonVariant::Chip,
                         Color{43,61,85,255},Color{255,255,255,18});
-                    text("NAME",mx+858,actionY+11,1,WHITE,mx+910);
-                    uiButton(mx+920,actionY,98,32,9,desknx::ui::ButtonVariant::Chip,
-                        Color{39,83,119,255},Color{106,175,255,80},false,false,BLUE);
-                    text("COVER",mx+946,actionY+11,1,WHITE,mx+1010);
-                } else {
-                    uiButton(mx+844,actionY,174,32,9,
+                    text("NAME",name.x+20,name.y+11,1,WHITE,name.x+name.width-10);
+                    const auto cover=DetailLayout::coverButton;
+                    uiButton(cover.x,cover.y,cover.width,cover.height,9,
                         desknx::ui::ButtonVariant::Chip,
                         Color{39,83,119,255},Color{106,175,255,80},false,false,BLUE);
-                    text("EDIT MODE",mx+894,actionY+11,1,WHITE,mx+1016);
+                    text("COVER",cover.x+16,cover.y+11,1,WHITE,cover.x+cover.width-8);
+                } else {
+                    const auto editMode=DetailLayout::editModeButton;
+                    uiButton(editMode.x,editMode.y,editMode.width,editMode.height,9,
+                        desknx::ui::ButtonVariant::Chip,
+                        Color{39,83,119,255},Color{106,175,255,80},false,false,BLUE);
+                    text("EDIT MODE",editMode.x+50,editMode.y+11,1,WHITE,
+                        editMode.x+editMode.width-12);
                 }
             }
         }
@@ -6559,10 +6651,18 @@ void drawScreen() {
         const int failures=SDL_AtomicGet(&nextendoConsecutiveFailures);
         const bool networkReady=SDL_AtomicGet(&nextendoNetworkReady)!=0;
 
-        modalCard(120,48,1040,624,Color{17,24,36,255},Color{255,255,255,35});
-        textRole("RUNTIME DIAGNOSTICS",158,72,desknx::ui::TextRole::Heading,WHITE,920);
-        text("B BACK",1010,84,1,BLUE,1140);
-        text("X / A REFRESH",880,84,1,MUTED,1000);
+        const auto& layout=desknx::ui::DiagnosticsLayout{};
+        modalCard(layout.surface.x,layout.surface.y,layout.surface.width,layout.surface.height,
+            Color{17,24,36,255},Color{255,255,255,35});
+        textRole("RUNTIME DIAGNOSTICS",158,72,desknx::ui::TextRole::Heading,WHITE,820);
+        roundRect(layout.refreshButton.x,layout.refreshButton.y,
+            layout.refreshButton.width,layout.refreshButton.height,9,Color{31,45,64,255});
+        roundRect(layout.backButton.x,layout.backButton.y,
+            layout.backButton.width,layout.backButton.height,9,Color{48,59,76,255});
+        text("B BACK",layout.backButton.x+10,layout.backButton.y+16,1,BLUE,
+            layout.backButton.x+layout.backButton.width-6);
+        text("X / A REFRESH",layout.refreshButton.x+40,layout.refreshButton.y+16,
+            1,MUTED,layout.refreshButton.x+layout.refreshButton.width-6);
         const Color okColor=Color{52,211,153,255};
         const Color warnColor=Color{255,177,74,255};
         const Color badColor=Color{255,99,112,255};
@@ -6793,46 +6893,56 @@ void drawScreen() {
              682,590,1,BLUE,1018);
     }
     if(gSurfaceManager.contains(SurfaceId::PowerMenu)) {
+        using PowerLayout=desknx::ui::PowerMenuLayout;
         static const char* kPowerItems[]={"SLEEP","REBOOT","SHUTDOWN"};
+        const auto surface=PowerLayout::surface;
+        const auto back=PowerLayout::backButton;
+        const auto execute=PowerLayout::executeButton;
 
-        modalCard(410,210,460,300,Color{18,25,37,255},Color{255,255,255,24},true);
+        modalCard(surface.x,surface.y,surface.width,surface.height,
+            Color{18,25,37,255},Color{255,255,255,24},true);
         textRole("POWER",454,238,desknx::ui::TextRole::Heading,WHITE,820);
-        roundRect(780,238,52,30,9,Color{54,57,66,255});
-        text("B",798,247,1,WHITE,828);
-        for(int i=0;i<3;++i){
-            int yy=294+i*44;
-            if(i==powerIndex)roundRect(442,yy-5,396,38,9,Color{45,61,82,255});
-            text(kPowerItems[i],460,yy+2,2,i==powerIndex?Color{255,255,255,255}:MUTED,810);
+        roundRect(back.x,back.y,back.width,back.height,9,Color{54,57,66,255});
+        text("B",back.x+18,back.y+15,1,WHITE,back.x+back.width-4);
+        for(int i=0;i<PowerLayout::RowCount;++i) {
+            const auto row=PowerLayout::row(i);
+            if(i==powerIndex)
+                roundRect(row.x,row.y+3,row.width,row.height-6,9,Color{45,61,82,255});
+            text(kPowerItems[i],row.x+18,row.y+7,2,
+                i==powerIndex?Color{255,255,255,255}:MUTED,row.x+368);
         }
-        roundRect(590,432,248,42,11,Color{10,132,255,255});
-        text("EXECUTE",674,445,2,Color{255,255,255,255},820);
+        roundRect(execute.x,execute.y,execute.width,execute.height,11,Color{10,132,255,255});
+        text("EXECUTE",execute.x+84,execute.y+15,2,Color{255,255,255,255},execute.x+230);
         text("SELECT AN ACTION FIRST",440,478,1,MUTED,820);
     }
     if(gSurfaceManager.contains(SurfaceId::UserPicker)) {
-
-        modalCard(330,116,620,508,Color{17,24,36,255},Color{255,255,255,32});
+        using UserLayout=desknx::ui::UserPickerLayout;
+        const auto surface=UserLayout::surface;
+        const auto back=UserLayout::backButton;
+        modalCard(surface.x,surface.y,surface.width,surface.height,
+            Color{17,24,36,255},Color{255,255,255,32});
         textRole("SELECT PLAYER",374,142,desknx::ui::TextRole::Heading,WHITE,900);
         textBlock("The selected profile is used for games that request a player account.",
              376,180,desknx::ui::TextRole::Caption,MUTED,914);
-        roundRect(844,136,76,34,10,Color{54,57,66,255});
-        text("B BACK",856,147,1,WHITE,912);
+        roundRect(back.x,back.y,back.width,back.height,10,Color{54,57,66,255});
+        text("B BACK",back.x+12,back.y+15,1,WHITE,back.x+back.width-8);
         if(consoleUsers.empty()) {
             text("NO NINTENDO ACCOUNT PROFILES FOUND",382,268,2,WHITE,906);
             text("Create a user in System Settings, then reopen this menu.",
                  382,306,1,MUTED,906);
         } else {
             for(size_t i=0;i<consoleUsers.size();++i) {
-                const int yy=214+static_cast<int>(i)*46;
+                const auto row=UserLayout::row(static_cast<int>(i));
                 const bool active=uiHasSelectedUser&&
                     sameAccountUid(consoleUsers[i].uid,uiSelectedUser);
                 if(static_cast<int>(i)==userPickerIndex)
-                    roundRect(370,yy,540,40,10,Color{42,74,111,255});
+                    roundRect(row.x,row.y,row.width,40,10,Color{42,74,111,255});
                 else if(active)
-                    roundRect(370,yy,540,40,10,Color{28,47,66,255});
-                drawSystemIcon(desknx::ui::IconId::User,386,yy+8,24,active?BLUE:MUTED);
-                text(consoleUsers[i].nickname,424,yy+13,2,
-                     static_cast<int>(i)==userPickerIndex?Color{255,255,255,255}:MUTED,790);
-                if(active)text("ACTIVE",816,yy+14,1,GREEN,898);
+                    roundRect(row.x,row.y,row.width,40,10,Color{28,47,66,255});
+                drawSystemIcon(desknx::ui::IconId::User,row.x+16,row.y+8,24,active?BLUE:MUTED);
+                text(consoleUsers[i].nickname,row.x+54,row.y+13,2,
+                     static_cast<int>(i)==userPickerIndex?Color{255,255,255,255}:MUTED,row.x+420);
+                if(active)text("ACTIVE",row.x+446,row.y+14,1,GREEN,row.x+528);
             }
         }
         text("UP / DOWN SELECT     A USE PROFILE     B CLOSE",374,588,1,BLUE,914);
@@ -6983,16 +7093,20 @@ void drawScreen() {
     }
 
     if(gSurfaceManager.contains(SurfaceId::QuickSettings)) {
+        using QuickLayout=desknx::ui::QuickSettingsLayout;
         refreshQuickSettingsSnapshot();
-        modalCard(292,72,696,576,Color{16,26,40,255},Color{135,174,216,74});
-        text(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",332,102,3,WHITE,920);
+        const auto surface=QuickLayout::surface;
+        const auto back=QuickLayout::backButton;
+        modalCard(surface.x,surface.y,surface.width,surface.height,
+            Color{16,26,40,255},Color{135,174,216,74});
+        text(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",332,102,3,WHITE,860);
         text(!quickSettingsSnapshotLoaded
                 ?(languageRussian?"ЧТЕНИЕ СИСТЕМНОГО СОСТОЯНИЯ...":"READING SYSTEM STATUS...")
                 :quickNetworkStatus,
             334,148,2,
             quickInternetConnected?GREEN:(quickAirplaneMode?Color{255,190,96,255}:MUTED),934);
-        roundRect(878,94,84,36,10,Color{48,59,76,255});
-        text(languageRussian?"B НАЗАД":"B BACK",891,105,1,WHITE,950);
+        roundRect(back.x,back.y,back.width,back.height,10,Color{48,59,76,255});
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+13,back.y+15,1,WHITE,back.x+back.width-8);
         const std::string labels[]={languageRussian?"ВЫХОД ЗВУКА":"SOUND OUTPUT",
             languageRussian?"АВИАРЕЖИМ":"AIRPLANE MODE","WI-FI","BLUETOOTH",
             languageRussian?"ЯРКОСТЬ ЭКРАНА":"SCREEN BRIGHTNESS"};
@@ -7004,18 +7118,22 @@ void drawScreen() {
             quickBrightnessAvailable?std::to_string(static_cast<int>(std::lround(
                 std::max(0.0f,std::min(1.0f,quickBrightness))*100.0f)))+"%":(languageRussian?"НЕДОСТУПНО":"UNAVAILABLE")
         };
-        for(int i=0;i<5;++i) {
-            const int y=194+i*68;
+        for(int i=0;i<QuickLayout::RowCount;++i) {
+            const auto row=QuickLayout::row(i);
+            const int y=row.y;
             const bool selected=i==quickSettingsIndex;
-            roundRect(326,y,628,58,12,selected?Color{40,72,111,255}:Color{24,37,54,255});
-            text(labels[i],348,y+10,1,selected?Color{255,255,255,255}:MUTED,680);
-            text(values[i],348,y+29,2,selected?Color{255,255,255,255}:
+            roundRect(row.x,row.y,row.width,row.height,12,
+                selected?Color{40,72,111,255}:Color{24,37,54,255});
+            text(labels[i],row.x+22,y+10,1,selected?Color{255,255,255,255}:MUTED,680);
+            text(values[i],row.x+22,y+29,2,selected?Color{255,255,255,255}:
                 (i==1&&quickAirplaneMode?Color{255,190,96,255}:
                  (i==0&&!quickSoundMuted?GREEN:BLUE)),748);
             if(i==4&&quickBrightnessAvailable) {
                 const int percent=static_cast<int>(std::lround(quickBrightness*100.0f));
-                roundRect(770,y+20,150,12,6,Color{8,15,25,255});
-                roundRect(770,y+20,std::max(1,percent*150/100),12,6,BLUE);
+                const auto track=QuickLayout::brightnessTrack;
+                roundRect(track.x,track.y,track.width,track.height,6,Color{8,15,25,255});
+                roundRect(track.x,track.y,std::max(1,percent*track.width/100),
+                    track.height,6,BLUE);
             } else if(i<4) {
                 roundRect(912,y+18,18,18,9,
                     ((i==0&&!quickSoundMuted)||(i==1&&quickAirplaneMode)||
@@ -7107,6 +7225,56 @@ bool finishTileDrag(const char* message="POSITION SAVED") {
     const bool saved=saveNow();
     if(saved&&message&&*message)setStatus(message);
     return saved;
+}
+
+void cancelTouchCapturesForFocusLoss() {
+    // A tile may already have moved in memory during the drag. Commit the
+    // current, collision-checked location rather than rolling it back silently.
+    if(touchDragging&&dragging) {
+        (void)finishTileDrag(nullptr);
+    } else {
+        touchPressActive=false;
+        touchPressFingerId=0;
+        touchDragOffsetX=touchDragOffsetY=0;
+        touchDragTabStart=-1;
+        touchDragging=false;
+    }
+
+    catalogueTouchActive=false;
+    catalogueTouchMoved=false;
+    catalogueTouchFingerId=0;
+    catalogueTouchStartY=0;
+    catalogueTouchRow=0;
+    lastCatalogueTap=-1;
+
+    modalListTouchTracking=false;
+    modalListTouchMoved=false;
+    modalListTouchFingerId=0;
+    modalListTouchStartX=modalListTouchStartY=modalListTouchStartIndex=0;
+    modalListTouchMode=ModalListTouchMode::None;
+
+    settingsTouchTracking=false;
+    settingsTouchMoved=false;
+    settingsTouchFingerId=0;
+    settingsTouchStartX=settingsTouchStartY=settingsTouchStartLocal=0;
+    settingsTouchSetting=-1;
+    settingsTouchMode=SettingsTouchMode::None;
+
+    steamGridDbTouchTracking=false;
+    steamGridDbTouchDragged=false;
+    steamGridDbTouchFingerId=0;
+    steamGridDbTouchStartX=steamGridDbTouchStartY=0;
+
+    // Immediate one-tap controls do not have a local gesture tracker. Retire
+    // the global pointer owner as part of the same focus/background cleanup.
+    gUiPointerCapture.cancel();
+
+    // Avoid interpreting a post-resume tap as the second half of a double tap
+    // or a dock rename gesture. The first deliberate tap after resume is fresh.
+    lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
+    lastHomeTapTick=0;
+    lastWorkspaceTabTap=-1;
+    gInputFocusResetPending=true;
 }
 void updateCursor(int dx,int dy) {
     if(desks.empty() || (dx==0 && dy==0)) return;
@@ -8308,10 +8476,14 @@ void launch(const Tile& t) {
 void keyInput(u64 keys, bool fromRepeat) {
     using desknx::ui::SurfaceId;
     refreshSurfaceManager();
+    cancelStaleModalTouchCaptures();
     // A live touch gesture owns focus until its initiating finger is released.
-    // This prevents controller buttons from closing the menu or mutating the
-    // workspace midway through a touch selection/drag.
-    if(touchPressActive||catalogueTouchActive||modalListTouchTracking||settingsTouchTracking)return;
+    // Keep this policy centralized: missing one modal's tracker here allows a
+    // controller event to race a still-active pointer gesture.
+    if(!desknx::input::controllerInputAllowed({
+        touchPressActive, catalogueTouchActive, modalListTouchTracking,
+        settingsTouchTracking, steamGridDbTouchTracking, gUiPointerCapture.active()
+    }))return;
     if(gSurfaceManager.isTop(SurfaceId::QuickSettings)) {
         if(keys&HidNpadButton_B){closeQuickSettings();return;}
         if(keys&HidNpadButton_Up)quickSettingsIndex=(quickSettingsIndex+4)%5;
@@ -8837,15 +9009,38 @@ void openControllerSupport() {
         "rc=0x%08X elapsed_ms=%llu",
         static_cast<unsigned int>(rc),
         static_cast<unsigned long long>(SDL_GetTicks64()-started));
+    cancelTouchCapturesForFocusLoss();
     if(R_FAILED(rc))setStatus("PADS MENU UNAVAILABLE",3000);
 }
 
 void touchInput(const SDL_Event&e) {
     using desknx::ui::SurfaceId;
     refreshSurfaceManager();
-    if(settingsTouchTracking&&
-       (e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
-       e.tfinger.fingerId!=settingsTouchFingerId)return;
+    cancelStaleModalTouchCaptures();
+    const bool isFingerEvent=e.type==SDL_FINGERDOWN||
+        e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP;
+    if(isFingerEvent) {
+        // Even a simple one-tap control (for example a modal Back button) owns
+        // the pointer until its matching release. This prevents a second finger
+        // from activating another control while the first action is still held.
+        const SDL_FingerID incoming=e.tfinger.fingerId;
+        if(e.type==SDL_FINGERDOWN) {
+            if(!gUiPointerCapture.begin(incoming))return;
+        } else if(!gUiPointerCapture.allows(incoming)) {
+            return;
+        }
+        // Release before dispatching FINGERUP. The event loop is single-threaded,
+        // while the per-gesture checks below still verify their own owner IDs.
+        if(e.type==SDL_FINGERUP)(void)gUiPointerCapture.release(incoming);
+        const std::array captures={
+            desknx::input::FingerCapture<SDL_FingerID>{touchPressActive,touchPressFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{catalogueTouchActive,catalogueTouchFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{modalListTouchTracking,modalListTouchFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{settingsTouchTracking,settingsTouchFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{steamGridDbTouchTracking,steamGridDbTouchFingerId}
+        };
+        if(!desknx::input::fingerEventAllowed(e.tfinger.fingerId,captures))return;
+    }
     if(e.type==SDL_FINGERUP&&settingsTouchTracking&&
        e.tfinger.fingerId==settingsTouchFingerId) {
         const SettingsTouchMode mode=settingsTouchMode;
@@ -8904,9 +9099,6 @@ void touchInput(const SDL_Event&e) {
     }
     // The finger that began a list gesture exclusively owns touch input until
     // release. A second finger must not activate a toolbar or another row.
-    if(modalListTouchTracking&&
-       (e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
-       e.tfinger.fingerId!=modalListTouchFingerId)return;
     if(e.type==SDL_FINGERUP&&modalListTouchTracking&&
        e.tfinger.fingerId==modalListTouchFingerId) {
         const bool removeFavorite=modalListTouchMode==ModalListTouchMode::RemoveFavorite&&
@@ -9020,13 +9212,15 @@ void touchInput(const SDL_Event&e) {
     if(gSurfaceManager.isTop(SurfaceId::UserPicker)) {
         if(e.type==SDL_FINGERDOWN) {
             const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-            if(x>=844&&x<=920&&y>=136&&y<=170) {
+            const auto& layout=desknx::ui::UserPickerLayout{};
+            if(layout.backButton.contains(x,y)) {
                 userPickerOpen=false;
-            } else if(!consoleUsers.empty()&&x>=370&&x<=910&&y>=214&&
-                      y<214+static_cast<int>(consoleUsers.size())*46) {
-                userPickerIndex=std::max(0,std::min(
-                    static_cast<int>(consoleUsers.size())-1,(y-214)/46));
-                selectConsoleUser(userPickerIndex);
+            } else {
+                const int index=layout.indexAt(x,y,static_cast<int>(consoleUsers.size()));
+                if(index>=0) {
+                    userPickerIndex=index;
+                    selectConsoleUser(userPickerIndex);
+                }
             }
         }
         return;
@@ -9235,30 +9429,30 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::QuickSettings)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=878&&x<=962&&y>=94&&y<=130)closeQuickSettings();
-        else if(x>=326&&x<=954&&y>=194&&y<524) {
-            const int relativeY=y-194;
-            const int row=relativeY/68;
-            const int withinRow=relativeY%68;
-            if(row>=0&&row<5&&withinRow<58) {
+        const auto& layout=desknx::ui::QuickSettingsLayout{};
+        if(layout.backButton.contains(x,y)) {
+            closeQuickSettings();
+        } else {
+            const int row=layout.rowAt(x,y);
+            if(row>=0) {
                 quickSettingsIndex=row;
-                if(row==4) {
+                if(row==4&&layout.brightnessTarget.contains(x,y)&&quickBrightnessAvailable) {
+                    const auto track=layout.brightnessTrack;
                     const float ratio=std::max(0.0f,std::min(1.0f,
-                        static_cast<float>(x-770)/150.0f));
-                    if(quickBrightnessAvailable) {
-                        const int target=static_cast<int>(std::lround(10.0f+ratio*90.0f));
-                        const int current=static_cast<int>(std::lround(quickBrightness*100.0f));
-                        adjustQuickBrightness(target>current?1:(target<current?-1:0));
-                    }
-                } else toggleQuickSetting(quickSettingsIndex);
+                        static_cast<float>(x-track.x)/track.width));
+                    const int target=static_cast<int>(std::lround(10.0f+ratio*90.0f));
+                    const int current=static_cast<int>(std::lround(quickBrightness*100.0f));
+                    adjustQuickBrightness(target>current?1:(target<current?-1:0));
+                } else if(row<4)toggleQuickSetting(quickSettingsIndex);
             }
         }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::Diagnostics)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=1000&&x<=1145&&y>=72&&y<=112)diagnosticsOpen=false;
-        else if(x>=840&&x<=1000&&y>=72&&y<=112)refreshDiagnosticsSnapshot(true);
+        const auto& layout=desknx::ui::DiagnosticsLayout{};
+        if(layout.backButton.contains(x,y))diagnosticsOpen=false;
+        else if(layout.refreshButton.contains(x,y))refreshDiagnosticsSnapshot(true);
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::MediaPicker)) {
@@ -9465,12 +9659,14 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::PowerMenu)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=780&&x<=832&&y>=238&&y<=270) {
+        const auto& layout=desknx::ui::PowerMenuLayout{};
+        if(layout.backButton.contains(x,y)) {
             keyInput(HidNpadButton_B,false);
-        } else if(y>=289&&y<421&&x>=442&&x<=838) {
-            powerIndex=std::max(0,std::min(2,(y-289)/44));
-        } else if(x>=590&&x<=838&&y>=432&&y<=474) {
-            keyInput(HidNpadButton_A,false);
+        } else {
+            const int row=layout.rowAt(x,y);
+            if(row>=0)powerIndex=row;
+            else if(layout.executeButton.contains(x,y))
+                keyInput(HidNpadButton_A,false);
         }
         return;
     }
@@ -9509,20 +9705,16 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERDOWN) {
         int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        const bool emptyDeskVisible=!desks.empty()&&deskIndex>=0&&
-            deskIndex<static_cast<int>(desks.size())&&
-            desks[static_cast<size_t>(deskIndex)].tiles.empty()&&
-            !systemMenu&&!appSettingsMenu&&!workspaceMenu&&
-            !workspaceSettingsMenu&&!workspacePicker&&!powerMenu&&!diagnosticsOpen&&
+        const bool emptyDeskVisible=currentWorkspaceIsEmpty()&&
             !gSurfaceManager.hasBlockingSurface();
-        if(emptyDeskVisible&&y>=376&&y<=424) {
-            if(x>=386&&x<592) {
-                openList();
-                return;
-            }
-            if(x>=604&&x<888) {
-                newDesk();
-                return;
+        if(emptyDeskVisible) {
+            switch(desknx::ui::EmptyDesktopLayout::actionAt(x,y)) {
+                case desknx::ui::EmptyDesktopAction::AddApps:
+                    openList();return;
+                case desknx::ui::EmptyDesktopAction::CreateWorkspace:
+                    newDesk();return;
+                case desknx::ui::EmptyDesktopAction::None:
+                    break;
             }
         }
         if(gSurfaceManager.isTop(SurfaceId::Library)) {
@@ -9545,26 +9737,36 @@ void touchInput(const SDL_Event&e) {
                 case desknx::ui::LibraryToolbarAction::None:
                     break;
             }
-            if(y>=532&&y<572&&x>=900&&x<=1150) {
-                addSelected();
-                return;
+            const auto& available=visibleCatalogueSnapshot();
+            const bool hasSelection=listIndex>=0&&
+                listIndex<static_cast<int>(available.size());
+            const bool selectedGame=hasSelection&&
+                available[static_cast<size_t>(listIndex)].kind==Kind::Game;
+            switch(desknx::ui::LibraryDetailLayout::actionAt(
+                x,y,editing,hasSelection,selectedGame)) {
+                case desknx::ui::LibraryDetailAction::AddToWorkspace:
+                    addSelected();return;
+                case desknx::ui::LibraryDetailAction::ToggleFavorite:
+                    if(hasSelection) {
+                        const Candidate& candidate=available[static_cast<size_t>(listIndex)];
+                        (void)toggleFavorite(Tile{candidate.kind,candidate.title,candidate.data,
+                            0,0,1,1,candidate.color});
+                    }
+                    lastCatalogueTap=-1;
+                    catalogueTouchActive=false;
+                    catalogueTouchFingerId=0;
+                    return;
+                case desknx::ui::LibraryDetailAction::ToggleEditMode:
+                    editing=true;
+                    setStatus("EDIT MODE ENABLED — COVER OPTIONS READY",2200);
+                    return;
+                case desknx::ui::LibraryDetailAction::RenameGame:
+                    renameSelectedGame();return;
+                case desknx::ui::LibraryDetailAction::ChangeCover:
+                    steamGridDbOpenPicker();return;
+                case desknx::ui::LibraryDetailAction::None:
+                    break;
             }
-            if(y>=578&&y<=612&&!editing&&x>=950&&x<1128) {
-                editing=true;
-                setStatus("EDIT MODE ENABLED — COVER OPTIONS READY",2200);
-                return;
-            }
-            if(y>=578&&y<=612&&x>=902&&x<942) {
-                const auto& available=visibleCatalogueSnapshot();
-                if(listIndex>=0&&listIndex<static_cast<int>(available.size())) {
-                    const Candidate& candidate=available[static_cast<size_t>(listIndex)];
-                    (void)toggleFavorite(Tile{candidate.kind,candidate.title,candidate.data,
-                        0,0,1,1,candidate.color});
-                }
-                return;
-            }
-            if(editing&&y>=578&&y<=612&&x>=948&&x<1022){renameSelectedGame();return;}
-            if(editing&&y>=578&&y<=612&&x>=1028&&x<1128){steamGridDbOpenPicker();return;}
             const int row=desknx::ui::LibraryCardGridLayout::rowAt(y);
             const int column=desknx::ui::LibraryCardGridLayout::columnAt(x);
             if(row>=0&&column>=0) {
@@ -9603,35 +9805,30 @@ void touchInput(const SDL_Event&e) {
             return;
         }
         if(gSurfaceManager.hasBlockingSurface())return;
-        // Three permanent header shortcuts; quick tools stay accessible via L3.
-        if(y>=16&&y<=82) {
-            if(x>=392&&x<436) {
-                systemMenu=true;
-                systemMenuIndex=0;
-                return;
-            }
-            if(x>=448&&x<=822) {
-                openUserProfile();
-                return;
-            }
-            const int index=(x-ToolbarStartX)/ToolbarButtonStep;
-            if(x>=ToolbarStartX&&index>=0&&index<ToolbarButtonCount&&
-               x<toolbarButtonX(index)+ToolbarButtonWidth) {
-                switch(index) {
-                    case 0: {
-                        const Uint64 galleryStarted=SDL_GetTicks64();
-                        desknx::diag::Write("gallery","launch_begin","applet=album_all_files");
-                        const Result galleryRc=albumLaShowAllAlbumFiles();
-                        desknx::diag::Write("gallery","return","rc=0x%08X elapsed_ms=%llu",
-                            static_cast<unsigned int>(galleryRc),
-                            static_cast<unsigned long long>(SDL_GetTicks64()-galleryStarted));
-                        if(R_FAILED(galleryRc))setStatus("GALLERY UNAVAILABLE",3000);
-                        break;
-                    }
-                    case 1: appSettingsMenu=true; break;
-                    case 2: openControllerSupport(); break;
-                    default: break;
+        // The entire header band consumes taps; only registered targets act.
+        if(desknx::ui::LauncherHeaderLayout::touchBand.contains(x,y)) {
+            switch(desknx::ui::LauncherHeaderLayout::actionAt(x,y)) {
+                case desknx::ui::LauncherHeaderAction::Gallery: {
+                    const Uint64 galleryStarted=SDL_GetTicks64();
+                    desknx::diag::Write("gallery","launch_begin","applet=album_all_files");
+                    const Result galleryRc=albumLaShowAllAlbumFiles();
+                    cancelTouchCapturesForFocusLoss();
+                    desknx::diag::Write("gallery","return","rc=0x%08X elapsed_ms=%llu",
+                        static_cast<unsigned int>(galleryRc),
+                        static_cast<unsigned long long>(SDL_GetTicks64()-galleryStarted));
+                    if(R_FAILED(galleryRc))setStatus("GALLERY UNAVAILABLE",3000);
+                    break;
                 }
+                case desknx::ui::LauncherHeaderAction::Settings:
+                    appSettingsMenu=true;break;
+                case desknx::ui::LauncherHeaderAction::ControllerSupport:
+                    openControllerSupport();break;
+                case desknx::ui::LauncherHeaderAction::Tools:
+                    systemMenu=true;systemMenuIndex=0;break;
+                case desknx::ui::LauncherHeaderAction::UserProfile:
+                    openUserProfile();break;
+                case desknx::ui::LauncherHeaderAction::None:
+                    break;
             }
             return;
         }
@@ -9678,18 +9875,6 @@ void touchInput(const SDL_Event&e) {
                     setStatus(editing?"EDIT MODE ENABLED":"EDIT MODE CLOSED");
                     return;
                 case desknx::ui::WorkspaceDockAction::None:return;
-            }
-        }
-        if(desks[static_cast<size_t>(deskIndex)].tiles.empty()&&
-           y>=370&&y<=408) {
-            if(x>=454&&x<630) {
-                editing=true;
-                openList();
-                return;
-            }
-            if(x>=650&&x<900) {
-                newDesk();
-                return;
             }
         }
         if(y>=TOP&&y<TOP+ROWS*(CH+GY)) {
@@ -9772,14 +9957,13 @@ void touchInput(const SDL_Event&e) {
             dragging=true;
             touchDragging=true;
             touchDragTabStart=tabStart();
-            if(y>=638&&y<=694&&x>=DeskTabX) {
+            if(desknx::ui::WorkspaceDockLayout::dragBand.contains(x,y)) {
                 const int start=tabStart();
-                const int slot=(x-DeskTabX)/DeskTabStep;
-                const int target=start+slot;
-                const int tabX=DeskTabX+slot*DeskTabStep;
-                if(slot>=0&&slot<VisibleDeskTabs&&x<tabX+DeskTabWidth&&
-                   target>=0&&target<static_cast<int>(desks.size()))
-                    moveToDesk(target);
+                const int slot=desknx::ui::WorkspaceDockLayout::dragTabSlotAt(
+                    x,y,desknx::ui::WorkspaceDockStyleForTheme(themeIndex),
+                    start,static_cast<int>(desks.size()));
+                const int target=slot>=0?start+slot:-1;
+                if(target>=0&&target<static_cast<int>(desks.size()))moveToDesk(target);
             } else {
                 (void)touchSelect(x,y);
             }
@@ -9787,14 +9971,13 @@ void touchInput(const SDL_Event&e) {
     } else if(e.type==SDL_FINGERMOTION&&touchDragging&&
               !gSurfaceManager.hasBlockingSurface()) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(y>=638&&y<=694&&x>=DeskTabX) {
+        if(desknx::ui::WorkspaceDockLayout::dragBand.contains(x,y)) {
             const int start=tabStart();
-            const int slot=(x-DeskTabX)/DeskTabStep;
-            const int target=start+slot;
-            const int tabX=DeskTabX+slot*DeskTabStep;
-            if(slot>=0&&slot<VisibleDeskTabs&&x<tabX+DeskTabWidth&&
-               target>=0&&target<static_cast<int>(desks.size()))
-                moveToDesk(target);
+            const int slot=desknx::ui::WorkspaceDockLayout::dragTabSlotAt(
+                x,y,desknx::ui::WorkspaceDockStyleForTheme(themeIndex),
+                start,static_cast<int>(desks.size()));
+            const int target=slot>=0?start+slot:-1;
+            if(target>=0&&target<static_cast<int>(desks.size()))moveToDesk(target);
         } else {
             touchSelect(x,y);
         }
@@ -10182,6 +10365,7 @@ int main(int,char**) {
         if(leftStick.y > StickThreshold)stickDirections|=HidNpadButton_Up;
         else if(leftStick.y < -StickThreshold)stickDirections|=HidNpadButton_Down;
         static u64 previousStickDirections=0;
+        if(gInputFocusResetPending)previousStickDirections=stickDirections;
         const u64 newlyPressedStickDirections=stickDirections&~previousStickDirections;
         previousStickDirections=stickDirections;
         const u64 keys=buttonDown|newlyPressedStickDirections;
@@ -10193,6 +10377,12 @@ int main(int,char**) {
             static u64 lastHeldDirs = 0;
             const u64 held = padGetButtons(&pad)|stickDirections;
             const u64 dirs = HidNpadButton_Left|HidNpadButton_Right|HidNpadButton_Up|HidNpadButton_Down;
+            if(gInputFocusResetPending) {
+                holdStart=SDL_GetTicks();
+                lastRepeat=holdStart;
+                lastHeldDirs=held&dirs;
+                gInputFocusResetPending=false;
+            }
             // Navigation modals handle directional input themselves; keep key
             // repeat active in the library, recent list and power menu. The
             // destructive workspace-confirmation prompt remains single-shot.
@@ -10229,7 +10419,21 @@ int main(int,char**) {
                 :"FONT REJECTED — PREVIOUS FONT RESTORED",4500);
         }
         const Uint64 touchInputStarted=SDL_GetPerformanceCounter();
-        SDL_Event event;while(SDL_PollEvent(&event)){if(event.type==SDL_QUIT){appletRequestExitToSelf();running=false;}else touchInput(event);}
+        SDL_Event event;
+        while(SDL_PollEvent(&event)) {
+            if(event.type==SDL_QUIT) {
+                appletRequestExitToSelf();
+                running=false;
+            } else if((event.type==SDL_WINDOWEVENT&&
+                       event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) ||
+                      event.type==SDL_APP_WILLENTERBACKGROUND) {
+                // Some platform transitions may not deliver the matching
+                // finger-up. Retire pointer ownership before input resumes.
+                cancelTouchCapturesForFocusLoss();
+            } else {
+                touchInput(event);
+            }
+        }
         const Uint64 touchInputFinished=SDL_GetPerformanceCounter();
         const double inputMs=performanceFrequency>0
             ?static_cast<double>((controllerInputFinished-controllerInputStarted)+

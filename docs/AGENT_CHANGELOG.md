@@ -490,3 +490,111 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Made Media Picker touch taps commit on release; added one-finger scroll ownership to all touched lists.
 - Localized key picker and artwork UI strings in Russian and English.
 - Added host geometry coverage and CI steps for the three modal surfaces.
+
+
+## 2026-12-07 — Stage 9, increment 1: input ownership arbitration
+
+- Audited production controller/touch routing around the Stage 8 modal surfaces.
+- Fixed a confirmed SteamGridDB gap: an active picker finger now blocks controller dispatch.
+- Added stale-capture cleanup when SteamGridDB is no longer the top input surface.
+- Added SDL-independent input-ownership policy tests to native and experimental HOME CI.
+- Kept the work isolated from `main`; no persistence or launch behavior changed.
+
+
+## 2026-12-07 — Stage 9, increment 2: modal geometry and stale capture audit
+
+- Extended stale touch-capture cleanup to Library gestures that lose top-surface ownership before finger-up.
+- Added shared paint/touch contracts for Power Menu, Runtime Diagnostics, User Picker and Quick Settings.
+- Brought previously undersized modal Back/Execute controls up to the 44 px minimum.
+- Restricted Quick Settings brightness changes to an enlarged target around the actual slider instead of mapping the entire row to a brightness value.
+- Added layout regression tests to both native and experimental HOME CI workflows.
+
+
+## 2026-12-07 — Stage 9, increment 3: lifecycle-bound touch capture
+
+- Extended stale-capture cleanup to Settings and every shared modal-list owner (Recent, Favorites, Workspace Picker, Media Picker and Nextendo).
+- Capture cleanup now resolves the owning surface from the gesture mode and cancels the gesture when that exact surface is no longer topmost.
+- Added a reusable SDL-independent stale-capture predicate and host tests.
+- This prevents a lost pointer-release event or modal transition from permanently suppressing controller input.
+
+
+## 2026-12-07 — Stage 9, increment 4: surface inventory safety
+
+- Made the SurfaceManager's fixed-capacity array derive from the declared SurfaceId count.
+- Added a Count sentinel and rejected sentinel/malformed IDs before they can enter the stack or take input ownership.
+- Strengthened the stack test to guard the declared inventory and invalid IDs.
+- Corrected the Power Menu geometry regression to test actual rectangle separation rather than only non-containment.
+
+
+## 2026-12-07 — Stage 9, increment 5: focus/background lifecycle
+
+- Added safe cleanup for pointer captures on SDL window focus loss and app background transitions.
+- If a touch-driven tile drag was already applied in memory, its current valid location is saved instead of silently rolled back.
+- Other gesture captures and double-tap candidates are cleared to prevent stale actions after resume.
+- Reset held-stick repeat timing so resuming with a held direction cannot cause an immediate burst of navigation.
+
+
+## 2026-12-07 — Stage 9, increment 6: parent/child navigation regression
+
+- Expanded SurfaceManager tests for Settings → Media Picker, Settings → Diagnostics and Workspace Settings → Media Picker.
+- Added an explicit desktop → SteamGridDB → desktop dismissal case.
+- Wired the shared surface-stack test into the experimental HOME workflow as well as the existing native workflow.
+
+
+## 2026-12-07 — Stage 9, increment 7: primary launcher hit-target unification
+
+- Replaced legacy empty-desktop hit rectangles with shared geometry and removed an obsolete overlapping fallback that could respond outside the visible buttons.
+- Centralized header tool, overflow and profile touch targets with the matching drawn bounds.
+- Centralized Library selected-item Add/Favorite/Edit/Name/Cover targets and restricted actions to controls that are actually visible for the selected item/mode.
+- Replaced raw dock-drag tab arithmetic with a theme-aware shared drag target.
+- Added a host geometry regression suite to both native and experimental HOME CI workflows.
+
+
+## 2026-12-07 — Stage 9, increment 8: compile regression correction
+
+- The first CI compile exposed an incorrect enum qualifier in the new header hit-target policy.
+- Corrected the Controller Support action to use the declared LauncherHeaderAction enum.
+- Re-ran the VisualContracts geometry check through the updated CI revision.
+
+
+## 2026-12-07 — Stage 9, increment 9: exclusive multi-touch arbitration
+
+- Extended the central touch policy to validate every incoming finger event against all active captures.
+- Included workspace tile drags and Library card gestures, which previously had no secondary-finger guard.
+- Kept the independent list, Settings and SteamGridDB state machines, but removed their duplicated partial guards in favor of one event gate.
+- Added tests for no capture, single capture, shared owner IDs and conflicting active captures.
+
+
+## 2026-12-07 — Stage 9, increment 10: global pointer ownership
+
+- Added one global finger owner for every UI tap, including immediate controls that do not create a screen-local gesture.
+- Secondary fingers are ignored until the owning finger releases.
+- Focus/background cleanup now releases the global pointer owner as well as local gesture state.
+- Gesture-specific capture checks remain as a second line of defense for stateful gestures.
+
+
+## 2026-12-07 — Stage 9, increment 11: restore dock render-count alias
+
+- The native target build caught one remaining draw-loop reference to the shared workspace-tab count after removing the old duplicated toolbar constants.
+- Kept the single source of truth in WorkspaceDockLayout and restored only the small local render-loop alias that consumes it.
+
+
+## 2026-12-07 — Stage 9, increment 12: controller lock follows global pointer
+
+- Included the global pointer owner in controller input arbitration.
+- Prevented controller input from racing immediate one-tap actions that do not create a local surface gesture tracker.
+- Added a dedicated host assertion for the global-pointer-only state.
+
+
+## 2026-12-07 — Stage 9, increment 13: tested pointer-capture state machine
+
+- Replaced the global active/id pair with an SDL-independent ExclusivePointerCapture state machine.
+- Encoded claim, same-finger continuation, foreign-finger rejection, matching release and focus-loss cancellation in one reusable type.
+- Added deterministic state-transition tests.
+
+
+## 2026-12-07 — Stage 9, increment 14: synchronous applet interruption
+
+- Reused the complete touch/controller reset path when the Switch software keyboard, Gallery applet or Controller Support applet returns.
+- Avoided relying on SDL FOCUS_LOST delivery for synchronous libnx applet transitions.
+- Ensured a held touch that opened an applet cannot retain a stale pointer owner or double-tap candidate after the applet closes.

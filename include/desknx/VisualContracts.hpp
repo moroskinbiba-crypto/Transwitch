@@ -397,6 +397,41 @@ struct LibraryToolbarLayout {
     }
 };
 
+enum class LibraryDetailAction : std::uint8_t {
+    None, AddToWorkspace, ToggleFavorite, ToggleEditMode, RenameGame, ChangeCover
+};
+
+// The selected-item panel has a primary Add action and a secondary game-only
+// action row. Visual button bounds stay compact; enlarged hit bounds are
+// disjoint and never make invisible controls actionable.
+struct LibraryDetailLayout {
+    static constexpr ChromeRect addButton{902,532,228,38};
+    static constexpr ChromeRect addTarget{900,528,250,44};
+    static constexpr ChromeRect favoriteButton{902,578,40,32};
+    static constexpr ChromeRect favoriteTarget{900,572,44,44};
+    static constexpr ChromeRect editModeButton{954,578,174,32};
+    static constexpr ChromeRect editModeTarget{950,572,182,44};
+    static constexpr ChromeRect renameButton{948,578,76,32};
+    static constexpr ChromeRect renameTarget{944,572,82,44};
+    static constexpr ChromeRect coverButton{1030,578,98,32};
+    static constexpr ChromeRect coverTarget{1028,572,104,44};
+
+    static constexpr LibraryDetailAction actionAt(int x,int y,bool editing,
+            bool hasSelection,bool selectedGame) noexcept {
+        if(!hasSelection)return LibraryDetailAction::None;
+        if(addTarget.contains(x,y))return LibraryDetailAction::AddToWorkspace;
+        if(!selectedGame)return LibraryDetailAction::None;
+        if(favoriteTarget.contains(x,y))return LibraryDetailAction::ToggleFavorite;
+        if(editing) {
+            if(renameTarget.contains(x,y))return LibraryDetailAction::RenameGame;
+            if(coverTarget.contains(x,y))return LibraryDetailAction::ChangeCover;
+        } else if(editModeTarget.contains(x,y)) {
+            return LibraryDetailAction::ToggleEditMode;
+        }
+        return LibraryDetailAction::None;
+    }
+};
+
 // The 3x3 artwork grid has a 10 px visual gap between cards. These bounds
 // are used by both painting and touch lookup so the visible card and the
 // selected application cannot drift apart after layout changes.
@@ -508,6 +543,72 @@ struct ToolsMenuLayout {
     }
 };
 
+// Power Menu uses one shared geometry source for paint and touch. All
+// interactive targets are at least 44 px high.
+struct PowerMenuLayout {
+    static constexpr ChromeRect surface{410,210,460,300};
+    static constexpr ChromeRect backButton{780,232,52,44};
+    static constexpr ChromeRect executeButton{590,430,248,44};
+    static constexpr int RowCount=3;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0||index>=RowCount)return {};
+        return {442,289+index*44,396,44};
+    }
+    static constexpr int rowAt(int x,int y) noexcept {
+        for(int index=0;index<RowCount;++index)
+            if(row(index).contains(x,y))return index;
+        return -1;
+    }
+};
+
+// Runtime Diagnostics exposes only Back and Refresh as touch actions. Keep
+// their larger hit targets separate and inside the same modal surface.
+struct DiagnosticsLayout {
+    static constexpr ChromeRect surface{120,48,1040,624};
+    static constexpr ChromeRect backButton{1000,68,144,48};
+    static constexpr ChromeRect refreshButton{840,68,160,48};
+};
+
+// User Picker rows are 46 px high; painted rows may be inset, but the complete
+// row remains the touch target so the inter-row breathing room is not lost.
+struct UserPickerLayout {
+    static constexpr ChromeRect surface{330,116,620,508};
+    static constexpr ChromeRect backButton{844,132,76,44};
+    static constexpr int FirstRowY=214;
+    static constexpr int RowStep=46;
+    static constexpr int RowHeight=46;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0)return {};
+        return {370,FirstRowY+index*RowStep,540,RowHeight};
+    }
+    static constexpr int indexAt(int x,int y,int count) noexcept {
+        if(count<=0)return -1;
+        for(int index=0;index<count;++index)
+            if(row(index).contains(x,y))return index;
+        return -1;
+    }
+};
+
+// Quick Settings has five rows. Brightness adjustment is restricted to the
+// slider's enlarged target instead of treating every point in the row as a
+// slider value.
+struct QuickSettingsLayout {
+    static constexpr ChromeRect surface{292,72,696,576};
+    static constexpr ChromeRect backButton{878,90,84,44};
+    static constexpr int RowCount=5;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0||index>=RowCount)return {};
+        return {326,194+index*68,628,58};
+    }
+    static constexpr int rowAt(int x,int y) noexcept {
+        for(int index=0;index<RowCount;++index)
+            if(row(index).contains(x,y))return index;
+        return -1;
+    }
+    static constexpr ChromeRect brightnessTrack{770,486,150,12};
+    static constexpr ChromeRect brightnessTarget{754,473,184,44};
+};
+
 // Recent and Favorites share one list contract. A painted row is also its
 // full 44 px touch target; the Favorites remove target is nested inside it.
 struct ModalListLayout {
@@ -579,6 +680,63 @@ inline constexpr ConfirmationDialogLayout WorkspaceDeleteConfirmationLayout{
     706,399
 };
 
+enum class LauncherHeaderAction : std::uint8_t {
+    None, Gallery, Settings, ControllerSupport, Tools, UserProfile
+};
+
+// Drawn bounds and enlarged touch bounds for the persistent header share one
+// source. The unused header rail still consumes taps so they cannot fall
+// through and activate an underlying workspace tile.
+struct LauncherHeaderLayout {
+    static constexpr int ToolCount=3;
+    static constexpr ChromeRect touchBand{0,16,1280,66};
+    static constexpr ChromeRect toolButton(int index) noexcept {
+        if(index<0||index>=ToolCount)return {};
+        return {64+index*108,24,100,48};
+    }
+    static constexpr ChromeRect toolTarget(int index) noexcept {
+        if(index<0||index>=ToolCount)return {};
+        return {64+index*108,16,100,66};
+    }
+    static constexpr ChromeRect overflowButton{392,24,44,48};
+    static constexpr ChromeRect overflowTarget{392,16,44,66};
+    static constexpr ChromeRect userProfileButton{448,24,374,48};
+    static constexpr ChromeRect userProfileTarget{448,16,374,66};
+    static constexpr ChromeRect nextendoIndicator{832,24,170,48};
+    static constexpr ChromeRect clockIndicator{1012,24,190,48};
+
+    static constexpr LauncherHeaderAction actionAt(int x,int y) noexcept {
+        if(!touchBand.contains(x,y))return LauncherHeaderAction::None;
+        for(int i=0;i<ToolCount;++i) {
+            if(!toolTarget(i).contains(x,y))continue;
+            switch(i) {
+                case 0:return LauncherHeaderAction::Gallery;
+                case 1:return LauncherHeaderAction::Settings;
+                case 2:return LauncherHeaderAction::ControllerSupport;
+                default:break;
+            }
+        }
+        if(overflowTarget.contains(x,y))return LauncherHeaderAction::Tools;
+        if(userProfileTarget.contains(x,y))return LauncherHeaderAction::UserProfile;
+        return LauncherHeaderAction::None;
+    }
+};
+
+enum class EmptyDesktopAction : std::uint8_t { None, AddApps, CreateWorkspace };
+struct EmptyDesktopLayout {
+    static constexpr ChromeRect surface{350,248,580,204};
+    static constexpr ChromeRect iconBadge{386,276,50,50};
+    static constexpr int titleX=456,titleY=276,titleRight=890;
+    static constexpr int descriptionX=456,descriptionY=319,descriptionRight=890;
+    static constexpr ChromeRect addAppsButton{386,376,206,48};
+    static constexpr ChromeRect createWorkspaceButton{604,376,284,48};
+    static constexpr EmptyDesktopAction actionAt(int x,int y) noexcept {
+        if(addAppsButton.contains(x,y))return EmptyDesktopAction::AddApps;
+        if(createWorkspaceButton.contains(x,y))return EmptyDesktopAction::CreateWorkspace;
+        return EmptyDesktopAction::None;
+    }
+};
+
 struct WorkspaceDockLayout {
     static constexpr int TabX=50,TabWidth=132,TabStep=142,VisibleTabCount=5,MaximumWorkspaceCount=12;
     // Intentionally broad for hold-to-drag and page-swipe continuity.
@@ -604,6 +762,19 @@ struct WorkspaceDockLayout {
         for(int slot=0;slot<VisibleTabCount;++slot) {
             if(first+slot>=count)break;
             if(tab(slot,style).contains(x,y))return slot;
+        }
+        return -1;
+    }
+    static constexpr ChromeRect dragTabTarget(int slot,int style) noexcept {
+        const auto bounds=tab(slot,style);
+        if(bounds.width<=0||bounds.height<=0)return {};
+        return {bounds.x,dragBand.y,bounds.width,dragBand.height};
+    }
+    static constexpr int dragTabSlotAt(int x,int y,int style,int first,int count) noexcept {
+        if(!dragBand.contains(x,y))return -1;
+        for(int slot=0;slot<VisibleTabCount;++slot) {
+            if(first+slot>=count)break;
+            if(dragTabTarget(slot,style).contains(x,y))return slot;
         }
         return -1;
     }
