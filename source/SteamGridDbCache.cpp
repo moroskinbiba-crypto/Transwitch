@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <system_error>
 #include <sys/stat.h>
@@ -16,6 +17,7 @@
 namespace desknx::steamgriddb {
 namespace {
 std::recursive_mutex gMetadataMutex;
+std::shared_mutex gArtworkMutex;
 struct Meta{
  std::uint64_t titleId{0},gameId{0},heroId{0},gridId{0},logoId{0},iconId{0},lastAccess{0};
  bool hero{false},grid{false},logo{false},icon{false};
@@ -117,6 +119,9 @@ SteamGridDbCache::ArtworkKind SteamGridDbCache::selectedKind(std::uint64_t id)co
  if(m.active=="logo"&&hasLogo(id))return ArtworkKind::Logo;if(m.active=="icon"&&hasIcon(id))return ArtworkKind::Icon;
  if(hasGrid(id))return ArtworkKind::Grid;if(hasHero(id))return ArtworkKind::Hero;if(hasIcon(id))return ArtworkKind::Icon;return ArtworkKind::Logo;
 }
+std::shared_lock<std::shared_mutex> SteamGridDbCache::tryLockArtworkRead(){
+ return std::shared_lock<std::shared_mutex>(gArtworkMutex,std::try_to_lock);
+}
 std::string SteamGridDbCache::selectedPath(std::uint64_t id)const{
  std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
  if(!id)return {};
@@ -187,7 +192,12 @@ std::uint64_t SteamGridDbCache::prune(std::uint64_t max,const std::vector<std::u
  struct Entry{std::filesystem::path path;std::uint64_t bytes,stamp;};std::vector<Entry> entries;std::error_code ec;
  for(std::filesystem::directory_iterator it(kCacheRoot,ec),end;!ec&&it!=end;it.increment(ec)){
   std::error_code e;if(!it->is_directory(e)||e)continue;std::uint64_t id=0;if(!titleFolder(it->path().filename().string(),id))continue;
-  const auto size=bytesIn(it->path());if(keep.find(id)==keep.end()){std::error_code rm;std::filesystem::remove_all(it->path(),rm);continue;}
+  const auto size=bytesIn(it->path());if(keep.find(id)==keep.end()){
+   std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
+   if(artworkLock.owns_lock()){std::error_code rm;std::filesystem::remove_all(it->path(),rm);if(!rm)continue;}
+   // A decoder currently owns this title's artwork. Defer deletion until a later maintenance pass.
+   continue;
+  }
   Meta metadata;
   const std::uint64_t lastUsed=readMeta(metadataPath(id),metadata)&&metadata.lastAccess?
       metadata.lastAccess:stampOf(it->path());
@@ -195,7 +205,13 @@ std::uint64_t SteamGridDbCache::prune(std::uint64_t max,const std::vector<std::u
  }
  auto total=cacheBytes();if(total<=max)return total;
  std::sort(entries.begin(),entries.end(),[](const Entry&a,const Entry&b){return a.stamp<b.stamp;});
- for(const auto& e:entries){if(total<=max)break;std::error_code rm;std::filesystem::remove_all(e.path,rm);if(!rm)total-=std::min(total,e.bytes);}
+ for(const auto& e:entries){
+  if(total<=max)break;
+  std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
+  if(!artworkLock.owns_lock())continue;
+  std::error_code rm;std::filesystem::remove_all(e.path,rm);
+  if(!rm)total-=std::min(total,e.bytes);
+ }
  return cacheBytes();
 }
 } // namespace desknx::steamgriddb
