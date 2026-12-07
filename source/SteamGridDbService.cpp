@@ -1,5 +1,6 @@
 #include "SteamGridDbService.hpp"
 #include "NetworkRuntime.hpp"
+#include <desknx/BoundedJobQueue.hpp>
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -45,18 +46,23 @@ bool SteamGridDbService::enqueue(Job job){
    else ++it;
   }
  }
- if(jobs_.size()>=MaxQueuedJobs){SDL_UnlockMutex(mutex_);return false;}
- jobs_.push_back(std::move(job));
- SDL_CondSignal(condition_);
+ const bool queued=desknx::jobs::enqueueWithMaintenancePriority(
+     jobs_,std::move(job),MaxQueuedJobs,
+     [](const Job& queuedJob){return queuedJob.type==JobType::Cleanup;});
+ if(queued)SDL_CondSignal(condition_);
  SDL_UnlockMutex(mutex_);
- return true;
+ return queued;
 }
 bool SteamGridDbService::search(std::uint64_t id,const std::string& title,
         const std::string& key,bool useSavedMapping){
  if(id==0||title.empty()||key.empty()||!ensureWorker())return false;
  Job job;job.type=JobType::Search;job.titleId=id;job.title=title;job.apiKey=key;
  job.useSavedMapping=useSavedMapping;
- SDL_LockMutex(mutex_);++revision_;job.revision=revision_;
+ SDL_LockMutex(mutex_);
+ // Applying is a two-phase cache commit. Do not let a new search supersede it
+ // after the preview has been committed but before the full-resolution result.
+ if(state_.status==ServiceStatus::Applying){SDL_UnlockMutex(mutex_);return false;}
+ ++revision_;job.revision=revision_;
  state_=ServiceSnapshot{};state_.status=ServiceStatus::Searching;state_.message="Searching SteamGridDB...";
  state_.titleId=id;state_.title=title;state_.kind=ArtworkKind::Grid;state_.revision=revision_;
  jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),
@@ -70,7 +76,10 @@ bool SteamGridDbService::loadAssets(std::uint64_t id,std::uint64_t gameId,const 
  const std::string& gameName,ArtworkKind kind,const std::string& key){
  if(id==0||gameId==0||key.empty()||!ensureWorker())return false;
  Job job;job.type=JobType::Assets;job.titleId=id;job.gameId=gameId;job.title=title;job.gameName=gameName;job.kind=kind;job.apiKey=key;
- SDL_LockMutex(mutex_);++revision_;job.revision=revision_;
+ SDL_LockMutex(mutex_);
+ // Keep the active apply transaction stable until it finishes or the worker shuts down.
+ if(state_.status==ServiceStatus::Applying){SDL_UnlockMutex(mutex_);return false;}
+ ++revision_;job.revision=revision_;
  state_.status=ServiceStatus::LoadingAssets;state_.message=std::string("Loading ")+artworkKindName(kind)+" artwork...";
  state_.titleId=id;state_.gameId=gameId;state_.title=title;state_.gameName=gameName;state_.kind=kind;
  state_.games.clear();state_.assets.clear();state_.selectedAsset=0;state_.previewAsset=-1;state_.previewPath.clear();

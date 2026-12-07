@@ -88,6 +88,16 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -Iprojects/common/include tests/model_test.cpp source/Layout.cpp source/catalog_view.cpp -o /tmp/desknx-model-test
           /tmp/desknx-model-test
 
+      - name: Test bounded maintenance job queue policy
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/bounded_job_queue_test.cpp -o /tmp/desknx-bounded-job-queue-test
+          /tmp/desknx-bounded-job-queue-test
+
+      - name: Test SteamGridDB cache read and prune coordination
+        run: |
+          c++ -std=c++17 -pthread -Isource tests/steamgriddb_cache_test.cpp source/SteamGridDbCache.cpp -o /tmp/desknx-steamgriddb-cache-test
+          /tmp/desknx-steamgriddb-cache-test
+
       - name: Test modal surface stack ownership and navigation restoration
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/surface_manager_test.cpp -o /tmp/desknx-surface-manager-test

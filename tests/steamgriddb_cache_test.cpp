@@ -1,10 +1,12 @@
 #include "SteamGridDbCache.hpp"
 
 #include <cassert>
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 int main() {
@@ -51,15 +53,35 @@ int main() {
     assert(!fs::exists(Cache::titleDirectory(titleB)));
     assert(fs::exists(Cache::titleDirectory(titleA)));
 
+    // A concurrent decoder lease must make deletion defer without blocking.
+    std::atomic<bool> leaseReady{false};
+    std::atomic<bool> releaseLease{false};
+    std::thread decoder([&] {
+        auto artworkReadLock=Cache::tryLockArtworkRead();
+        assert(artworkReadLock.owns_lock());
+        leaseReady.store(true);
+        while(!releaseLease.load())std::this_thread::yield();
+    });
+    while(!leaseReady.load())std::this_thread::yield();
+    assert(!cache.clearArtwork(titleA,Cache::ArtworkKind::Hero));
+    assert(cache.hasHero(titleA));
+    // The worker's saved game mapping read must also remain safe while the
+    // prune lease is excluded by an active artwork reader.
+    assert(cache.mappedGameId(titleA)==sgdbGameId);
+    (void)cache.prune(0,{titleA});
+    assert(fs::exists(Cache::titleDirectory(titleA)));
+    releaseLease.store(true);
+    decoder.join();
+    (void)cache.prune(0,{titleA});
+    assert(!fs::exists(Cache::titleDirectory(titleA)));
+
     assert(cache.restoreSystemArtwork(titleA));
     assert(cache.selectedPath(titleA).empty());
-    assert(cache.mappedGameId(titleA)==sgdbGameId);
-    assert(cache.hasHero(titleA));
-    assert(cache.hasGrid(titleA));
-    // A hard size limit evicts the least-recently-used title directory while
-    // keeping the cache strictly below the configured bound.
-    assert(cache.prune(1,{titleA})<=1);
-    assert(!fs::exists(Cache::titleDirectory(titleA)));
+    assert(cache.mappedGameId(titleA)==0);
+    assert(!cache.hasHero(titleA));
+    assert(!cache.hasGrid(titleA));
+    // Restoring the system selection recreates metadata without artwork files.
+    assert(cache.selectedPath(titleA).empty());
 
     std::remove(gridSource.c_str());
     std::remove(heroSource.c_str());

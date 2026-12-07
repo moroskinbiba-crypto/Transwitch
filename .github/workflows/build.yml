@@ -2,7 +2,7 @@ name: Build DeskNX
 
 on:
   push:
-    branches: [ main, master, "preview/**", "ux-stage-*" ]
+    branches: [ main, master, "preview/**", "ux-stage-*", "stage10/**" ]
   workflow_dispatch:
   pull_request:
     branches: [ main, master, "ux-stage-*" ]
@@ -66,6 +66,11 @@ jobs:
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/visual_geometry_test.cpp -o /tmp/desknx-visual-geometry-test
           /tmp/desknx-visual-geometry-test
+
+      - name: Test bounded maintenance job queue policy
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/bounded_job_queue_test.cpp -o /tmp/desknx-bounded-job-queue-test
+          /tmp/desknx-bounded-job-queue-test
 
       - name: Test modal surface stack ownership and backdrop rules
         run: |
@@ -221,7 +226,7 @@ jobs:
         run: |
           c++ -std=c++17 -Iinclude tests/steamgriddb_client_test.cpp source/SteamGridDbClient.cpp $(pkg-config --cflags --libs libcurl) -o /tmp/desknx-steamgriddb-client-test
           /tmp/desknx-steamgriddb-client-test
-          c++ -std=c++17 -Isource tests/steamgriddb_cache_test.cpp source/SteamGridDbCache.cpp -o /tmp/desknx-steamgriddb-cache-test
+          c++ -std=c++17 -pthread -Isource tests/steamgriddb_cache_test.cpp source/SteamGridDbCache.cpp -o /tmp/desknx-steamgriddb-cache-test
           /tmp/desknx-steamgriddb-cache-test
 
       - name: Test signed Nextendo game catalog verification
