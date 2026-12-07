@@ -5188,9 +5188,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             auto controllerDescription=[&](int index) {
                 const auto& item=controllerStatusSnapshot.entries[
                     static_cast<std::size_t>(index)];
+                const std::string player=std::to_string(item.player);
+                if(config.style==1)
+                    return (languageRussian?"ИГРОК ":"PLAYER ")+player;
                 std::string name=desknx::widgets::controllers::typeName(
                     item.type,languageRussian);
-                if(dataA)name="P"+std::to_string(item.player)+"  "+name;
+                if(dataA||config.style==2)
+                    name="P"+player+"  "+name;
                 return name;
             };
             const std::string countText=std::to_string(view.count)+
@@ -5216,7 +5220,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     ?countText:statusLabel;
                 text(primary,left,r.y+35,2,statusColor,right);
                 std::string details;
-                for(int i=0;i<visibleCount&&i<2;++i) {
+                const int detailCount=std::min(visibleCount,
+                    metrics.visibleItems(config.itemCount));
+                for(int i=0;i<detailCount;++i) {
                     if(!details.empty())details+="  /  ";
                     details+=controllerDescription(i);
                 }
@@ -5232,10 +5238,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 };
                 ControllerCell cells[6]{};
                 int count=0;
-                if(view.handheldControls&&dataB) {
-                    cells[count++]={languageRussian?"РЕЖИМ":"MODE",handheldText,BLUE};
+                if(dataB) {
+                    cells[count++]={languageRussian?"РЕЖИМ":"MODE",handheldText,
+                        view.handheldControls?BLUE:MUTED};
                 }
-                for(int i=0;i<visibleCount&&count<6;++i) {
+                const int maxCells=std::max(1,std::min(6,
+                    metrics.visibleItems(config.itemCount)));
+                for(int i=0;i<visibleCount&&count<maxCells;++i) {
                     const auto& item=controllerStatusSnapshot.entries[
                         static_cast<std::size_t>(i)];
                     cells[count++]={languageRussian?"ИГРОК":"PLAYER",
@@ -5244,10 +5253,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 if(count==0) {
                     cells[count++]={languageRussian?"СОСТОЯНИЕ":"STATUS",
                         statusLabel,statusColor};
-                    if(!dataB) {
-                        cells[count++]={languageRussian?"ПОРТАТИВНЫЙ":"HANDHELD",
-                            view.handheldControls?"ON":"OFF",MUTED};
-                    }
+
                 }
                 const int columns=metrics.gridColumns;
                 const int rows=(count+columns-1)/columns;
