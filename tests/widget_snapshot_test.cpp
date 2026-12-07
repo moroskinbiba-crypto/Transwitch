@@ -30,6 +30,8 @@ int main() {
     assert(ready.usable() && ready.freshAt(1000, 100));
     assert(isTerminal(Availability::Empty));
 
+    ready.meta.availability = Availability::Offline;
+    assert(ready.usable() && ready.freshAt(1000, 100));
     ready.meta.availability = Availability::Stale;
     assert(ready.usable() && !ready.fresh());
     assert(ready.staleAt(1000, 1000));
