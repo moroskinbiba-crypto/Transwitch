@@ -166,6 +166,8 @@ bool SteamGridDbCache::saveArtworkFromFile(std::uint64_t id,ArtworkKind kind,con
  return writeMeta(metadataPath(id),m);
 }
 bool SteamGridDbCache::clearArtwork(std::uint64_t id,ArtworkKind kind){
+ std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
+ if(!artworkLock.owns_lock())return false;
  std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
  if(!id)return false;Meta m;readMeta(metadataPath(id),m);bool removed=std::remove(pathFor(id,kind).c_str())==0;
  if(kind==ArtworkKind::Hero){m.hero=false;m.heroId=0;}else if(kind==ArtworkKind::Grid){m.grid=false;m.gridId=0;}
