@@ -269,6 +269,10 @@ private:
 
     void sampleBattery(Snapshot& out, bool& psmReady,
                        Uint32& nextPsmRetry, Uint32 now) {
+        // A failed service initialization must invalidate the previous reading.
+        // Otherwise a recovered/resumed system can keep showing old charge data.
+        out.battery = -1;
+        out.chargerType = -1;
         if (!psmReady && static_cast<Sint32>(now - nextPsmRetry) >= 0) {
             psmReady = R_SUCCEEDED(psmInitialize());
             nextPsmRetry = now + 5000;
