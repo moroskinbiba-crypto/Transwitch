@@ -31,10 +31,10 @@ This was a queue-priority defect, not an unbounded-memory defect: the queue had 
 
 ## SD lifecycle boundary confirmed
 
-- The shared storage control plane currently initializes its mounted state from the startup `statvfs("sdmc:/")` probe.
-- The current native main loop does not perform periodic SD hot-plug detection, and the SteamGridDB cache/service is not directly gated by the storage mount generation.
-- This PR does not add a periodic probe or automatic remount: doing so safely requires a dedicated storage-monitor lifecycle and cancellation contract for every SD-backed worker, not a render-loop `statvfs` call.
-- Treat SD removal/reinsertion during an active SteamGridDB transfer as an outstanding hardware/lifecycle risk until that follow-up is implemented and tested.
+- The shared storage control plane initializes its mounted state from the startup `statvfs("sdmc:/")` probe and uses mount generations for serialized persistence commits.
+- Storage free-space telemetry independently polls `statvfs` every 10 seconds on a background worker, but it only updates the telemetry snapshot; it does not currently update the storage control plane or trigger remount/recovery.
+- SteamGridDB cache reads/writes and other SD-backed workers are not yet uniformly gated by mount generation. A removed card can therefore cause individual file operations to fail while the UI still holds stale mounted-state assumptions.
+- This PR does not add periodic remounting. Safe recovery requires a dedicated storage-monitor lifecycle and cancellation/epoch contract for every SD-backed worker, not merely reusing the telemetry poll.
 
 ## Remaining audit areas
 
