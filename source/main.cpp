@@ -8897,8 +8897,11 @@ void touchInput(const SDL_Event&e) {
             !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::Favorites);
         const bool chooseWorkspace=modalListTouchMode==ModalListTouchMode::WorkspacePicker&&
             !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::WorkspacePicker);
+        const bool chooseMedia=modalListTouchMode==ModalListTouchMode::MediaPicker&&
+            !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::MediaPicker);
         const int removeIndex=modalListTouchStartIndex;
         const int workspaceIndex=modalListTouchStartIndex;
+        const int mediaIndex=modalListTouchStartIndex;
         modalListTouchTracking=false;
         modalListTouchMoved=false;
         modalListTouchMode=ModalListTouchMode::None;
@@ -8906,6 +8909,12 @@ void touchInput(const SDL_Event&e) {
             const int rx=static_cast<int>(e.tfinger.x*SW),ry=static_cast<int>(e.tfinger.y*SH);
             const int released=desknx::ui::WorkspacePickerLayout::indexAt(rx,ry,workspacePickerOffset,static_cast<int>(desks.size()));
             if(released==workspaceIndex)selectWorkspace(workspaceIndex);
+        }
+        if(chooseMedia) {
+            const int rx=static_cast<int>(e.tfinger.x*SW),ry=static_cast<int>(e.tfinger.y*SH);
+            const int released=desknx::ui::MediaPickerLayout::indexAt(
+                rx,ry,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
+            if(released==mediaIndex)applyMediaPickerSelection(mediaIndex);
         }
         if(removeFavorite) {
             favoritesView=favoriteTiles();
@@ -8946,6 +8955,20 @@ void touchInput(const SDL_Event&e) {
                 const int pickerSteps=delta/desknx::ui::WorkspacePickerLayout::RowStep;
                 workspacePickerIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
                 workspacePickerOffset=desknx::ui::WorkspacePickerLayout::offsetForSelection(workspacePickerIndex,workspacePickerOffset,count);
+            } else if(modalListTouchMode==ModalListTouchMode::MediaPicker&&
+                      gSurfaceManager.isTop(SurfaceId::MediaPicker)) {
+                const int count=static_cast<int>(mediaPickerEntries.size());
+                const int pickerSteps=delta/desknx::ui::MediaPickerLayout::RowStep;
+                mediaPickerIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
+                mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+                    mediaPickerIndex,mediaPickerOffset,count);
+            } else if(modalListTouchMode==ModalListTouchMode::Nextendo&&
+                      gSurfaceManager.isTop(SurfaceId::Nextendo)) {
+                const int count=static_cast<int>(nextendoPopularSnapshot().count);
+                const int pickerSteps=delta/desknx::ui::NextendoLayout::RowStep;
+                nextendoSelected=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
+                nextendoOffset=desknx::ui::NextendoLayout::offsetForSelection(
+                    nextendoSelected,nextendoOffset,count);
             }
         }
         return;
