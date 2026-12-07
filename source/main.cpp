@@ -5897,7 +5897,7 @@ void drawScreen() {
     if(gSurfaceManager.contains(SurfaceId::WorkspaceMenu)) {
 
         modalCard(340,176,600,370,Color{18,25,37,255},Color{255,255,255,26});
-        textRole("WORKSPACE OPTIONS",390,194,desknx::ui::TextRole::Heading,WHITE,900);
+        textRole(languageRussian?"ПАРАМЕТРЫ РАБОЧЕГО СТОЛА":"WORKSPACE OPTIONS",390,194,desknx::ui::TextRole::Heading,WHITE,900);
         const Workspace& current=desks[static_cast<size_t>(deskIndex)];
         const bool canMoveTile=editing&&itemAt(current,selectedX,selectedY)>=0;
         const char* actions[]={
@@ -5926,8 +5926,8 @@ void drawScreen() {
 
         modalCard(300,104,680,520,Color{17,24,36,255},Color{255,255,255,28});
         const Workspace& desk=desks[static_cast<size_t>(deskIndex)];
-        textRole("CUSTOMIZE DESKTOP",344,130,desknx::ui::TextRole::Heading,WHITE,930);
-        text(desk.name+"  /  PERSONAL APPEARANCE",346,168,1,MUTED,930);
+        textRole(languageRussian?"НАСТРОЙКА РАБОЧЕГО СТОЛА":"CUSTOMIZE DESKTOP",344,130,desknx::ui::TextRole::Heading,WHITE,930);
+        text(desk.name+(languageRussian?"  /  ОФОРМЛЕНИЕ":"  /  PERSONAL APPEARANCE"),346,168,1,MUTED,930);
         const auto close=desknx::ui::WorkspaceAppearanceLayout::closeButton;
         roundRect(close.x,close.y,close.width,close.height,10,Color{54,57,66,255});
         text(languageRussian?"B НАЗАД":"B BACK",close.x+12,close.y+16,1,WHITE,close.x+close.width-8);
@@ -5980,7 +5980,7 @@ void drawScreen() {
         const auto& dialog=desknx::ui::WorkspaceAppearanceResetConfirmationLayout;
         modalCard(dialog.surface.x,dialog.surface.y,dialog.surface.width,dialog.surface.height,
             Color{24,27,38,255},Color{255,190,85,90},true);
-        text(languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ ЭТОГО РАБОЧЕГО СТОЛА?":"RESET THIS WORKSPACE'S APPEARANCE?",
+        text(languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ?":"RESET THIS WORKSPACE'S APPEARANCE?",
              dialog.surface.x+40,dialog.surface.y+34,2,WHITE,dialog.surface.x+dialog.surface.width-30);
         text(languageRussian?"Будут сброшены только фон, вписывание, подписи и акцент.":
              "Only this workspace's background, fit, title overlay and accent will reset.",
