@@ -571,3 +571,9 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Secondary fingers are ignored until the owning finger releases.
 - Focus/background cleanup now releases the global pointer owner as well as local gesture state.
 - Gesture-specific capture checks remain as a second line of defense for stateful gestures.
+
+
+## 2026-12-07 — Stage 9, increment 11: restore dock render-count alias
+
+- The native target build caught one remaining draw-loop reference to the shared workspace-tab count after removing the old duplicated toolbar constants.
+- Kept the single source of truth in WorkspaceDockLayout and restored only the small local render-loop alias that consumes it.

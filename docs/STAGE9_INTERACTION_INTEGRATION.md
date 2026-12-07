@@ -143,3 +143,8 @@ Implemented:
 - All other finger-down/motion/up events are ignored while another finger owns the pointer.
 - The owner is released on matching finger-up and on focus/background transitions.
 - Per-surface gesture ownership remains in place as a defensive check for long-running gestures and stale state.
+
+
+## Increment 11 — dock render-count compile correction
+
+The primary header refactor removed several legacy constants, but the workspace dock painter still referenced the local `VisibleDeskTabs` name. The compiler caught the stale use. The name is now restored as an alias of `WorkspaceDockLayout::VisibleTabCount`, so there is still only one authoritative value.
