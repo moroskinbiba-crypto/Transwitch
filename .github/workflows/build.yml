@@ -2,10 +2,10 @@ name: Build DeskNX
 
 on:
   push:
-    branches: [ main, master, "preview/**", "ux-stage-*", "stage10/**" ]
+    branches: [ main, master, "preview/**", "ux-stage-*", "stage10/**", "stage11/**", "implementation/**" ]
   workflow_dispatch:
   pull_request:
-    branches: [ main, master, "ux-stage-*" ]
+    branches: [ main, master, "ux-stage-*", "stage10/**", "stage11/**", "implementation/**" ]
 
 permissions:
   contents: read
