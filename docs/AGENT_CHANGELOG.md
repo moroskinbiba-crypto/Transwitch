@@ -524,3 +524,11 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Added a Count sentinel and rejected sentinel/malformed IDs before they can enter the stack or take input ownership.
 - Strengthened the stack test to guard the declared inventory and invalid IDs.
 - Corrected the Power Menu geometry regression to test actual rectangle separation rather than only non-containment.
+
+
+## 2026-12-07 — Stage 9, increment 5: focus/background lifecycle
+
+- Added safe cleanup for pointer captures on SDL window focus loss and app background transitions.
+- If a touch-driven tile drag was already applied in memory, its current valid location is saved instead of silently rolled back.
+- Other gesture captures and double-tap candidates are cleared to prevent stale actions after resume.
+- Reset held-stick repeat timing so resuming with a held direction cannot cause an immediate burst of navigation.

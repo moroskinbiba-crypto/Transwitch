@@ -76,3 +76,17 @@ Implemented:
 - Rejected the Count sentinel and malformed enum values before they can enter the stack or take focus.
 - Strengthened the existing stack regression test.
 - Corrected the Power Menu geometry test so it asserts actual rectangle separation rather than only non-containment.
+
+
+## Increment 5 — focus/background lifecycle
+
+Pointer-release events are not guaranteed to arrive across every application focus or background transition. A lost release could leave a gesture owner active even while the screen was visible again. A tile drag is special: the model may already have moved the tile before the release arrives, so simply clearing flags could leave the current layout unsaved.
+
+Implemented:
+- On SDL window focus loss or app background entry, all pointer captures are retired before normal input resumes.
+- If a touch-driven tile drag has already changed the layout, its current valid placement is committed through the existing save path; it is not silently reverted.
+- Catalogue double-tap and workspace dock double-tap candidates are cleared so a tap before suspension cannot combine with one after resume.
+- Held analog-stick navigation/repeat timing is reset against the currently held stick state, avoiding a synthetic navigation burst when the app returns.
+- Controller-driven drag state is not modified by a pointer focus-loss event.
+
+This lifecycle path is covered by the native compile and the same host input-ownership tests; target sleep/wake remains a physical-device acceptance check.

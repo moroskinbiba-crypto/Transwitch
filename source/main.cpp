@@ -421,6 +421,8 @@ int recentIndex=0, recentOffset=0, systemMenuIndex=0, appSettingsIndex=0, appSet
 bool resetAppearancePrompt=false;
 int resetAppearanceFocus=1;
 bool workspaceSettingsReturnToLauncher=false;
+// Focus loss invalidates held-stick repeat state on the next controller poll.
+bool gInputFocusResetPending=false;
 bool nextendoOpen=false;
 int nextendoSelected=0,nextendoOffset=0;
 bool quickSettingsOpen=false;
@@ -7194,6 +7196,52 @@ bool finishTileDrag(const char* message="POSITION SAVED") {
     if(saved&&message&&*message)setStatus(message);
     return saved;
 }
+
+void cancelTouchCapturesForFocusLoss() {
+    // A tile may already have moved in memory during the drag. Commit the
+    // current, collision-checked location rather than rolling it back silently.
+    if(touchDragging&&dragging) {
+        (void)finishTileDrag(nullptr);
+    } else {
+        touchPressActive=false;
+        touchPressFingerId=0;
+        touchDragOffsetX=touchDragOffsetY=0;
+        touchDragTabStart=-1;
+        touchDragging=false;
+    }
+
+    catalogueTouchActive=false;
+    catalogueTouchMoved=false;
+    catalogueTouchFingerId=0;
+    catalogueTouchStartY=0;
+    catalogueTouchRow=0;
+    lastCatalogueTap=-1;
+
+    modalListTouchTracking=false;
+    modalListTouchMoved=false;
+    modalListTouchFingerId=0;
+    modalListTouchStartX=modalListTouchStartY=modalListTouchStartIndex=0;
+    modalListTouchMode=ModalListTouchMode::None;
+
+    settingsTouchTracking=false;
+    settingsTouchMoved=false;
+    settingsTouchFingerId=0;
+    settingsTouchStartX=settingsTouchStartY=settingsTouchStartLocal=0;
+    settingsTouchSetting=-1;
+    settingsTouchMode=SettingsTouchMode::None;
+
+    steamGridDbTouchTracking=false;
+    steamGridDbTouchDragged=false;
+    steamGridDbTouchFingerId=0;
+    steamGridDbTouchStartX=steamGridDbTouchStartY=0;
+
+    // Avoid interpreting a post-resume tap as the second half of a double tap
+    // or a dock rename gesture. The first deliberate tap after resume is fresh.
+    lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
+    lastHomeTapTick=0;
+    lastWorkspaceTabTap=-1;
+    gInputFocusResetPending=true;
+}
 void updateCursor(int dx,int dy) {
     if(desks.empty() || (dx==0 && dy==0)) return;
     const Workspace& desk=desks[static_cast<size_t>(deskIndex)];
@@ -10281,6 +10329,7 @@ int main(int,char**) {
         if(leftStick.y > StickThreshold)stickDirections|=HidNpadButton_Up;
         else if(leftStick.y < -StickThreshold)stickDirections|=HidNpadButton_Down;
         static u64 previousStickDirections=0;
+        if(gInputFocusResetPending)previousStickDirections=stickDirections;
         const u64 newlyPressedStickDirections=stickDirections&~previousStickDirections;
         previousStickDirections=stickDirections;
         const u64 keys=buttonDown|newlyPressedStickDirections;
@@ -10292,6 +10341,12 @@ int main(int,char**) {
             static u64 lastHeldDirs = 0;
             const u64 held = padGetButtons(&pad)|stickDirections;
             const u64 dirs = HidNpadButton_Left|HidNpadButton_Right|HidNpadButton_Up|HidNpadButton_Down;
+            if(gInputFocusResetPending) {
+                holdStart=SDL_GetTicks();
+                lastRepeat=holdStart;
+                lastHeldDirs=held&dirs;
+                gInputFocusResetPending=false;
+            }
             // Navigation modals handle directional input themselves; keep key
             // repeat active in the library, recent list and power menu. The
             // destructive workspace-confirmation prompt remains single-shot.
@@ -10328,7 +10383,21 @@ int main(int,char**) {
                 :"FONT REJECTED — PREVIOUS FONT RESTORED",4500);
         }
         const Uint64 touchInputStarted=SDL_GetPerformanceCounter();
-        SDL_Event event;while(SDL_PollEvent(&event)){if(event.type==SDL_QUIT){appletRequestExitToSelf();running=false;}else touchInput(event);}
+        SDL_Event event;
+        while(SDL_PollEvent(&event)) {
+            if(event.type==SDL_QUIT) {
+                appletRequestExitToSelf();
+                running=false;
+            } else if((event.type==SDL_WINDOWEVENT&&
+                       event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) ||
+                      event.type==SDL_APP_WILLENTERBACKGROUND) {
+                // Some platform transitions may not deliver the matching
+                // finger-up. Retire pointer ownership before input resumes.
+                cancelTouchCapturesForFocusLoss();
+            } else {
+                touchInput(event);
+            }
+        }
         const Uint64 touchInputFinished=SDL_GetPerformanceCounter();
         const double inputMs=performanceFrequency>0
             ?static_cast<double>((controllerInputFinished-controllerInputStarted)+
