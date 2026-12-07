@@ -5216,7 +5216,8 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const std::string ageValue=source.updatedAtMs!=0&&networkNow>=source.updatedAtMs
                 ?std::to_string((networkNow-source.updatedAtMs)/1000u)+"s"
                 :"N/A";
-            widgetHeader(desknx::ui::IconId::Network,statusLong,r.y+9);
+            widgetHeader(desknx::ui::IconId::Network,
+                languageRussian?"СЕТЬ":"NETWORK STATUS",r.y+9);
             if(compact) {
                 textCentered(statusShort,center,metrics.clampY(bodyTop+8,18),
                     2,statusColor,left,right);
