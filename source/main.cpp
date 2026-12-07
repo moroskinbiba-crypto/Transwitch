@@ -8977,15 +8977,23 @@ void touchInput(const SDL_Event&e) {
         if(e.type==SDL_FINGERDOWN) {
             const int x=static_cast<int>(e.tfinger.x*SW);
             const int y=static_cast<int>(e.tfinger.y*SH);
-            if(x>=920&&x<=1020&&y>=100&&y<=152) {
+            if(desknx::ui::NextendoLayout::closeButton.contains(x,y)) {
                 nextendoOpen=false;
-            } else if(x>=270&&x<=490&&y>=582&&y<=620) {
+            } else if(desknx::ui::NextendoLayout::clientIdButton.contains(x,y)) {
                 editNextendoClientId();
-            } else if(y>=180&&y<540) {
-                const int row=(y-180)/36;
-                const auto popular=nextendoPopularSnapshot();
-                if(row>=0&&static_cast<std::size_t>(row)<popular.count)
-                    nextendoSelected=row;
+            } else {
+                const int index=desknx::ui::NextendoLayout::indexAt(
+                    x,y,nextendoOffset,static_cast<int>(nextendoPopularSnapshot().count));
+                if(index>=0) {
+                    nextendoSelected=index;
+                    modalListTouchTracking=true;
+                    modalListTouchMoved=false;
+                    modalListTouchFingerId=e.tfinger.fingerId;
+                    modalListTouchStartX=x;
+                    modalListTouchStartY=y;
+                    modalListTouchStartIndex=index;
+                    modalListTouchMode=ModalListTouchMode::Nextendo;
+                }
             }
         }
         return;
@@ -9220,18 +9228,28 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::MediaPicker)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=930&&x<=1022&&y>=86&&y<=120) {
+        if(desknx::ui::MediaPickerLayout::backButton.contains(x,y)) {
             mediaPickerBack();
-        } else if(mediaPickerType==MediaPickerType::WorkspaceBackground &&
-                  x>=782&&x<=914&&y>=86&&y<=120) {
+        } else if(mediaPickerType==MediaPickerType::WorkspaceBackground&&
+                  desknx::ui::MediaPickerLayout::albumButton.contains(x,y)) {
             mediaPickerDirectory=mediaPickerDirectory.compare(
                 0,std::string(ALBUM_ROOT).size(),ALBUM_ROOT)==0
                 ?std::string(MEDIA_ROOT):std::string(ALBUM_ROOT);
             mediaPickerIndex=mediaPickerOffset=0;
             refreshMediaPicker();
-        } else if(x>=260&&x<=1020&&y>=166&&y<574) {
-            const int row=(y-166)/34;
-            applyMediaPickerSelection(mediaPickerOffset+row);
+        } else {
+            const int index=desknx::ui::MediaPickerLayout::indexAt(
+                x,y,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
+            if(index>=0) {
+                mediaPickerIndex=index;
+                modalListTouchTracking=true;
+                modalListTouchMoved=false;
+                modalListTouchFingerId=e.tfinger.fingerId;
+                modalListTouchStartX=x;
+                modalListTouchStartY=y;
+                modalListTouchStartIndex=index;
+                modalListTouchMode=ModalListTouchMode::MediaPicker;
+            }
         }
         return;
     }
