@@ -60,6 +60,10 @@ public:
                 tile.title = "Network Status";
                 tile.data = "network-status";
                 break;
+            case model::Kind::ControllerStatus:
+                tile.title = "Controller Status";
+                tile.data = "controller-status";
+                break;
             default:
                 tile.title = "Widget";
                 tile.data.clear();
