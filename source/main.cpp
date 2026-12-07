@@ -8947,9 +8947,12 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERMOTION&&modalListTouchTracking&&
        e.tfinger.fingerId==modalListTouchFingerId) {
+        const int x=static_cast<int>(e.tfinger.x*SW);
         const int y=static_cast<int>(e.tfinger.y*SH);
         const int delta=modalListTouchStartY-y;
-        if(std::abs(delta)>=14)modalListTouchMoved=true;
+        const int horizontalDelta=modalListTouchStartX-x;
+        if(std::abs(delta)>=14||std::abs(horizontalDelta)>=14)
+            modalListTouchMoved=true;
         if(modalListTouchMoved) {
             const int steps=delta/desknx::ui::ModalListLayout::RowStep;
             if(modalListTouchMode==ModalListTouchMode::Recent&&
@@ -9103,8 +9106,12 @@ void touchInput(const SDL_Event&e) {
            (e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
            e.tfinger.fingerId!=steamGridDbTouchFingerId)return;
         if(e.type==SDL_FINGERMOTION&&steamGridDbTouchTracking) {
+            const int x=static_cast<int>(e.tfinger.x*SW);
             const int y=static_cast<int>(e.tfinger.y*SH);
             const int delta=steamGridDbTouchStartY-y;
+            const int horizontalDelta=steamGridDbTouchStartX-x;
+            if(std::abs(delta)>=18||std::abs(horizontalDelta)>=18)
+                steamGridDbTouchDragged=true;
             if(steamGridDbPickerView==SteamGridDbPickerView::Matches&&
                desknx::ui::SteamGridDbLayout::matchRowAt(
                    steamGridDbTouchStartX,steamGridDbTouchStartY)>=0) {
