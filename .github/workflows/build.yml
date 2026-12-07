@@ -177,6 +177,16 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/shutdown_persistence_test.cpp -o /tmp/desknx-shutdown-persistence-test
           /tmp/desknx-shutdown-persistence-test
 
+      - name: Test Network Status state projection
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/network_widget_snapshot_test.cpp -o /tmp/desknx-network-widget-test
+          /tmp/desknx-network-widget-test
+
+      - name: Test Network Status persistence and defaults
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -Iprojects/DeskNXMenu/source tests/network_widget_model_test.cpp -o /tmp/desknx-network-widget-model-test
+          /tmp/desknx-network-widget-model-test
+
       - name: Test SD widget capacity and freshness rules
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/storage_widget_snapshot_test.cpp -o /tmp/desknx-storage-widget-test
