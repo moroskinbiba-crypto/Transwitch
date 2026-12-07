@@ -1,5 +1,6 @@
 #include "SteamGridDbService.hpp"
 #include "NetworkRuntime.hpp"
+#include <desknx/BoundedJobQueue.hpp>
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -45,11 +46,12 @@ bool SteamGridDbService::enqueue(Job job){
    else ++it;
   }
  }
- if(jobs_.size()>=MaxQueuedJobs){SDL_UnlockMutex(mutex_);return false;}
- jobs_.push_back(std::move(job));
- SDL_CondSignal(condition_);
+ const bool queued=desknx::jobs::enqueueWithMaintenancePriority(
+     jobs_,std::move(job),MaxQueuedJobs,
+     [](const Job& queuedJob){return queuedJob.type==JobType::Cleanup;});
+ if(queued)SDL_CondSignal(condition_);
  SDL_UnlockMutex(mutex_);
- return true;
+ return queued;
 }
 bool SteamGridDbService::search(std::uint64_t id,const std::string& title,
         const std::string& key,bool useSavedMapping){
