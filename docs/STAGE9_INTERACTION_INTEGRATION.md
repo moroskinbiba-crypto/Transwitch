@@ -90,3 +90,15 @@ Implemented:
 - Controller-driven drag state is not modified by a pointer focus-loss event.
 
 This lifecycle path is covered by the native compile and the same host input-ownership tests; target sleep/wake remains a physical-device acceptance check.
+
+
+## Increment 6 — parent/child navigation regression
+
+The surface inventory audit confirmed that all production surfaces participate in the same declared push/render order and that each blocking surface has controller and touch routing. The remaining weak point was regression depth for nested parent/child restoration: the existing stack test covered a couple of cases but not the common Settings and artwork-picker journeys.
+
+Implemented:
+- Expanded SurfaceManager host coverage for Settings → Media Picker → Settings.
+- Added Settings → Diagnostics → Settings.
+- Added Workspace Settings → Media Picker → Workspace Settings.
+- Added a standalone desktop → SteamGridDB → desktop dismissal case.
+- Added the SurfaceManager regression executable to the experimental HOME CI workflow. The native workflow already executes it.

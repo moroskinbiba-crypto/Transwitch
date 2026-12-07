@@ -62,6 +62,36 @@ int main() {
     assert(surfaces.push(SurfaceId::WorkspaceSettings, true, true, 174));
     assert(!surfaces.contains(SurfaceId::ResetWorkspaceAppearanceConfirmation));
     assert(surfaces.isTop(SurfaceId::WorkspaceSettings));
+    // Exercise the common parent/child flows as complete frame transitions.
+    // The parent remains visible underneath; closing the child restores the
+    // exact parent as the sole input owner on the next frame.
+    const auto verifyParentChildRoute=[&](SurfaceId parent,SurfaceId child) {
+        surfaces.beginFrame();
+        assert(surfaces.push(parent,true,true,174));
+        assert(surfaces.push(child,true,true,190));
+        assert(surfaces.contains(parent));
+        assert(surfaces.contains(child));
+        assert(surfaces.isTop(child));
+        surfaces.beginFrame();
+        assert(surfaces.push(parent,true,true,174));
+        assert(surfaces.contains(parent));
+        assert(!surfaces.contains(child));
+        assert(surfaces.isTop(parent));
+    };
+    verifyParentChildRoute(SurfaceId::LauncherSettings,SurfaceId::MediaPicker);
+    verifyParentChildRoute(SurfaceId::LauncherSettings,SurfaceId::Diagnostics);
+    verifyParentChildRoute(SurfaceId::WorkspaceSettings,SurfaceId::MediaPicker);
+
+    // Dismissing a picker opened from the desktop returns to a non-modal frame.
+    surfaces.beginFrame();
+    assert(surfaces.push(SurfaceId::EmptyDesktop,false,false,0));
+    assert(surfaces.push(SurfaceId::SteamGridDb,true,true,174));
+    assert(surfaces.isTop(SurfaceId::SteamGridDb));
+    surfaces.beginFrame();
+    assert(surfaces.push(SurfaceId::EmptyDesktop,false,false,0));
+    assert(surfaces.top()==nullptr);
+    assert(!surfaces.hasBlockingSurface());
+
     surfaces.beginFrame();
     assert(surfaces.size() == 0);
     assert(!surfaces.backdropActive());

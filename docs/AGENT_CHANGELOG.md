@@ -532,3 +532,10 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - If a touch-driven tile drag was already applied in memory, its current valid location is saved instead of silently rolled back.
 - Other gesture captures and double-tap candidates are cleared to prevent stale actions after resume.
 - Reset held-stick repeat timing so resuming with a held direction cannot cause an immediate burst of navigation.
+
+
+## 2026-12-07 — Stage 9, increment 6: parent/child navigation regression
+
+- Expanded SurfaceManager tests for Settings → Media Picker, Settings → Diagnostics and Workspace Settings → Media Picker.
+- Added an explicit desktop → SteamGridDB → desktop dismissal case.
+- Wired the shared surface-stack test into the experimental HOME workflow as well as the existing native workflow.
