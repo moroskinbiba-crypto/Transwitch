@@ -6925,7 +6925,7 @@ void drawScreen() {
             } else if(sgdb.assets.empty()) {
                 text(sgdb.message.empty()?(languageRussian?"ИЗОБРАЖЕНИЙ НЕТ":"NO ARTWORK FOUND"):sgdb.message,132,360,1,MUTED,466);
             } else {
-                text(languageRussian?"ДОСТУПНЫЕ ИЗОБРАЖЕНИЯ":"AVAILABLE IMAGES",132,260,1,BLUE,465);
+                text(languageRussian?"ДОСТУПНЫЕ ИЗОБРАЖЕНИЯ":"AVAILABLE IMAGES",132,254,1,BLUE,465);
                 const int count=std::min(desknx::ui::SteamGridDbLayout::AssetVisibleRows,
                     static_cast<int>(sgdb.assets.size())-steamGridDbAssetOffset);
                 for(int rowIndex=0;rowIndex<count;++rowIndex) {
@@ -6940,7 +6940,7 @@ void drawScreen() {
                     text(dimensions,row.x+17,row.y+16,1,selected?Color{255,255,255,255}:MUTED,row.x+104);
                     text(std::to_string(asset.score),row.x+260,row.y+16,1,selected?GREEN:MUTED,row.x+row.width-10);
                 }
-                text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,542,1,MUTED,470);
+                text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,552,1,MUTED,470);
             }
             sidePanelCard(510,238,662,316,Color{22,31,45,255},Color{255,255,255,18});
             if(steamGridDbPreviewTexture) {
@@ -9175,8 +9175,7 @@ void touchInput(const SDL_Event&e) {
                         if(desknx::ui::SteamGridDbLayout::cachedTypeRow(i).contains(x,y)) {
                             index=i;break;
                         }
-                    if(index>=0) {
-                    if(index!=steamGridDbKindIndex) {
+                    if(index>=0&&index!=steamGridDbKindIndex) {
                         steamGridDbKindIndex=index;
                         steamGridDbDestroyPreview();
                         if(gSteamGridDbService.cache().hasArtwork(steamGridDbCurrentTitleId,
@@ -9184,7 +9183,7 @@ void touchInput(const SDL_Event&e) {
                             steamGridDbPreviewLoadedPath=gSteamGridDbService.cache().pathFor(
                                 steamGridDbCurrentTitleId,steamGridDbCacheKind(index));
                     }
-                } else if(!steamGridDbOfflineFallback) {
+                } else {
                     const auto state=gSteamGridDbService.snapshot();
                     const int index=desknx::ui::SteamGridDbLayout::assetIndexAt(
                         x,y,steamGridDbAssetOffset,static_cast<int>(state.assets.size()));
