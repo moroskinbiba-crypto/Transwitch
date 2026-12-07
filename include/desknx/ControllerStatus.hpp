@@ -90,7 +90,20 @@ inline Presentation evaluate(const Snapshot& snapshot, std::uint64_t nowMs,
     return out;
 }
 
-inline const char* typeName(Type type) noexcept {
+inline const char* typeName(Type type, bool russian = false) noexcept {
+    if (russian) {
+        switch (type) {
+            case Type::ProController: return "ПРО-КОНТРОЛЛЕР";
+            case Type::JoyConPair: return "ПАРА JOY-CON";
+            case Type::JoyConLeft: return "ЛЕВЫЙ JOY-CON";
+            case Type::JoyConRight: return "ПРАВЫЙ JOY-CON";
+            case Type::GameCube: return "GAMECUBE";
+            case Type::Retro: return "РЕТРО-КОНТРОЛЛЕР";
+            case Type::Handheld: return "ПОРТАТИВНЫЕ КОНТРОЛЛЕРЫ";
+            case Type::Generic: return "КОНТРОЛЛЕР";
+            case Type::Unknown: default: return "НЕИЗВЕСТНО";
+        }
+    }
     switch (type) {
         case Type::ProController: return "PRO CONTROLLER";
         case Type::JoyConPair: return "JOY-CON PAIR";
