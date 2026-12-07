@@ -33,7 +33,7 @@ using desknx::model::Candidate;
 using desknx::model::Kind;
 constexpr size_t MaxItems = static_cast<size_t>(desknx::model::MaxItems);
 constexpr size_t GameReserve = 32;
-constexpr size_t WidgetReserve = 11;
+constexpr size_t WidgetReserve = 12;
 constexpr const char* CacheDir = "sdmc:/switch/DeskNX/cache";
 constexpr const char* IconsDir = "sdmc:/switch/DeskNX/cache/icons";
 constexpr const char* CacheFile = "sdmc:/switch/DeskNX/cache/catalogue.tsv";
@@ -658,6 +658,7 @@ bool EnsureBuiltinWidgets(std::vector<Candidate>& items) {
         {Kind::GameLibrary, "Game Library widget", 2, 2, 9},
         {Kind::QuickSettings, "Quick settings", 2, 2, 10},
         {Kind::NetworkStatus, "Network status", 2, 1, 11},
+        {Kind::ControllerStatus, "Controller status", 2, 1, 2},
     };
     bool changed = false;
     for (const auto& spec : widgets) {
