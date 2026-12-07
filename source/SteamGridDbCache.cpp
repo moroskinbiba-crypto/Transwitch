@@ -138,7 +138,12 @@ std::string SteamGridDbCache::selectedPath(std::uint64_t id)const{
  return p;
 }
 std::uint64_t SteamGridDbCache::mappedGameId(std::uint64_t id)const{
- std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);Meta m;return readMeta(metadataPath(id),m)?m.gameId:0;}
+ // A prune can remove the title directory while the service worker reads its
+ // saved mapping. Join the same read/write lease used by artwork operations.
+ std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
+ std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
+ Meta m;return readMeta(metadataPath(id),m)?m.gameId:0;
+}
 bool SteamGridDbCache::saveGameMapping(std::uint64_t id,std::uint64_t gameId,const std::string& name){
  std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
  std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
