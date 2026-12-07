@@ -45,6 +45,7 @@
 #include "WorkspaceBackgroundCache.hpp"
 #include "SteamGridDbService.hpp"
 #include "desknx/WidgetConfig.hpp"
+#include <desknx/StorageStats.hpp>
 #include "SvgIconCache.hpp"
 #include "VisualEngine.hpp"
 #include "UiComponents.hpp"
@@ -383,7 +384,6 @@ uint64_t sdFreeBytes=0, sdTotalBytes=0;
 uint64_t processRamUsed=0,processRamTotal=0;
 size_t installedGameCount=0,installedHomebrewCount=0;
 bool storageStatsAvailable=false,storageStatsFresh=false,processRamStatsAvailable=false;
-Uint64 storageStatsUpdatedAt=0,storageStatsMountGeneration=0;
 Uint32 lastStorageUpdate=0;
 SDL_Thread* storageStatsThread=nullptr;
 SDL_mutex* storageStatsMutex=nullptr;
@@ -4049,8 +4049,6 @@ void refreshStorageStats() {
     mountGeneration=backgroundStorageMountGeneration;
     if(storageStatsMutex)SDL_UnlockMutex(storageStatsMutex);
 
-    storageStatsMountGeneration=mountGeneration;
-    storageStatsUpdatedAt=updatedAt;
     const Uint64 now=SDL_GetTicks64();
     const bool sameMount=mountGeneration==gStorageControlPlane.mountGeneration();
     storageStatsAvailable=available&&sameMount&&sdTotalBytes>0&&sdFreeBytes<=sdTotalBytes;
@@ -4770,7 +4768,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         } else if(t.kind==Kind::Storage) {
             const uint64_t used=sdTotalBytes>sdFreeBytes?sdTotalBytes-sdFreeBytes:0;
             const int percentUsed=storageStatsAvailable
-                ?static_cast<int>(std::min<uint64_t>(100,(used*100)/std::max<uint64_t>(1,sdTotalBytes)))
+                ?desknx::widgets::storage::percentUsed(sdTotalBytes,sdFreeBytes)
                 :-1;
             const int percent=dataA&&percentUsed>=0?100-percentUsed:percentUsed;
             char usedText[48]{},totalText[48]{};
