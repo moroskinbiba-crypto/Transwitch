@@ -47,6 +47,7 @@
 #include "desknx/WidgetConfig.hpp"
 #include <desknx/StorageStats.hpp>
 #include <desknx/NetworkStatus.hpp>
+#include <desknx/ControllerStatus.hpp>
 #include "SvgIconCache.hpp"
 #include "VisualEngine.hpp"
 #include "UiComponents.hpp"
@@ -447,6 +448,7 @@ bool quickAirplaneAvailable=false,quickWifiAvailable=false,quickBluetoothAvailab
 NifmInternetConnectionType quickConnectionType=NifmInternetConnectionType_WiFi;
 desknx::widgets::network::ConnectionState quickInternetConnectionState=
     desknx::widgets::network::ConnectionState::Unknown;
+desknx::widgets::controllers::Snapshot controllerStatusSnapshot{};
 Uint64 quickSettingsDataUpdatedAt=0;
 float quickBrightness=0.5f;
 unsigned quickWifiStrength=0;
@@ -513,6 +515,7 @@ void setStatus(const std::string& s, Uint32 duration=2500) {
 void pumpSystemTelemetrySnapshot() {
     const SystemTelemetry::Snapshot snap=gSystemTelemetry.snapshot();
     if(snap.batteryUpdatedAt!=0) {
+        controllerStatusSnapshot=snap.controllerStatus;
         battery=snap.battery;
         batteryChargerType=snap.chargerType;
         joyconLeft=JoyconBatteryState{snap.left.connected,snap.left.level,snap.left.charging};
@@ -1969,6 +1972,7 @@ std::string typeName(Kind k) {
         case Kind::GameLibrary:return "WIDGET / GAME LIBRARY";
         case Kind::QuickSettings:return "WIDGET / QUICK SETTINGS";
         case Kind::NetworkStatus:return "WIDGET / NETWORK STATUS";
+        case Kind::ControllerStatus:return "WIDGET / CONTROLLER STATUS";
         case Kind::Unsupported:return "UNSUPPORTED";
     }
     return "ITEM";
@@ -5140,6 +5144,115 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     label(languageRussian?"САМЫЕ ПОПУЛЯРНЫЕ ИГРЫ":"TOP ONLINE GAMES",
                           r.y+r.h-18);
             }
+        } else if(t.kind==Kind::ControllerStatus) {
+            // The controller list is copied from the shared HID telemetry
+            // worker. This branch performs no HID service calls.
+            const auto view=desknx::widgets::controllers::evaluate(
+                controllerStatusSnapshot,SDL_GetTicks64());
+            widgetHeader(desknx::ui::IconId::Gamepad,
+                languageRussian?"КОНТРОЛЛЕРЫ":"CONTROLLERS",r.y+9);
+            const char* statusLabel="UNKNOWN";
+            Color statusColor=MUTED;
+            switch(view.state) {
+                case desknx::widgets::controllers::State::Loading:
+                    statusLabel=languageRussian?"ЗАГРУЗКА":"LOADING";
+                    break;
+                case desknx::widgets::controllers::State::Unavailable:
+                    statusLabel="N/A";
+                    break;
+                case desknx::widgets::controllers::State::Unknown:
+                    statusLabel=languageRussian?"НЕИЗВЕСТНО":"UNKNOWN";
+                    break;
+                case desknx::widgets::controllers::State::Stale:
+                    statusLabel=languageRussian?"УСТАРЕЛО":"STALE";
+                    break;
+                case desknx::widgets::controllers::State::Handheld:
+                    statusLabel=languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD";
+                    statusColor=GREEN;
+                    break;
+                case desknx::widgets::controllers::State::Empty:
+                    statusLabel=languageRussian?"НЕТ КОНТРОЛЛЕРОВ":"NO CONTROLLERS";
+                    break;
+                case desknx::widgets::controllers::State::Ready:
+                    statusLabel=languageRussian?"ПОДКЛЮЧЕНО":"CONNECTED";
+                    statusColor=GREEN;
+                    break;
+            }
+            const auto visibleCount=static_cast<int>(std::min<std::size_t>(
+                view.count,controllerStatusSnapshot.entries.size()));
+            auto controllerDescription=[&](int index) {
+                const auto& item=controllerStatusSnapshot.entries[
+                    static_cast<std::size_t>(index)];
+                std::string name=desknx::widgets::controllers::typeName(item.type);
+                if(dataA)name="P"+std::to_string(item.player)+"  "+name;
+                return name;
+            };
+            const std::string countText=std::to_string(view.count)+
+                (languageRussian?" ПОДКЛ.":" CONNECTED");
+            const std::string handheldText=view.handheldControls
+                ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
+                :(languageRussian?"НЕ АКТИВЕН":"NOT ACTIVE");
+            if(compact) {
+                textCentered(view.state==desknx::widgets::controllers::State::Ready
+                    ?std::to_string(view.count):statusLabel,center,
+                    metrics.clampY(bodyTop+8,18),2,statusColor,left,right);
+                label(view.state==desknx::widgets::controllers::State::Ready
+                    ?(languageRussian?"КОНТРОЛЛЕРОВ":"CONTROLLERS"):handheldText,
+                    r.y+r.h-18);
+            } else if(wide) {
+                const std::string primary=view.state==desknx::widgets::controllers::State::Ready
+                    ?countText:statusLabel;
+                text(primary,left,r.y+35,2,statusColor,right);
+                std::string details;
+                for(int i=0;i<visibleCount&&i<2;++i) {
+                    if(!details.empty())details+="  /  ";
+                    details+=controllerDescription(i);
+                }
+                if(details.empty())details=handheldText;
+                text(details,left,r.y+72,1,MUTED,right);
+                if(banner3&&view.state==desknx::widgets::controllers::State::Stale)
+                    label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
+            } else {
+                struct ControllerCell {
+                    std::string name;
+                    std::string value;
+                    Color color;
+                };
+                ControllerCell cells[6]{};
+                int count=0;
+                if(view.handheldControls&&dataB) {
+                    cells[count++]={languageRussian?"РЕЖИМ":"MODE",handheldText,BLUE};
+                }
+                for(int i=0;i<visibleCount&&count<6;++i) {
+                    const auto& item=controllerStatusSnapshot.entries[
+                        static_cast<std::size_t>(i)];
+                    cells[count++]={languageRussian?"ИГРОК":"PLAYER",
+                        controllerDescription(i),GREEN};
+                }
+                if(count==0) {
+                    cells[count++]={languageRussian?"СОСТОЯНИЕ":"STATUS",
+                        statusLabel,statusColor};
+                    if(!dataB) {
+                        cells[count++]={languageRussian?"ПОРТАТИВНЫЙ":"HANDHELD",
+                            view.handheldControls?"ON":"OFF",MUTED};
+                    }
+                }
+                const int columns=metrics.gridColumns;
+                const int rows=(count+columns-1)/columns;
+                const int gap=6;
+                const int cellW=std::max(1,(right-left-gap*(columns-1))/columns);
+                const int cellH=std::max(32,(bottom-bodyTop-gap*(rows-1))/rows);
+                for(int i=0;i<count;++i) {
+                    const int col=i%columns,row=i/columns;
+                    const int x=left+col*(cellW+gap);
+                    const int y=bodyTop+row*(cellH+gap);
+                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                    text(cells[i].name,x+7,y+6,1,MUTED,x+cellW-5);
+                    text(cells[i].value,x+7,y+cellH/2-1,1,cells[i].color,x+cellW-5);
+                }
+                if(view.state==desknx::widgets::controllers::State::Stale)
+                    label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
+            }
         } else if(t.kind==Kind::NetworkStatus) {
             // A NetworkStatus tile is a read-only projection of the shared
             // SystemTelemetry snapshot. No NIFM/SetSys calls happen here.
@@ -5546,7 +5659,8 @@ void drawScreen() {
     gWorkspaceBackgroundCache.beginFrame();
     gFontRenderer.beginFrame();
     std::uint32_t telemetryDemand=0;
-    if(hasWidgetKind(Kind::Battery))telemetryDemand|=SystemTelemetry::BatteryDemand;
+    if(hasWidgetKind(Kind::Battery)||hasWidgetKind(Kind::ControllerStatus))
+        telemetryDemand|=SystemTelemetry::BatteryDemand;
     if(hasWidgetKind(Kind::System))telemetryDemand|=SystemTelemetry::SystemDemand;
     if(hasWidgetKind(Kind::QuickSettings)||hasWidgetKind(Kind::NetworkStatus)||quickSettingsOpen)
         telemetryDemand|=SystemTelemetry::QuickSettingsDemand;
@@ -7661,6 +7775,7 @@ bool isWidgetKind(Kind kind) {
         case Kind::Recent: case Kind::Storage: case Kind::Calendar:
         case Kind::Nextendo: case Kind::Favorites: case Kind::GameLibrary:
         case Kind::QuickSettings: case Kind::NetworkStatus:
+        case Kind::ControllerStatus:
             return true;
         default:return false;
     }
@@ -7701,6 +7816,7 @@ std::string widgetEditorStyleLabel(Kind kind,int style) {
         case Kind::GameLibrary:return style==0?"LIST":style==1?"COVER STRIP":"COMPACT";
         case Kind::QuickSettings:return style==0?"TOGGLE GRID":style==1?"COMPACT GRID":"STATUS GRID";
         case Kind::NetworkStatus:return style==0?"CONNECTION STATUS":style==1?"SIGNAL FIRST":"DETAILS";
+        case Kind::ControllerStatus:return style==0?"CONNECTED FIRST":style==1?"BATTERY FIRST":"DETAILS";
         default:return generic[std::max(0,std::min(2,style))];
     }
 }
@@ -7718,6 +7834,7 @@ std::string widgetEditorDataLabel(unsigned bit) {
             return bit==0?"RECENT FIRST":bit==1?"SHOW COVER ICONS":"RANDOM GAME ON OPEN";
         case Kind::QuickSettings: return bit==0?"SHOW BRIGHTNESS":"SHOW NETWORK STATE";
         case Kind::NetworkStatus: return bit==0?"SHOW WI-FI SIGNAL":"SHOW LINK / AIRPLANE STATE";
+        case Kind::ControllerStatus: return bit==0?"SHOW PLAYER NUMBERS":"SHOW HANDHELD STATUS";
         default:return bit==0?"DATA A":"DATA B";
     }
 }
