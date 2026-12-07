@@ -340,7 +340,7 @@ std::vector<std::string> favoriteTitleIds;
 std::vector<Tile> favoritesView;
 bool favoritesOpen=false, recentGamesOnly=false, gameLibraryMode=false;
 int favoritesIndex=0, favoritesOffset=0;
-enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite, WorkspacePicker };
+enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite, WorkspacePicker, MediaPicker, Nextendo };
 enum class SettingsTouchMode : std::uint8_t { None, Row, Decrease, Increase };
 bool settingsTouchTracking=false,settingsTouchMoved=false;
 SDL_FingerID settingsTouchFingerId=0;
@@ -420,7 +420,7 @@ bool resetAppearancePrompt=false;
 int resetAppearanceFocus=1;
 bool workspaceSettingsReturnToLauncher=false;
 bool nextendoOpen=false;
-int nextendoSelected=0;
+int nextendoSelected=0,nextendoOffset=0;
 bool quickSettingsOpen=false;
 int quickSettingsIndex=0;
 bool quickSettingsSnapshotLoaded=false;
@@ -1426,8 +1426,8 @@ void refreshMediaPicker() {
         });
     mediaPickerIndex=std::max(0,std::min(mediaPickerIndex,
         std::max(0,static_cast<int>(mediaPickerEntries.size())-1)));
-    mediaPickerOffset=std::max(0,std::min(mediaPickerOffset,
-        std::max(0,static_cast<int>(mediaPickerEntries.size())-12)));
+    mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+        mediaPickerIndex,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
     desknx::diag::Write("media","picker_scan_complete",
         "path=%s entries=%zu elapsed_ms=%llu",
         mediaPickerDirectory.c_str(),mediaPickerEntries.size(),
@@ -2240,7 +2240,8 @@ void steamGridDbMoveAsset(int direction) {
     const int next=((state.selectedAsset+direction)%count+count)%count;
     if(gSteamGridDbService.selectAsset(next)) {
         if(next<steamGridDbAssetOffset)steamGridDbAssetOffset=next;
-        if(next>=steamGridDbAssetOffset+7)steamGridDbAssetOffset=next-6;
+        if(next>=steamGridDbAssetOffset+desknx::ui::SteamGridDbLayout::AssetVisibleRows)
+            steamGridDbAssetOffset=next-desknx::ui::SteamGridDbLayout::AssetVisibleRows+1;
     }
 }
 void steamGridDbRestoreSystem() {
