@@ -26,6 +26,7 @@ enum class SurfaceId : std::uint8_t {
     SteamGridDb,
     QuickSettings,
     ResetAppearanceConfirmation,
+    ResetWorkspaceAppearanceConfirmation,
 };
 
 struct SurfaceEntry {
