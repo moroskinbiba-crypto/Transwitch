@@ -5183,15 +5183,22 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             auto controllerDescription=[&](int index) {
                 const auto& item=controllerStatusSnapshot.entries[
                     static_cast<std::size_t>(index)];
-                std::string name=desknx::widgets::controllers::typeName(item.type);
+                std::string name=desknx::widgets::controllers::typeName(
+                    item.type,languageRussian);
                 if(dataA)name="P"+std::to_string(item.player)+"  "+name;
                 return name;
             };
             const std::string countText=std::to_string(view.count)+
                 (languageRussian?" ПОДКЛ.":" CONNECTED");
-            const std::string handheldText=view.handheldControls
-                ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
-                :(languageRussian?"НЕ АКТИВЕН":"NOT ACTIVE");
+            const bool handheldKnown=
+                view.state==desknx::widgets::controllers::State::Ready||
+                view.state==desknx::widgets::controllers::State::Handheld||
+                view.state==desknx::widgets::controllers::State::Empty;
+            const std::string handheldText=!handheldKnown
+                ?"N/A"
+                :(view.handheldControls
+                    ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
+                    :(languageRussian?"НЕ АКТИВЕН":"NOT ACTIVE"));
             if(compact) {
                 textCentered(view.state==desknx::widgets::controllers::State::Ready
                     ?std::to_string(view.count):statusLabel,center,
@@ -7816,7 +7823,7 @@ std::string widgetEditorStyleLabel(Kind kind,int style) {
         case Kind::GameLibrary:return style==0?"LIST":style==1?"COVER STRIP":"COMPACT";
         case Kind::QuickSettings:return style==0?"TOGGLE GRID":style==1?"COMPACT GRID":"STATUS GRID";
         case Kind::NetworkStatus:return style==0?"CONNECTION STATUS":style==1?"SIGNAL FIRST":"DETAILS";
-        case Kind::ControllerStatus:return style==0?"CONNECTED FIRST":style==1?"BATTERY FIRST":"DETAILS";
+        case Kind::ControllerStatus:return style==0?"SUMMARY":style==1?"PLAYER LIST":"DEVICE DETAILS";
         default:return generic[std::max(0,std::min(2,style))];
     }
 }
