@@ -255,7 +255,7 @@ private:
             HidNpadStyleTag_NpadGc,
             HidNpadStyleTag_NpadPalma | HidNpadStyleTag_NpadLark |
                 HidNpadStyleTag_NpadLucia | HidNpadStyleTag_NpadLagon |
-                HidNpadStyleTag_NpadLager,
+                HidNpadStyleTag_NpadLager | HidNpadStyleTag_NpadHandheldLark,
             HidNpadStyleTag_NpadSystem | HidNpadStyleTag_NpadSystemExt
         };
         return desknx::widgets::controllers::typeFromStyle(style,masks);
@@ -272,7 +272,8 @@ private:
         controllers.updatedAtMs = SDL_GetTicks64();
         controllers.handheldControls =
             (hidGetNpadStyleSet(HidNpadIdType_Handheld) &
-             HidNpadStyleTag_NpadHandheld) != 0;
+             (HidNpadStyleTag_NpadHandheld |
+              HidNpadStyleTag_NpadHandheldLark)) != 0;
 
         for (int i = 0; i < 8; ++i) {
             const auto id = static_cast<HidNpadIdType>(i);
