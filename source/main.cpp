@@ -5147,8 +5147,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         } else if(t.kind==Kind::ControllerStatus) {
             // The controller list is copied from the shared HID telemetry
             // worker. This branch performs no HID service calls.
+            auto controllerData=controllerStatusSnapshot;
+            if(!gSystemTelemetryReady) {
+                controllerData.loaded=true;
+                controllerData.providerAvailable=false;
+            }
             const auto view=desknx::widgets::controllers::evaluate(
-                controllerStatusSnapshot,SDL_GetTicks64());
+                controllerData,SDL_GetTicks64());
             widgetHeader(desknx::ui::IconId::Gamepad,
                 languageRussian?"КОНТРОЛЛЕРЫ":"CONTROLLERS",r.y+9);
             const char* statusLabel="UNKNOWN";
