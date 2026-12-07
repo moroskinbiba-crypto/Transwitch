@@ -1,6 +1,7 @@
 #include <desknx/ControllerStatus.hpp>
 #include <cassert>
 #include <cstdio>
+#include <string>
 
 int main() {
     using namespace desknx::widgets::controllers;
