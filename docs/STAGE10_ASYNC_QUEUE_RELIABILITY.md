@@ -20,6 +20,14 @@ This was a queue-priority defect, not an unbounded-memory defect: the queue had 
 - Added deterministic host tests for coalescing, eviction, saturation and zero-capacity behavior.
 - Wired the regression test into both native DeskNX and experimental HOME CI workflows.
 
+## Cache read/prune coordination
+
+- Added a non-blocking shared artwork-read lease used by the icon decoder for the full SteamGridDB file read/decode window.
+- Cache pruning uses a non-blocking exclusive lease for each title-directory removal. If an icon decode is active, deletion is deferred to a later maintenance pass rather than waiting on the decoder or deleting an open file.
+- User-triggered artwork deletion also defers when a decoder owns the read lease; it does not block the render thread.
+- Added regression coverage for prune and clear operations while a decoder read lease is held.
+- The lease is deliberately not taken by the render thread. A cache miss while pruning is in progress falls back to existing artwork sources for that decode request.
+
 ## Remaining audit areas
 
 - Continue mapping every worker's owner lifetime, cancellation, queue bounds and shutdown path.
