@@ -1,10 +1,12 @@
 #include "SteamGridDbCache.hpp"
 
 #include <cassert>
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 int main() {
@@ -51,14 +53,22 @@ int main() {
     assert(!fs::exists(Cache::titleDirectory(titleB)));
     assert(fs::exists(Cache::titleDirectory(titleA)));
 
-    // Pruning must not remove a title while the icon decoder owns a read lease.
-    auto artworkReadLock=Cache::tryLockArtworkRead();
-    assert(artworkReadLock.owns_lock());
+    // A concurrent decoder lease must make deletion defer without blocking.
+    std::atomic<bool> leaseReady{false};
+    std::atomic<bool> releaseLease{false};
+    std::thread decoder([&] {
+        auto artworkReadLock=Cache::tryLockArtworkRead();
+        assert(artworkReadLock.owns_lock());
+        leaseReady.store(true);
+        while(!releaseLease.load())std::this_thread::yield();
+    });
+    while(!leaseReady.load())std::this_thread::yield();
     assert(!cache.clearArtwork(titleA,Cache::ArtworkKind::Hero));
     assert(cache.hasHero(titleA));
     (void)cache.prune(0,{titleA});
     assert(fs::exists(Cache::titleDirectory(titleA)));
-    artworkReadLock.unlock();
+    releaseLease.store(true);
+    decoder.join();
     (void)cache.prune(0,{titleA});
     assert(!fs::exists(Cache::titleDirectory(titleA)));
 
