@@ -47,6 +47,7 @@ struct ValueSnapshot {
              meta.availability == Availability::Refreshing ||
              meta.availability == Availability::Stale ||
              meta.availability == Availability::Partial ||
+             meta.availability == Availability::Empty ||
              meta.availability == Availability::Offline);
     }
 
@@ -55,7 +56,9 @@ struct ValueSnapshot {
     bool fresh() const noexcept {
         return usable() &&
             (meta.availability == Availability::Ready ||
-             meta.availability == Availability::Refreshing);
+             meta.availability == Availability::Refreshing ||
+             meta.availability == Availability::Partial ||
+             meta.availability == Availability::Empty);
     }
 
     // Timestamps use the same monotonic millisecond clock as the provider.
