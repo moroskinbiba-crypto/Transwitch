@@ -24,6 +24,12 @@ int main() {
     assert(!ready.freshAt(899, 100)); // monotonic clock cannot go backwards
     assert(ready.staleAt(1000, 99));
 
+    ready.meta.availability = Availability::Partial;
+    assert(ready.usable() && ready.freshAt(1000, 100));
+    ready.meta.availability = Availability::Empty;
+    assert(ready.usable() && ready.freshAt(1000, 100));
+    assert(isTerminal(Availability::Empty));
+
     ready.meta.availability = Availability::Stale;
     assert(ready.usable() && !ready.fresh());
     assert(ready.staleAt(1000, 1000));
@@ -36,7 +42,6 @@ int main() {
     inconsistent.meta.availability = Availability::Ready;
     inconsistent.meta.hasValue = false;
     assert(!inconsistent.fresh());
-    assert(isTerminal(Availability::Empty));
     assert(isTerminal(Availability::Unavailable));
     assert(!isTerminal(Availability::Refreshing));
 
