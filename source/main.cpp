@@ -5145,6 +5145,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             // SystemTelemetry snapshot. No NIFM/SetSys calls happen here.
             desknx::widgets::network::Snapshot source{};
             source.loaded=quickSettingsSnapshotLoaded;
+            source.providerAvailable=gSystemTelemetryReady;
             source.internetAvailable=quickInternetAvailable;
             source.internetConnected=quickInternetConnected;
             source.connectionState=quickInternetConnectionState;
@@ -5169,6 +5170,11 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 case desknx::widgets::network::State::Loading:
                     statusLong=languageRussian?"ПОЛУЧЕНИЕ ДАННЫХ":"CHECKING NETWORK";
                     statusShort=languageRussian?"ЗАГРУЗКА":"LOADING";
+                    break;
+                case desknx::widgets::network::State::Unavailable:
+                    statusLong=languageRussian?"СИСТЕМНАЯ СЛУЖБА НЕДОСТУПНА":
+                        "TELEMETRY SERVICE UNAVAILABLE";
+                    statusShort="N/A";
                     break;
                 case desknx::widgets::network::State::Unknown:
                     statusLong=languageRussian?"СТАТУС НЕИЗВЕСТЕН":"NETWORK STATUS UNKNOWN";
