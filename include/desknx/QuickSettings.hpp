@@ -132,10 +132,10 @@ public:
     PowerAction selectedPower() const { return m_selectedPower; }
 
     void cyclePowerAction(int dir) {
-        int idx = static_cast<int>(m_selectedPower);
-        idx += dir;
-        while (idx < 0) idx += kPowerActionCount;
-        idx %= kPowerActionCount;
+        // Reduce the delta before adding it. This keeps INT_MIN/INT_MAX safe.
+        int idx = (static_cast<int>(m_selectedPower) +
+                   (dir % kPowerActionCount)) % kPowerActionCount;
+        if (idx < 0) idx += kPowerActionCount;
         m_selectedPower = static_cast<PowerAction>(idx);
     }
 
