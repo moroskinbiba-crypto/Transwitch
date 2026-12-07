@@ -58,7 +58,8 @@ struct ValueSnapshot {
             (meta.availability == Availability::Ready ||
              meta.availability == Availability::Refreshing ||
              meta.availability == Availability::Partial ||
-             meta.availability == Availability::Empty);
+             meta.availability == Availability::Empty ||
+             meta.availability == Availability::Offline);
     }
 
     // Timestamps use the same monotonic millisecond clock as the provider.
