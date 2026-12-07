@@ -382,12 +382,14 @@ Uint32 nextAtmosphereVersionRetryTick=0;
 uint64_t sdFreeBytes=0, sdTotalBytes=0;
 uint64_t processRamUsed=0,processRamTotal=0;
 size_t installedGameCount=0,installedHomebrewCount=0;
-bool storageStatsAvailable=false,processRamStatsAvailable=false;
+bool storageStatsAvailable=false,storageStatsFresh=false,processRamStatsAvailable=false;
+Uint64 storageStatsUpdatedAt=0,storageStatsMountGeneration=0;
 Uint32 lastStorageUpdate=0;
 SDL_Thread* storageStatsThread=nullptr;
 SDL_mutex* storageStatsMutex=nullptr;
 SDL_atomic_t storageStatsStop{};
 uint64_t backgroundSdFreeBytes=0,backgroundSdTotalBytes=0;
+Uint64 backgroundStorageUpdatedAt=0,backgroundStorageMountGeneration=0;
 bool backgroundStorageStatsAvailable=false;
 
 bool systemPcbTemperatureAvailable=false, systemSocTemperatureAvailable=false;
@@ -4003,21 +4005,30 @@ int storageStatsThreadMain(void*) {
         if(now>=nextUpdate) {
             struct statvfs fs{};
             uint64_t total=0,free=0;
-            const bool available=statvfs("sdmc:/",&fs)==0&&fs.f_frsize>0;
-            if(available) {
-                const uint64_t blockSize=static_cast<uint64_t>(fs.f_frsize);
-                total=static_cast<uint64_t>(fs.f_blocks)*blockSize;
-                free=static_cast<uint64_t>(fs.f_bavail)*blockSize;
+            bool available=false;
+            if(statvfs("sdmc:/",&fs)==0) {
+                const auto capacity=desknx::widgets::storage::calculateCapacity(
+                    static_cast<std::uint64_t>(fs.f_blocks),
+                    static_cast<std::uint64_t>(fs.f_bavail),
+                    static_cast<std::uint64_t>(fs.f_frsize));
+                available=capacity.available;
+                total=capacity.totalBytes;
+                free=capacity.freeBytes;
             }
+            const Uint64 sampledAt=SDL_GetTicks64();
+            const Uint64 mountGeneration=gStorageControlPlane.mountGeneration();
             if(storageStatsMutex)SDL_LockMutex(storageStatsMutex);
             backgroundSdTotalBytes=total;
             backgroundSdFreeBytes=free;
-            backgroundStorageStatsAvailable=available&&total>0;
+            backgroundStorageStatsAvailable=available;
+            backgroundStorageUpdatedAt=sampledAt;
+            backgroundStorageMountGeneration=mountGeneration;
             if(storageStatsMutex)SDL_UnlockMutex(storageStatsMutex);
             desknx::diag::Write("storage","stats_refresh",
-                "available=%d total_bytes=%llu free_bytes=%llu",
+                "available=%d total_bytes=%llu free_bytes=%llu mount_generation=%llu",
                 available?1:0,static_cast<unsigned long long>(total),
-                static_cast<unsigned long long>(free));
+                static_cast<unsigned long long>(free),
+                static_cast<unsigned long long>(mountGeneration));
             nextUpdate=now+10000;
         }
         SDL_Delay(100);
@@ -4026,14 +4037,25 @@ int storageStatsThreadMain(void*) {
 }
 
 void refreshStorageStats() {
-    if(!hasWidgetKind(Kind::Storage))return;
-    // The render thread only copies a small snapshot. statvfs runs on its own
-    // worker and can no longer stall a workspace/library frame.
+    // The UI copies a bounded worker snapshot even when no storage tile is
+    // currently on the workspace (the diagnostics surface uses the same data).
+    Uint64 updatedAt=0,mountGeneration=0;
+    bool available=false;
     if(storageStatsMutex)SDL_LockMutex(storageStatsMutex);
     sdTotalBytes=backgroundSdTotalBytes;
     sdFreeBytes=backgroundSdFreeBytes;
-    storageStatsAvailable=backgroundStorageStatsAvailable;
+    available=backgroundStorageStatsAvailable;
+    updatedAt=backgroundStorageUpdatedAt;
+    mountGeneration=backgroundStorageMountGeneration;
     if(storageStatsMutex)SDL_UnlockMutex(storageStatsMutex);
+
+    storageStatsMountGeneration=mountGeneration;
+    storageStatsUpdatedAt=updatedAt;
+    const Uint64 now=SDL_GetTicks64();
+    const bool sameMount=mountGeneration==gStorageControlPlane.mountGeneration();
+    storageStatsAvailable=available&&sameMount&&sdTotalBytes>0&&sdFreeBytes<=sdTotalBytes;
+    storageStatsFresh=storageStatsAvailable&&
+        desknx::widgets::storage::freshAt(updatedAt,now,30000);
 }
 
 void refreshDiagnosticsSnapshot(bool force=false) {
@@ -4759,7 +4781,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const std::string mainValue=!storageStatsAvailable?"N/A":
                 (config.style==2?freeSpaceText()+" / "+std::string(totalText):
                  (dataA?freeSpaceText()+" FREE":std::string(usedText)));
-            widgetHeader(desknx::ui::IconId::Storage,"SD STORAGE",r.y+9);
+            widgetHeader(desknx::ui::IconId::Storage,
+                storageStatsAvailable&&!storageStatsFresh
+                    ?"SD STORAGE / STALE":"SD STORAGE",r.y+9);
             if(config.style==1&&storageStatsAvailable&&!compact) {
                 text(std::to_string(percent)+"%",left,r.y+34,4,WHITE,right);
                 if(dataA)text(freeSpaceText()+" FREE",left,r.y+(wide?78:92),1,MUTED,right);
@@ -4806,6 +4830,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     }
                 } else text("SD CARD UNAVAILABLE",left,r.y+90,2,RED,right);
             }
+            if(storageStatsAvailable&&!storageStatsFresh)
+                label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"DATA MAY BE OUT OF DATE",
+                      r.y+r.h-18);
         } else if(t.kind==Kind::Calendar) {
             std::time_t now=std::time(nullptr);
             std::tm current{};
@@ -6703,7 +6730,9 @@ void drawScreen() {
         // Storage and catalogue/cache health.
         softCard(152,126,452,132,Color{23,34,49,255},Color{255,255,255,18});
         text("SD CARD",176,146,2,WHITE,580);
-        text(sdMounted?(storageStatsAvailable?"MOUNTED / READABLE":"MOUNTED / SPACE UNKNOWN"):"NOT MOUNTED",
+        text(sdMounted?(storageStatsAvailable
+                ?(storageStatsFresh?"MOUNTED / READABLE":"MOUNTED / STATS STALE")
+                :"MOUNTED / SPACE UNKNOWN"):"NOT MOUNTED",
              176,178,1,sdMounted?okColor:badColor,580);
         if(storageStatsAvailable) {
             char storageText[96]{};
