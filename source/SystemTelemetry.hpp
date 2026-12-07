@@ -251,11 +251,11 @@ private:
             HidNpadStyleTag_NpadJoyDual,
             HidNpadStyleTag_NpadJoyLeft,
             HidNpadStyleTag_NpadJoyRight,
-            HidNpadStyleTag_NpadHandheld | HidNpadStyleTag_NpadHandheldLark,
+            HidNpadStyleTag_NpadHandheld,
             HidNpadStyleTag_NpadGc,
             HidNpadStyleTag_NpadPalma | HidNpadStyleTag_NpadLark |
                 HidNpadStyleTag_NpadLucia | HidNpadStyleTag_NpadLagon |
-                HidNpadStyleTag_NpadLager,
+                HidNpadStyleTag_NpadLager | HidNpadStyleTag_NpadHandheldLark,
             HidNpadStyleTag_NpadSystem | HidNpadStyleTag_NpadSystemExt
         };
         return desknx::widgets::controllers::typeFromStyle(style,masks);
