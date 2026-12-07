@@ -38,6 +38,18 @@ int main() {
     assert(evaluate(snapshot, 99).state == State::Unknown);
 
     assert(typeName(Type::JoyConLeft) == std::string("LEFT JOY-CON"));
+    const StyleMasks masks{1u<<0,1u<<1,1u<<2,1u<<3,1u<<4,
+        1u<<5,(1u<<6)|(1u<<7),1u<<8};
+    assert(typeFromStyle(1u<<0,masks)==Type::ProController);
+    assert(typeFromStyle(1u<<1,masks)==Type::JoyConPair);
+    assert(typeFromStyle(1u<<2,masks)==Type::JoyConLeft);
+    assert(typeFromStyle(1u<<3,masks)==Type::JoyConRight);
+    assert(typeFromStyle(1u<<4,masks)==Type::Handheld);
+    assert(typeFromStyle(1u<<5,masks)==Type::GameCube);
+    assert(typeFromStyle(1u<<7,masks)==Type::Retro);
+    assert(typeFromStyle(1u<<8,masks)==Type::Generic);
+    assert(typeFromStyle(0,masks)==Type::Unknown);
+    assert(typeFromStyle((1u<<0)|(1u<<1),masks)==Type::ProController);
     assert(typeName(Type::JoyConRight) == std::string("RIGHT JOY-CON"));
     assert(typeName(Type::GameCube) == std::string("GAMECUBE"));
     assert(typeName(Type::Retro) == std::string("RETRO CONTROLLER"));
