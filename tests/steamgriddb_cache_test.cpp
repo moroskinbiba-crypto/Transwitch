@@ -54,6 +54,8 @@ int main() {
     // Pruning must not remove a title while the icon decoder owns a read lease.
     auto artworkReadLock=Cache::tryLockArtworkRead();
     assert(artworkReadLock.owns_lock());
+    assert(!cache.clearArtwork(titleA,Cache::ArtworkKind::Hero));
+    assert(cache.hasHero(titleA));
     (void)cache.prune(0,{titleA});
     assert(fs::exists(Cache::titleDirectory(titleA)));
     artworkReadLock.unlock();
