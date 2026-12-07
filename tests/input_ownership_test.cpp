@@ -65,4 +65,23 @@ int main() {
     };
     assert(!desknx::input::fingerEventAllowed(firstFinger,conflictingCaptures));
     assert(!desknx::input::fingerEventAllowed(secondFinger,conflictingCaptures));
+
+    // Global pointer ownership is a small state machine: secondary fingers
+    // cannot claim, move or release the active pointer; focus loss cancels it.
+    desknx::input::ExclusivePointerCapture<std::int64_t> pointer;
+    assert(!pointer.active());
+    assert(pointer.begin(firstFinger));
+    assert(pointer.active()&&pointer.fingerId()==firstFinger);
+    assert(pointer.allows(firstFinger));
+    assert(!pointer.allows(secondFinger));
+    assert(!pointer.begin(secondFinger));
+    assert(!pointer.release(secondFinger));
+    assert(pointer.active()&&pointer.fingerId()==firstFinger);
+    assert(pointer.release(firstFinger));
+    assert(!pointer.active());
+    assert(!pointer.release(firstFinger));
+    assert(pointer.begin(secondFinger));
+    pointer.cancel();
+    assert(!pointer.active());
+    assert(pointer.begin(firstFinger));
 }

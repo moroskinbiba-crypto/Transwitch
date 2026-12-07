@@ -45,6 +45,39 @@ struct FingerCapture {
     FingerId id{};
 };
 
+template <typename FingerId>
+class ExclusivePointerCapture final {
+public:
+    constexpr bool begin(FingerId incoming) noexcept {
+        if(active_)return id_==incoming;
+        active_=true;
+        id_=incoming;
+        return true;
+    }
+
+    constexpr bool allows(FingerId incoming) const noexcept {
+        return !active_||id_==incoming;
+    }
+
+    constexpr bool release(FingerId incoming) noexcept {
+        if(!active_||id_!=incoming)return false;
+        cancel();
+        return true;
+    }
+
+    constexpr void cancel() noexcept {
+        active_=false;
+        id_=FingerId{};
+    }
+
+    constexpr bool active() const noexcept { return active_; }
+    constexpr FingerId fingerId() const noexcept { return id_; }
+
+private:
+    bool active_{false};
+    FingerId id_{};
+};
+
 // A pointer event may advance any active gesture only when it belongs to every
 // active capture. This deliberately handles the unusual case where two state
 // machines are accidentally active at once: the event cannot steal either.

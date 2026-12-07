@@ -584,3 +584,10 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Included the global pointer owner in controller input arbitration.
 - Prevented controller input from racing immediate one-tap actions that do not create a local surface gesture tracker.
 - Added a dedicated host assertion for the global-pointer-only state.
+
+
+## 2026-12-07 — Stage 9, increment 13: tested pointer-capture state machine
+
+- Replaced the global active/id pair with an SDL-independent ExclusivePointerCapture state machine.
+- Encoded claim, same-finger continuation, foreign-finger rejection, matching release and focus-loss cancellation in one reusable type.
+- Added deterministic state-transition tests.

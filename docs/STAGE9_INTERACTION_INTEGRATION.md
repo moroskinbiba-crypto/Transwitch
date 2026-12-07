@@ -158,3 +158,8 @@ Implemented:
 - The shared controller ownership model now includes the global pointer owner.
 - Controller input is blocked during every touch contact, including immediate actions without a local gesture tracker.
 - Added a dedicated regression assertion for the global-pointer-only state.
+
+
+## Increment 13 — tested pointer-capture state machine
+
+To avoid leaving the global pointer owner as a loosely-coupled boolean/ID pair, the state is now an SDL-independent `ExclusivePointerCapture` type. Its API owns the entire lifecycle: first finger claims, only the matching finger may continue, only the matching finger may release, and focus loss cancels the capture. This state machine is directly covered by host tests.
