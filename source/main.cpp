@@ -83,12 +83,6 @@ namespace {
 using namespace desknx::model;
 constexpr int SW = 1280, SH = 720, COLS = Columns, ROWS = Rows;
 constexpr int CW = 154, CH = 112, GX = 14, GY = 14, LEFT = 141, TOP = 150;
-constexpr int DeskTabX=desknx::ui::WorkspaceDockLayout::TabX;
-constexpr int DeskTabWidth=desknx::ui::WorkspaceDockLayout::TabWidth;
-constexpr int DeskTabStep=desknx::ui::WorkspaceDockLayout::TabStep;
-constexpr int VisibleDeskTabs=desknx::ui::WorkspaceDockLayout::VisibleTabCount;
-constexpr int ToolbarStartX=64, ToolbarButtonWidth=100, ToolbarButtonStep=108, ToolbarButtonCount=3;
-constexpr int toolbarButtonX(int index) { return ToolbarStartX + index*ToolbarButtonStep; }
 constexpr int MAX_ITEMS = MaxItems, MAX_DESKS = MaxDesks;
 // NsApplicationView flag bits follow SLaunch's documented mapping.
 constexpr u32 NsViewFlagIsGameCard = BIT(6);
@@ -5354,72 +5348,77 @@ void drawScreen() {
         {2,false,"GALLERY"},{0,appSettingsMenu,"SETTINGS"},
         {1,false,"PADS"}
     };
-    for(int i=0;i<ToolbarButtonCount;++i) {
+    using HeaderLayout=desknx::ui::LauncherHeaderLayout;
+    for(int i=0;i<HeaderLayout::ToolCount;++i) {
+        const auto bounds=HeaderLayout::toolButton(i);
         const auto& item=headerTools[i];
-        const int x=toolbarButtonX(i);
+        const int x=bounds.x;
         const Color activeColor=themeIndex==1?Color{35,75,94,255}:Color{48,82,124,255};
         if(themePolicy.windowsClassic||
            desknx::ui::ThemePolicyForIndex(themeIndex).squareButtons||headerStyle==0) {
-            uiButton(x,24,ToolbarButtonWidth,48,13,
+            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,13,
                 desknx::ui::ButtonVariant::Glass,
                 item.active?activeColor:Color{37,47,62,230},
                 Color{120,174,235,150},item.active,false,
                 BLUE);
         } else if(headerStyle==1) {
-            if(item.active)uiButton(x,22,ToolbarButtonWidth,46,9,
+            if(item.active)uiButton(x,22,bounds.width,46,9,
                 desknx::ui::ButtonVariant::Solid,
                 Color{static_cast<Uint8>(activeColor.r/2),
                       static_cast<Uint8>(activeColor.g/2),
                       static_cast<Uint8>(activeColor.b/2),180},
                 Color{0,0,0,0},true,false,BLUE);
-            if(item.active)gUiComponents.divider(x,76,ToolbarButtonWidth,
-                SDL_Color{(BLUE).r,
-                          (BLUE).g,
-                          (BLUE).b,255});
+            if(item.active)gUiComponents.divider(x,76,bounds.width,
+                SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
         } else {
-            if(item.active)uiButton(x,22,ToolbarButtonWidth,46,14,
+            if(item.active)uiButton(x,22,bounds.width,46,14,
                 desknx::ui::ButtonVariant::Solid,
                 Color{static_cast<Uint8>(activeColor.r/2),
                       static_cast<Uint8>(activeColor.g/2),
                       static_cast<Uint8>(activeColor.b/2),130},
                 Color{0,0,0,0},true,false,BLUE);
-            if(item.active)gUiComponents.divider(x+18,72,ToolbarButtonWidth-36,
-                SDL_Color{(BLUE).r,
-                          (BLUE).g,
-                          (BLUE).b,255});
+            if(item.active)gUiComponents.divider(x+18,72,bounds.width-36,
+                SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
         }
         const Color toolIconColor=themePolicy.windowsClassic
             ?Color{64,64,64,255}:(item.active?Color{255,255,255,255}:Color{204,214,228,255});
         const Color toolTextColor=themePolicy.windowsClassic
             ?Color{0,0,0,255}:(item.active?Color{255,255,255,255}:Color{179,191,207,255});
-        drawSystemIcon(item.icon,x+12,31,24,toolIconColor);
+        drawSystemIcon(item.icon,x+12,bounds.y+7,24,toolIconColor);
         const int labelWidth=static_cast<int>(std::string(item.label).size())*6;
-        text(item.label,x+std::max(5,(ToolbarButtonWidth-labelWidth)/2),56,1,
-             toolTextColor,x+ToolbarButtonWidth-4);
+        text(item.label,x+std::max(5,(bounds.width-labelWidth)/2),bounds.y+32,1,
+             toolTextColor,x+bounds.width-4);
     }
     // Compact overflow button keeps the quick tools reachable by touch without
     // restoring a fourth top-level navigation destination.
-    uiButton(392,24,44,48,14,desknx::ui::ButtonVariant::Chip,
-        Color{37,47,62,230},Color{255,255,255,24});
-    text("...",403,42,2,WHITE,431);
-    softCard(448,24,374,48,Color{32,43,59,235},Color{255,255,255,24});
-    drawSystemIcon(desknx::ui::IconId::User,464,34,27,
+    const auto overflow=HeaderLayout::overflowButton;
+    uiButton(overflow.x,overflow.y,overflow.width,overflow.height,14,
+        desknx::ui::ButtonVariant::Chip,Color{37,47,62,230},Color{255,255,255,24});
+    text("...",overflow.x+11,overflow.y+18,2,WHITE,overflow.x+overflow.width-5);
+    const auto profile=HeaderLayout::userProfileButton;
+    softCard(profile.x,profile.y,profile.width,profile.height,
+        Color{32,43,59,235},Color{255,255,255,24});
+    drawSystemIcon(desknx::ui::IconId::User,profile.x+16,profile.y+10,27,
         themePolicy.windowsClassic?Color{64,64,64,255}:Color{215,228,246,255});
-    text(selectedUserLabel,504,41,2,WHITE,710);
+    text(selectedUserLabel,profile.x+56,profile.y+17,2,WHITE,profile.x+262);
 #ifdef DESKNX_SYSTEM_APPLET
-    text("CHANGE",732,43,1,BLUE,806);
+    text("CHANGE",profile.x+284,profile.y+19,1,BLUE,profile.x+358);
 #else
-    text("SYSTEM",732,43,1,MUTED,806);
+    text("SYSTEM",profile.x+284,profile.y+19,1,MUTED,profile.x+358);
 #endif
-    uiButton(832,24,170,48,18,desknx::ui::ButtonVariant::Chip,
-        Color{32,43,59,235},Color{255,255,255,18});
-    text(nextendoTotalLabel(),846,43,1,GREEN,990);
-    uiButton(1012,24,190,48,18,desknx::ui::ButtonVariant::Chip,
-        Color{32,43,59,235},Color{255,255,255,18});
-    text(clockText(),1040,37,3,WHITE,1136);
-    rect(1148,34,1,26,Color{255,255,255,30});
-    text(battery>=0?std::to_string(battery)+"%":"BAT --",1158,43,1,
-         battery>=20?GREEN:RED,1198);
+    const auto nextendoBadge=HeaderLayout::nextendoIndicator;
+    uiButton(nextendoBadge.x,nextendoBadge.y,nextendoBadge.width,nextendoBadge.height,18,
+        desknx::ui::ButtonVariant::Chip,Color{32,43,59,235},Color{255,255,255,18});
+    text(nextendoTotalLabel(),nextendoBadge.x+14,nextendoBadge.y+19,1,GREEN,
+        nextendoBadge.x+nextendoBadge.width-12);
+    const auto clockBadge=HeaderLayout::clockIndicator;
+    uiButton(clockBadge.x,clockBadge.y,clockBadge.width,clockBadge.height,18,
+        desknx::ui::ButtonVariant::Chip,Color{32,43,59,235},Color{255,255,255,18});
+    text(clockText(),clockBadge.x+28,clockBadge.y+13,3,WHITE,clockBadge.x+124);
+    rect(clockBadge.x+136,clockBadge.y+10,1,26,Color{255,255,255,30});
+    text(battery>=0?std::to_string(battery)+"%":"BAT --",
+        clockBadge.x+146,clockBadge.y+19,1,battery>=20?GREEN:RED,
+        clockBadge.x+clockBadge.width-5);
 
     // SOCOMA keeps a flat framed workspace; Windows 98 renders it as a classic window.
     if(themePolicy.flatSurfaces) {
@@ -5607,18 +5606,30 @@ void drawScreen() {
             "error=%s",SDL_GetError());
     modalComposeFailed=!modalComposeOk;
     if(emptyDesktopSurface&&!gSurfaceManager.hasBlockingSurface()) {
-        softCard(350,248,580,204,Color{19,29,43,250},Color{255,255,255,38});
-        roundRect(386,276,50,50,15,Color{38,76,119,255});
-        drawSystemIcon(desknx::ui::IconId::Library,399,289,24,Color{255,255,255,255});
-        text("THIS DESKTOP IS EMPTY",456,276,3,WHITE,890);
+        using EmptyLayout=desknx::ui::EmptyDesktopLayout;
+        const auto surface=EmptyLayout::surface;
+        const auto icon=EmptyLayout::iconBadge;
+        const auto add=EmptyLayout::addAppsButton;
+        const auto create=EmptyLayout::createWorkspaceButton;
+        softCard(surface.x,surface.y,surface.width,surface.height,
+            Color{19,29,43,250},Color{255,255,255,38});
+        roundRect(icon.x,icon.y,icon.width,icon.height,15,Color{38,76,119,255});
+        drawSystemIcon(desknx::ui::IconId::Library,icon.x+13,icon.y+13,24,
+            Color{255,255,255,255});
+        text("THIS DESKTOP IS EMPTY",EmptyLayout::titleX,EmptyLayout::titleY,
+            3,WHITE,EmptyLayout::titleRight);
         text("Add games, homebrew or widgets to build your workspace.",
-             456,319,2,MUTED,890);
-        uiButton(386,376,206,48,13,desknx::ui::ButtonVariant::Solid,
-            Color{43,111,190,255},Color{255,255,255,35},true,false,BLUE);
-        text("Y  ADD APPS",431,391,2,WHITE,570);
-        uiButton(604,376,284,48,13,desknx::ui::ButtonVariant::Chip,
-            Color{32,45,63,255},Color{255,255,255,20});
-        text("+  CREATE ANOTHER DESKTOP",626,391,1,WHITE,872);
+            EmptyLayout::descriptionX,EmptyLayout::descriptionY,2,MUTED,
+            EmptyLayout::descriptionRight);
+        uiButton(add.x,add.y,add.width,add.height,13,
+            desknx::ui::ButtonVariant::Solid,Color{43,111,190,255},
+            Color{255,255,255,35},true,false,BLUE);
+        text("Y  ADD APPS",add.x+45,add.y+15,2,WHITE,add.x+add.width-22);
+        uiButton(create.x,create.y,create.width,create.height,13,
+            desknx::ui::ButtonVariant::Chip,Color{32,45,63,255},
+            Color{255,255,255,20});
+        text("+  CREATE ANOTHER DESKTOP",create.x+22,create.y+15,1,WHITE,
+            create.x+create.width-16);
     }
     if(gSurfaceManager.contains(SurfaceId::Library)) {
 
@@ -5921,31 +5932,40 @@ void drawScreen() {
             }
             text(std::to_string(listIndex+1)+" OF "+std::to_string(available.size()),
                  mx+800,my+438,1,MUTED,mx+mw-30);
-            roundRect(mx+792,my+462,228,38,11,Color{49,119,199,255});
-            text("A  ADD TO WORKSPACE",mx+823,my+475,1,Color{255,255,255,255},mx+mw-30);
-            const int actionY=my+508;
+            using DetailLayout=desknx::ui::LibraryDetailLayout;
+            const auto add=DetailLayout::addButton;
+            roundRect(add.x,add.y,add.width,add.height,11,Color{49,119,199,255});
+            text("A  ADD TO WORKSPACE",add.x+31,add.y+13,1,
+                Color{255,255,255,255},mx+mw-30);
             if(selected.kind==Kind::Game) {
                 const bool selectedFavorite=isFavoriteTitleId(selected.data);
-                const int starX=mx+792;
-                uiButton(starX,actionY,40,32,9,desknx::ui::ButtonVariant::Chip,
+                const auto star=DetailLayout::favoriteButton;
+                uiButton(star.x,star.y,star.width,star.height,9,
+                    desknx::ui::ButtonVariant::Chip,
                     selectedFavorite?Color{75,58,29,255}:Color{34,48,65,255},
                     selectedFavorite?Color{255,207,112,110}:Color{255,255,255,24},
                     false,false,selectedFavorite?Color{255,207,112,255}:MUTED);
                 drawSystemIcon(selectedFavorite?desknx::ui::IconId::StarFilled:
-                    desknx::ui::IconId::StarOutline,starX+11,actionY+7,18,
+                    desknx::ui::IconId::StarOutline,star.x+11,star.y+7,18,
                     selectedFavorite?Color{255,207,112,255}:Color{178,190,207,255});
                 if(editing) {
-                    uiButton(mx+838,actionY,76,32,9,desknx::ui::ButtonVariant::Chip,
+                    const auto name=DetailLayout::renameButton;
+                    uiButton(name.x,name.y,name.width,name.height,9,
+                        desknx::ui::ButtonVariant::Chip,
                         Color{43,61,85,255},Color{255,255,255,18});
-                    text("NAME",mx+858,actionY+11,1,WHITE,mx+910);
-                    uiButton(mx+920,actionY,98,32,9,desknx::ui::ButtonVariant::Chip,
-                        Color{39,83,119,255},Color{106,175,255,80},false,false,BLUE);
-                    text("COVER",mx+946,actionY+11,1,WHITE,mx+1010);
-                } else {
-                    uiButton(mx+844,actionY,174,32,9,
+                    text("NAME",name.x+20,name.y+11,1,WHITE,name.x+name.width-10);
+                    const auto cover=DetailLayout::coverButton;
+                    uiButton(cover.x,cover.y,cover.width,cover.height,9,
                         desknx::ui::ButtonVariant::Chip,
                         Color{39,83,119,255},Color{106,175,255,80},false,false,BLUE);
-                    text("EDIT MODE",mx+894,actionY+11,1,WHITE,mx+1016);
+                    text("COVER",cover.x+16,cover.y+11,1,WHITE,cover.x+cover.width-8);
+                } else {
+                    const auto editMode=DetailLayout::editModeButton;
+                    uiButton(editMode.x,editMode.y,editMode.width,editMode.height,9,
+                        desknx::ui::ButtonVariant::Chip,
+                        Color{39,83,119,255},Color{106,175,255,80},false,false,BLUE);
+                    text("EDIT MODE",editMode.x+50,editMode.y+11,1,WHITE,
+                        editMode.x+editMode.width-12);
                 }
             }
         }
@@ -9656,20 +9676,16 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERDOWN) {
         int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        const bool emptyDeskVisible=!desks.empty()&&deskIndex>=0&&
-            deskIndex<static_cast<int>(desks.size())&&
-            desks[static_cast<size_t>(deskIndex)].tiles.empty()&&
-            !systemMenu&&!appSettingsMenu&&!workspaceMenu&&
-            !workspaceSettingsMenu&&!workspacePicker&&!powerMenu&&!diagnosticsOpen&&
+        const bool emptyDeskVisible=currentWorkspaceIsEmpty()&&
             !gSurfaceManager.hasBlockingSurface();
-        if(emptyDeskVisible&&y>=376&&y<=424) {
-            if(x>=386&&x<592) {
-                openList();
-                return;
-            }
-            if(x>=604&&x<888) {
-                newDesk();
-                return;
+        if(emptyDeskVisible) {
+            switch(desknx::ui::EmptyDesktopLayout::actionAt(x,y)) {
+                case desknx::ui::EmptyDesktopAction::AddApps:
+                    openList();return;
+                case desknx::ui::EmptyDesktopAction::CreateWorkspace:
+                    newDesk();return;
+                case desknx::ui::EmptyDesktopAction::None:
+                    break;
             }
         }
         if(gSurfaceManager.isTop(SurfaceId::Library)) {
@@ -9692,26 +9708,36 @@ void touchInput(const SDL_Event&e) {
                 case desknx::ui::LibraryToolbarAction::None:
                     break;
             }
-            if(y>=532&&y<572&&x>=900&&x<=1150) {
-                addSelected();
-                return;
+            const auto& available=visibleCatalogueSnapshot();
+            const bool hasSelection=listIndex>=0&&
+                listIndex<static_cast<int>(available.size());
+            const bool selectedGame=hasSelection&&
+                available[static_cast<size_t>(listIndex)].kind==Kind::Game;
+            switch(desknx::ui::LibraryDetailLayout::actionAt(
+                x,y,editing,hasSelection,selectedGame)) {
+                case desknx::ui::LibraryDetailAction::AddToWorkspace:
+                    addSelected();return;
+                case desknx::ui::LibraryDetailAction::ToggleFavorite:
+                    if(hasSelection) {
+                        const Candidate& candidate=available[static_cast<size_t>(listIndex)];
+                        (void)toggleFavorite(Tile{candidate.kind,candidate.title,candidate.data,
+                            0,0,1,1,candidate.color});
+                    }
+                    lastCatalogueTap=-1;
+                    catalogueTouchActive=false;
+                    catalogueTouchFingerId=0;
+                    return;
+                case desknx::ui::LibraryDetailAction::ToggleEditMode:
+                    editing=true;
+                    setStatus("EDIT MODE ENABLED — COVER OPTIONS READY",2200);
+                    return;
+                case desknx::ui::LibraryDetailAction::RenameGame:
+                    renameSelectedGame();return;
+                case desknx::ui::LibraryDetailAction::ChangeCover:
+                    steamGridDbOpenPicker();return;
+                case desknx::ui::LibraryDetailAction::None:
+                    break;
             }
-            if(y>=578&&y<=612&&!editing&&x>=950&&x<1128) {
-                editing=true;
-                setStatus("EDIT MODE ENABLED — COVER OPTIONS READY",2200);
-                return;
-            }
-            if(y>=578&&y<=612&&x>=902&&x<942) {
-                const auto& available=visibleCatalogueSnapshot();
-                if(listIndex>=0&&listIndex<static_cast<int>(available.size())) {
-                    const Candidate& candidate=available[static_cast<size_t>(listIndex)];
-                    (void)toggleFavorite(Tile{candidate.kind,candidate.title,candidate.data,
-                        0,0,1,1,candidate.color});
-                }
-                return;
-            }
-            if(editing&&y>=578&&y<=612&&x>=948&&x<1022){renameSelectedGame();return;}
-            if(editing&&y>=578&&y<=612&&x>=1028&&x<1128){steamGridDbOpenPicker();return;}
             const int row=desknx::ui::LibraryCardGridLayout::rowAt(y);
             const int column=desknx::ui::LibraryCardGridLayout::columnAt(x);
             if(row>=0&&column>=0) {
@@ -9750,35 +9776,29 @@ void touchInput(const SDL_Event&e) {
             return;
         }
         if(gSurfaceManager.hasBlockingSurface())return;
-        // Three permanent header shortcuts; quick tools stay accessible via L3.
-        if(y>=16&&y<=82) {
-            if(x>=392&&x<436) {
-                systemMenu=true;
-                systemMenuIndex=0;
-                return;
-            }
-            if(x>=448&&x<=822) {
-                openUserProfile();
-                return;
-            }
-            const int index=(x-ToolbarStartX)/ToolbarButtonStep;
-            if(x>=ToolbarStartX&&index>=0&&index<ToolbarButtonCount&&
-               x<toolbarButtonX(index)+ToolbarButtonWidth) {
-                switch(index) {
-                    case 0: {
-                        const Uint64 galleryStarted=SDL_GetTicks64();
-                        desknx::diag::Write("gallery","launch_begin","applet=album_all_files");
-                        const Result galleryRc=albumLaShowAllAlbumFiles();
-                        desknx::diag::Write("gallery","return","rc=0x%08X elapsed_ms=%llu",
-                            static_cast<unsigned int>(galleryRc),
-                            static_cast<unsigned long long>(SDL_GetTicks64()-galleryStarted));
-                        if(R_FAILED(galleryRc))setStatus("GALLERY UNAVAILABLE",3000);
-                        break;
-                    }
-                    case 1: appSettingsMenu=true; break;
-                    case 2: openControllerSupport(); break;
-                    default: break;
+        // The entire header band consumes taps; only registered targets act.
+        if(desknx::ui::LauncherHeaderLayout::touchBand.contains(x,y)) {
+            switch(desknx::ui::LauncherHeaderLayout::actionAt(x,y)) {
+                case desknx::ui::LauncherHeaderAction::Gallery: {
+                    const Uint64 galleryStarted=SDL_GetTicks64();
+                    desknx::diag::Write("gallery","launch_begin","applet=album_all_files");
+                    const Result galleryRc=albumLaShowAllAlbumFiles();
+                    desknx::diag::Write("gallery","return","rc=0x%08X elapsed_ms=%llu",
+                        static_cast<unsigned int>(galleryRc),
+                        static_cast<unsigned long long>(SDL_GetTicks64()-galleryStarted));
+                    if(R_FAILED(galleryRc))setStatus("GALLERY UNAVAILABLE",3000);
+                    break;
                 }
+                case desknx::ui::LauncherHeaderAction::Settings:
+                    appSettingsMenu=true;break;
+                case desknx::ui::LauncherHeaderAction::ControllerSupport:
+                    openControllerSupport();break;
+                case desknx::ui::LauncherHeaderAction::Tools:
+                    systemMenu=true;systemMenuIndex=0;break;
+                case desknx::ui::LauncherHeaderAction::UserProfile:
+                    openUserProfile();break;
+                case desknx::ui::LauncherHeaderAction::None:
+                    break;
             }
             return;
         }
@@ -9825,18 +9845,6 @@ void touchInput(const SDL_Event&e) {
                     setStatus(editing?"EDIT MODE ENABLED":"EDIT MODE CLOSED");
                     return;
                 case desknx::ui::WorkspaceDockAction::None:return;
-            }
-        }
-        if(desks[static_cast<size_t>(deskIndex)].tiles.empty()&&
-           y>=370&&y<=408) {
-            if(x>=454&&x<630) {
-                editing=true;
-                openList();
-                return;
-            }
-            if(x>=650&&x<900) {
-                newDesk();
-                return;
             }
         }
         if(y>=TOP&&y<TOP+ROWS*(CH+GY)) {
@@ -9919,14 +9927,13 @@ void touchInput(const SDL_Event&e) {
             dragging=true;
             touchDragging=true;
             touchDragTabStart=tabStart();
-            if(y>=638&&y<=694&&x>=DeskTabX) {
+            if(desknx::ui::WorkspaceDockLayout::dragBand.contains(x,y)) {
                 const int start=tabStart();
-                const int slot=(x-DeskTabX)/DeskTabStep;
-                const int target=start+slot;
-                const int tabX=DeskTabX+slot*DeskTabStep;
-                if(slot>=0&&slot<VisibleDeskTabs&&x<tabX+DeskTabWidth&&
-                   target>=0&&target<static_cast<int>(desks.size()))
-                    moveToDesk(target);
+                const int slot=desknx::ui::WorkspaceDockLayout::dragTabSlotAt(
+                    x,y,desknx::ui::WorkspaceDockStyleForTheme(themeIndex),
+                    start,static_cast<int>(desks.size()));
+                const int target=slot>=0?start+slot:-1;
+                if(target>=0&&target<static_cast<int>(desks.size()))moveToDesk(target);
             } else {
                 (void)touchSelect(x,y);
             }
@@ -9934,14 +9941,13 @@ void touchInput(const SDL_Event&e) {
     } else if(e.type==SDL_FINGERMOTION&&touchDragging&&
               !gSurfaceManager.hasBlockingSurface()) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(y>=638&&y<=694&&x>=DeskTabX) {
+        if(desknx::ui::WorkspaceDockLayout::dragBand.contains(x,y)) {
             const int start=tabStart();
-            const int slot=(x-DeskTabX)/DeskTabStep;
-            const int target=start+slot;
-            const int tabX=DeskTabX+slot*DeskTabStep;
-            if(slot>=0&&slot<VisibleDeskTabs&&x<tabX+DeskTabWidth&&
-               target>=0&&target<static_cast<int>(desks.size()))
-                moveToDesk(target);
+            const int slot=desknx::ui::WorkspaceDockLayout::dragTabSlotAt(
+                x,y,desknx::ui::WorkspaceDockStyleForTheme(themeIndex),
+                start,static_cast<int>(desks.size()));
+            const int target=slot>=0?start+slot:-1;
+            if(target>=0&&target<static_cast<int>(desks.size()))moveToDesk(target);
         } else {
             touchSelect(x,y);
         }

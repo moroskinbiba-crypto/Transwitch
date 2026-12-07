@@ -539,3 +539,12 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Expanded SurfaceManager tests for Settings → Media Picker, Settings → Diagnostics and Workspace Settings → Media Picker.
 - Added an explicit desktop → SteamGridDB → desktop dismissal case.
 - Wired the shared surface-stack test into the experimental HOME workflow as well as the existing native workflow.
+
+
+## 2026-12-07 — Stage 9, increment 7: primary launcher hit-target unification
+
+- Replaced legacy empty-desktop hit rectangles with shared geometry and removed an obsolete overlapping fallback that could respond outside the visible buttons.
+- Centralized header tool, overflow and profile touch targets with the matching drawn bounds.
+- Centralized Library selected-item Add/Favorite/Edit/Name/Cover targets and restricted actions to controls that are actually visible for the selected item/mode.
+- Replaced raw dock-drag tab arithmetic with a theme-aware shared drag target.
+- Added a host geometry regression suite to both native and experimental HOME CI workflows.

@@ -102,3 +102,16 @@ Implemented:
 - Added Workspace Settings → Media Picker → Workspace Settings.
 - Added a standalone desktop → SteamGridDB → desktop dismissal case.
 - Added the SurfaceManager regression executable to the experimental HOME CI workflow. The native workflow already executes it.
+
+
+## Increment 7 — primary launcher hit-target unification
+
+A final pass over the remaining raw coordinate checks found a stale second Empty Desktop hit path. Its coordinates did not match the currently rendered Empty Desktop buttons and it could still open the Library from the gap between the visible buttons. The persistent header and Library selected-item action row also used touch rectangles separate from their painted controls. The tile-to-dock drag path duplicated tab arithmetic instead of using the dock layout.
+
+Implemented:
+- Added shared contracts for the persistent header, Empty Desktop and Library detail actions.
+- Header drawing and touch routing now resolve from the same tool/profile/button layout, while the full header band consumes unused taps instead of forwarding them to the workspace below.
+- Empty Desktop visible actions and touch actions share exact bounds; removed the stale fallback rectangles.
+- Library detail Add/Favorite/Edit/Name/Cover controls share visible bounds and enlarged, disjoint hit targets. Hidden controls are no longer actionable when the selection is not a game or the current edit mode does not display them.
+- Workspace dock tile-drag switching uses one theme-aware tab target contract.
+- Added regression coverage for button size, visible/target containment, gaps, action eligibility and all three dock styles.

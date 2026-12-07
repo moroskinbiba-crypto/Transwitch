@@ -147,6 +147,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/library_grid_test.cpp -o /tmp/desknx-library-grid-test
           /tmp/desknx-library-grid-test
 
+      - name: Test primary touch hit-target contracts
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/primary_hit_targets_test.cpp -o /tmp/desknx-primary-hit-targets-test
+          /tmp/desknx-primary-hit-targets-test
+
       - name: Test touch/controller input ownership arbitration
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/input_ownership_test.cpp -o /tmp/desknx-input-ownership-test
