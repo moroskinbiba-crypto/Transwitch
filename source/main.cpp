@@ -53,6 +53,7 @@
 #include "../include/desknx/UiMotion.hpp"
 #include "../include/desknx/ModalLayer.hpp"
 #include "../include/desknx/SurfaceManager.hpp"
+#include "../include/desknx/InputOwnership.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -5066,6 +5067,16 @@ bool currentWorkspaceIsEmpty() {
         desks[static_cast<size_t>(deskIndex)].tiles.empty();
 }
 
+void cancelStaleSteamGridDbTouchCapture() {
+    // A picker can be closed by an async completion or parent transition while
+    // a finger is still down. Do not leave an orphaned capture that blocks all
+    // later controller input or leaks pointer events into the newly exposed UI.
+    if(steamGridDbTouchTracking&&!gSurfaceManager.isTop(desknx::ui::SurfaceId::SteamGridDb)) {
+        steamGridDbTouchTracking=false;
+        steamGridDbTouchDragged=false;
+    }
+}
+
 void refreshSurfaceManager() {
     using desknx::ui::SurfaceId;
     gSurfaceManager.beginFrame();
@@ -8308,10 +8319,14 @@ void launch(const Tile& t) {
 void keyInput(u64 keys, bool fromRepeat) {
     using desknx::ui::SurfaceId;
     refreshSurfaceManager();
+    cancelStaleSteamGridDbTouchCapture();
     // A live touch gesture owns focus until its initiating finger is released.
-    // This prevents controller buttons from closing the menu or mutating the
-    // workspace midway through a touch selection/drag.
-    if(touchPressActive||catalogueTouchActive||modalListTouchTracking||settingsTouchTracking)return;
+    // Keep this policy centralized: missing one modal's tracker here allows a
+    // controller event to race a still-active pointer gesture.
+    if(!desknx::input::controllerInputAllowed({
+        touchPressActive, catalogueTouchActive, modalListTouchTracking,
+        settingsTouchTracking, steamGridDbTouchTracking
+    }))return;
     if(gSurfaceManager.isTop(SurfaceId::QuickSettings)) {
         if(keys&HidNpadButton_B){closeQuickSettings();return;}
         if(keys&HidNpadButton_Up)quickSettingsIndex=(quickSettingsIndex+4)%5;
@@ -8843,6 +8858,11 @@ void openControllerSupport() {
 void touchInput(const SDL_Event&e) {
     using desknx::ui::SurfaceId;
     refreshSurfaceManager();
+    cancelStaleSteamGridDbTouchCapture();
+    const bool isFingerEvent=e.type==SDL_FINGERDOWN||
+        e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP;
+    if(steamGridDbTouchTracking&&isFingerEvent&&
+       !desknx::input::isCapturedFinger(steamGridDbTouchFingerId,e.tfinger.fingerId))return;
     if(settingsTouchTracking&&
        (e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
        e.tfinger.fingerId!=settingsTouchFingerId)return;

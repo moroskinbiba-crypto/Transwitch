@@ -147,6 +147,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/library_grid_test.cpp -o /tmp/desknx-library-grid-test
           /tmp/desknx-library-grid-test
 
+      - name: Test touch/controller input ownership arbitration
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/input_ownership_test.cpp -o /tmp/desknx-input-ownership-test
+          /tmp/desknx-input-ownership-test
+
       - name: Test bounded recursive NRO scanner
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/nro_scanner_test.cpp -o /tmp/desknx-nro-scanner-test

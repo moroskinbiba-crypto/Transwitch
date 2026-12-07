@@ -490,3 +490,12 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Made Media Picker touch taps commit on release; added one-finger scroll ownership to all touched lists.
 - Localized key picker and artwork UI strings in Russian and English.
 - Added host geometry coverage and CI steps for the three modal surfaces.
+
+
+## 2026-12-07 — Stage 9, increment 1: input ownership arbitration
+
+- Audited production controller/touch routing around the Stage 8 modal surfaces.
+- Fixed a confirmed SteamGridDB gap: an active picker finger now blocks controller dispatch.
+- Added stale-capture cleanup when SteamGridDB is no longer the top input surface.
+- Added SDL-independent input-ownership policy tests to native and experimental HOME CI.
+- Kept the work isolated from `main`; no persistence or launch behavior changed.
