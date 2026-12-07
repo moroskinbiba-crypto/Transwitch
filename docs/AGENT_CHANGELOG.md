@@ -499,3 +499,12 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Added stale-capture cleanup when SteamGridDB is no longer the top input surface.
 - Added SDL-independent input-ownership policy tests to native and experimental HOME CI.
 - Kept the work isolated from `main`; no persistence or launch behavior changed.
+
+
+## 2026-12-07 — Stage 9, increment 2: modal geometry and stale capture audit
+
+- Extended stale touch-capture cleanup to Library gestures that lose top-surface ownership before finger-up.
+- Added shared paint/touch contracts for Power Menu, Runtime Diagnostics, User Picker and Quick Settings.
+- Brought previously undersized modal Back/Execute controls up to the 44 px minimum.
+- Restricted Quick Settings brightness changes to an enlarged target around the actual slider instead of mapping the entire row to a brightness value.
+- Added layout regression tests to both native and experimental HOME CI workflows.

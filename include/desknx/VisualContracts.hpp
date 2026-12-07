@@ -508,6 +508,72 @@ struct ToolsMenuLayout {
     }
 };
 
+// Power Menu uses one shared geometry source for paint and touch. All
+// interactive targets are at least 44 px high.
+struct PowerMenuLayout {
+    static constexpr ChromeRect surface{410,210,460,300};
+    static constexpr ChromeRect backButton{780,232,52,44};
+    static constexpr ChromeRect executeButton{590,430,248,44};
+    static constexpr int RowCount=3;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0||index>=RowCount)return {};
+        return {442,289+index*44,396,44};
+    }
+    static constexpr int rowAt(int x,int y) noexcept {
+        for(int index=0;index<RowCount;++index)
+            if(row(index).contains(x,y))return index;
+        return -1;
+    }
+};
+
+// Runtime Diagnostics exposes only Back and Refresh as touch actions. Keep
+// their larger hit targets separate and inside the same modal surface.
+struct DiagnosticsLayout {
+    static constexpr ChromeRect surface{120,48,1040,624};
+    static constexpr ChromeRect backButton{1000,68,144,48};
+    static constexpr ChromeRect refreshButton{840,68,160,48};
+};
+
+// User Picker rows are 46 px high; painted rows may be inset, but the complete
+// row remains the touch target so the inter-row breathing room is not lost.
+struct UserPickerLayout {
+    static constexpr ChromeRect surface{330,116,620,508};
+    static constexpr ChromeRect backButton{844,132,76,44};
+    static constexpr int FirstRowY=214;
+    static constexpr int RowStep=46;
+    static constexpr int RowHeight=46;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0)return {};
+        return {370,FirstRowY+index*RowStep,540,RowHeight};
+    }
+    static constexpr int indexAt(int x,int y,int count) noexcept {
+        if(count<=0)return -1;
+        for(int index=0;index<count;++index)
+            if(row(index).contains(x,y))return index;
+        return -1;
+    }
+};
+
+// Quick Settings has five rows. Brightness adjustment is restricted to the
+// slider's enlarged target instead of treating every point in the row as a
+// slider value.
+struct QuickSettingsLayout {
+    static constexpr ChromeRect surface{292,72,696,576};
+    static constexpr ChromeRect backButton{878,90,84,44};
+    static constexpr int RowCount=5;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0||index>=RowCount)return {};
+        return {326,194+index*68,628,58};
+    }
+    static constexpr int rowAt(int x,int y) noexcept {
+        for(int index=0;index<RowCount;++index)
+            if(row(index).contains(x,y))return index;
+        return -1;
+    }
+    static constexpr ChromeRect brightnessTrack{770,486,150,12};
+    static constexpr ChromeRect brightnessTarget{754,473,184,44};
+};
+
 // Recent and Favorites share one list contract. A painted row is also its
 // full 44 px touch target; the Favorites remove target is nested inside it.
 struct ModalListLayout {

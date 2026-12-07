@@ -2,29 +2,38 @@
 
 ## Baseline and safety boundary
 
-- Base: `ux-stage-8-media-picker-overlays` at the reviewed Stage 8 head.
-- Work remains isolated on `stage9/interaction-integration-hardening-20261207`.
-- `main` is not modified.
-- No persistence schema, launch routing, title enumeration, IPC protocol, or HOME installation behavior is changed in this increment.
-- Successful host/CI checks are not a substitute for testing on a physical Switch.
+- Base: `ux-stage-8-media-picker-overlays`.
+- Work is isolated on `stage9/interaction-integration-hardening-20261207`.
+- `main` remains untouched.
+- No persistence schema, launch routing, title enumeration, IPC protocol, or HOME installation behavior is changed in this stage.
+- CI is not a substitute for testing on a physical Switch.
 
-## Audit finding fixed in increment 1
+## Increment 1 — shared input ownership
 
-The controller-input ownership guard in `keyInput()` covered workspace dragging, catalogue gestures, modal lists, and Settings, but omitted the independent SteamGridDB touch tracker. A controller event arriving while a SteamGridDB pointer gesture was still active could therefore navigate the picker, apply artwork, or close the modal before the finger was released.
+The controller-input ownership guard previously covered workspace dragging, catalogue gestures, modal lists, and Settings, but omitted the independent SteamGridDB touch tracker. A controller event could therefore mutate the artwork picker while its pointer gesture was still active.
 
-The SteamGridDB tracker also lacked the same top-level stale-capture cleanup used by the other pointer owners. If the picker stopped being the top input surface during an in-flight gesture, its capture could remain active longer than the owning surface.
+The SteamGridDB capture also lacked stale-owner cleanup after the picker stopped being the top input surface.
 
-## Implemented
+Implemented:
+- SDL-independent `InputOwnership.hpp` policy with an explicit inventory of all five production gesture owners.
+- Controller input is now suppressed during SteamGridDB touch gestures too.
+- Secondary-finger events are rejected while SteamGridDB owns the pointer.
+- Orphaned SteamGridDB captures are cleared when the picker is no longer topmost.
+- Added a host regression test wired into both CI workflows.
 
-- Added an SDL-independent `InputOwnership.hpp` policy with an explicit inventory of all five production gesture owners.
-- Routed controller gating through that policy; SteamGridDB now suppresses controller input while its finger is captured.
-- Added a shared captured-finger comparison and reject events from secondary fingers while SteamGridDB owns the pointer.
-- Added stale SteamGridDB capture cleanup when the picker is no longer the top input-owning surface. This avoids orphaned ownership after an async completion or parent-surface transition.
-- Added a focused host regression test and wired it into both native and experimental HOME CI workflows.
+## Increment 2 — modal geometry and stale capture
 
-## Validation in this increment
+The interaction audit found two additional consistency gaps:
+- A Library card gesture could remain marked active after the Library stopped being the top surface; the old release path required the Library to remain topmost and could leave controller input blocked.
+- Power Menu, Diagnostics, User Picker and Quick Settings still used independent hard-coded paint and touch rectangles. Several Back/Execute controls were shorter than the 44 px target used by the newer surfaces.
 
-The host test verifies each gesture owner independently, combinations of owners, restoration after release, and exclusive finger identity. The two existing CI workflows compile the same test with warnings treated as errors.
+Implemented:
+- Library touch capture is cancelled when its owning surface is no longer topmost; the stale double-tap candidate is cleared with it.
+- Added shared layout contracts for Power Menu, Runtime Diagnostics, User Picker and Quick Settings.
+- Rendering and touch dispatch now use the same rectangles for these surfaces.
+- Power Menu Back/Execute and User Picker/Quick Settings Back targets are at least 44 px high.
+- Quick Settings brightness uses a dedicated enlarged slider target; tapping elsewhere in the row no longer jumps the brightness to an endpoint.
+- Added layout regression tests to both native and experimental HOME CI workflows.
 
 ## Remaining Stage 9 audit sequence
 
@@ -36,7 +45,7 @@ The host test verifies each gesture owner independently, combinations of owners,
 6. Review state persistence and async completion boundaries without changing deployed formats.
 7. Run native and experimental CI on the final Stage 9 head. Keep physical Switch acceptance as an explicit release gate.
 
-## Known hardware-only checks
+## Hardware-only checks
 
 - Long-running controller/touch use and rapid modal open/close sequences.
 - Sleep/wake while a modal or async artwork operation is active.
