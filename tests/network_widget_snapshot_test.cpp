@@ -27,8 +27,8 @@ int main() {
     snapshot.internetConnected = false;
     snapshot.connectionState = ConnectionState::Disconnected;
     assert(evaluate(snapshot, 1000).state == State::NoInternet);
-    snapshot.connectionState = ConnectionState::Connecting;
-    assert(evaluate(snapshot, 1000).state == State::Connecting);
+    snapshot.connectionState = ConnectionState::Checking;
+    assert(evaluate(snapshot, 1000).state == State::Checking);
     snapshot.connectionState = ConnectionState::Disconnected;
 
     snapshot.airplaneAvailable = true;
