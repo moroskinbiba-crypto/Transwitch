@@ -482,3 +482,11 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Added directional workspace appearance controls and a scoped reset confirmation.
 - Made workspace deletion default to Cancel and require explicit Delete focus.
 - Added RU/EN copy and host tests for geometry and modal ownership.
+
+
+## 2026-12-07 — UX Stage 8 modal pickers
+- Standardized Media Picker, Nextendo and SteamGridDB rows and buttons around shared hit geometry.
+- Added eight-row Media Picker/Nextendo viewports and six-row SteamGridDB asset viewport.
+- Made Media Picker touch taps commit on release; added one-finger scroll ownership to all touched lists.
+- Localized key picker and artwork UI strings in Russian and English.
+- Added host geometry coverage and CI steps for the three modal surfaces.
