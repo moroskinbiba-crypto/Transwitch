@@ -445,6 +445,8 @@ bool quickAirplaneAvailable=false,quickWifiAvailable=false,quickBluetoothAvailab
      quickSoundAvailable=false,quickBrightnessAvailable=false,
      quickInternetAvailable=false,quickInternetConnected=false;
 NifmInternetConnectionType quickConnectionType=NifmInternetConnectionType_WiFi;
+desknx::widgets::network::ConnectionState quickInternetConnectionState=
+    desknx::widgets::network::ConnectionState::Unknown;
 Uint64 quickSettingsDataUpdatedAt=0;
 float quickBrightness=0.5f;
 unsigned quickWifiStrength=0;
@@ -547,6 +549,13 @@ void pumpSystemTelemetrySnapshot() {
         quickInternetAvailable=snap.internetAvailable;
         quickInternetConnected=snap.internetConnected;
         quickConnectionType=snap.connectionType;
+        quickInternetConnectionState=!snap.internetAvailable
+            ?desknx::widgets::network::ConnectionState::Unknown
+            :(snap.internetConnected
+                ?desknx::widgets::network::ConnectionState::Connected
+                :(snap.internetStatus==NifmInternetConnectionStatus_ConnectingUnknown1
+                    ?desknx::widgets::network::ConnectionState::Connecting
+                    :desknx::widgets::network::ConnectionState::Disconnected));
         quickSettingsDataUpdatedAt=SDL_GetTicks64();
         quickWifiStrength=snap.wifiStrength;
         quickAudioTarget=snap.audioTarget;
@@ -558,6 +567,9 @@ void pumpSystemTelemetrySnapshot() {
                 ?(languageRussian?"ПРОВОДНАЯ СЕТЬ ПОДКЛЮЧЕНА":"ETHERNET CONNECTED")
                 :(languageRussian?"WI-FI ПОДКЛЮЧЁН  /  СИГНАЛ ":"WI-FI CONNECTED  /  SIGNAL ")+
                     std::to_string(quickWifiStrength)+"/3";
+        else if(quickInternetAvailable&&quickInternetConnectionState==
+                desknx::widgets::network::ConnectionState::Connecting)
+            quickNetworkStatus=languageRussian?"ПОДКЛЮЧЕНИЕ...":"CONNECTING...";
         else if(quickInternetAvailable)
             quickNetworkStatus=languageRussian?"НЕТ ДОСТУПА К ИНТЕРНЕТУ":"NO INTERNET CONNECTION";
         else if(quickWifiAvailable&&quickWifiEnabled)
@@ -5140,10 +5152,18 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     ?std::to_string(static_cast<int>(std::lround(
                         std::max(0.0f,std::min(1.0f,quickBrightness))*100.0f)))+"%"
                     :"N/A");
-            const std::string networkValue=quickInternetConnected?(languageRussian?"ОНЛАЙН":"ONLINE"):
-                (quickAirplaneMode?(languageRussian?"АВИАРЕЖИМ":"AIRPLANE"):
-                    (quickWifiEnabled?(languageRussian?"ПОДКЛЮЧЕНИЕ":"CONNECTING"):
-                        (languageRussian?"ОФЛАЙН":"OFFLINE")));
+            const std::string networkValue=
+                quickInternetConnectionState==desknx::widgets::network::ConnectionState::Connected
+                    ?(languageRussian?"ОНЛАЙН":"ONLINE")
+                :quickInternetConnectionState==desknx::widgets::network::ConnectionState::Connecting
+                    ?(languageRussian?"ПОДКЛЮЧЕНИЕ":"CONNECTING")
+                :quickInternetConnectionState==desknx::widgets::network::ConnectionState::Disconnected
+                    ?(languageRussian?"НЕТ ИНТЕРНЕТА":"NO INTERNET")
+                :quickAirplaneMode
+                    ?(languageRussian?"АВИАРЕЖИМ":"AIRPLANE")
+                :quickWifiAvailable&&!quickWifiEnabled
+                    ?(languageRussian?"WI-FI ВЫКЛЮЧЕН":"WI-FI DISABLED")
+                    :(languageRussian?"СТАТУС НЕИЗВЕСТЕН":"STATUS UNKNOWN");
             struct QuickCell {
                 std::string name;
                 std::string value;
