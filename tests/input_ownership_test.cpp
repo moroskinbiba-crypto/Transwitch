@@ -18,11 +18,15 @@ int main() {
     assert(!controllerInputAllowed({false, false, true, false, false}));
     assert(!controllerInputAllowed({false, false, false, true, false}));
     assert(!controllerInputAllowed({false, false, false, false, true}));
+    // The global single-finger owner also blocks controller events during
+    // immediate one-tap controls which have no local gesture tracker.
+    assert(!controllerInputAllowed({false, false, false, false, false, true}));
 
     // Combined gestures are also blocking; releasing all owners restores input.
     assert(!controllerInputAllowed({true, false, false, false, true}));
     assert(!controllerInputAllowed({false, true, true, true, false}));
-    assert(controllerInputAllowed({false, false, false, false, false}));
+    assert(!controllerInputAllowed({false, false, false, false, false, true}));
+    assert(controllerInputAllowed({false, false, false, false, false, false}));
 
     // Captures remain active only while their owning surface is still topmost.
     assert(!desknx::input::shouldCancelTouchCapture(false, false));

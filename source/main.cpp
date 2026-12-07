@@ -8478,7 +8478,7 @@ void keyInput(u64 keys, bool fromRepeat) {
     // controller event to race a still-active pointer gesture.
     if(!desknx::input::controllerInputAllowed({
         touchPressActive, catalogueTouchActive, modalListTouchTracking,
-        settingsTouchTracking, steamGridDbTouchTracking
+        settingsTouchTracking, steamGridDbTouchTracking, gUiPointerFingerActive
     }))return;
     if(gSurfaceManager.isTop(SurfaceId::QuickSettings)) {
         if(keys&HidNpadButton_B){closeQuickSettings();return;}

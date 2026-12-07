@@ -148,3 +148,13 @@ Implemented:
 ## Increment 11 — dock render-count compile correction
 
 The primary header refactor removed several legacy constants, but the workspace dock painter still referenced the local `VisibleDeskTabs` name. The compiler caught the stale use. The name is now restored as an alias of `WorkspaceDockLayout::VisibleTabCount`, so there is still only one authoritative value.
+
+
+## Increment 12 — controller and global pointer lockstep
+
+The global pointer owner introduced in increment 10 protected touch against other fingers, but direct one-tap actions such as Back and header shortcuts do not create a screen-local tracker. A controller event could still arrive between their finger-down and finger-up unless the controller guard also observed the global owner.
+
+Implemented:
+- The shared controller ownership model now includes the global pointer owner.
+- Controller input is blocked during every touch contact, including immediate actions without a local gesture tracker.
+- Added a dedicated regression assertion for the global-pointer-only state.

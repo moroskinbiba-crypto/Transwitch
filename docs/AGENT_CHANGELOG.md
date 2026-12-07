@@ -577,3 +577,10 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 
 - The native target build caught one remaining draw-loop reference to the shared workspace-tab count after removing the old duplicated toolbar constants.
 - Kept the single source of truth in WorkspaceDockLayout and restored only the small local render-loop alias that consumes it.
+
+
+## 2026-12-07 — Stage 9, increment 12: controller lock follows global pointer
+
+- Included the global pointer owner in controller input arbitration.
+- Prevented controller input from racing immediate one-tap actions that do not create a local surface gesture tracker.
+- Added a dedicated host assertion for the global-pointer-only state.

@@ -15,10 +15,11 @@ struct TouchGestureOwners {
     bool modalListGesture{false};
     bool settingsGesture{false};
     bool steamGridDbGesture{false};
+    bool globalPointer{false};
 
     constexpr bool anyActive() const noexcept {
         return workspaceDrag || catalogueGesture || modalListGesture ||
-               settingsGesture || steamGridDbGesture;
+               settingsGesture || steamGridDbGesture || globalPointer;
     }
 };
 
