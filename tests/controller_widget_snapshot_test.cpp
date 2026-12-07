@@ -42,6 +42,8 @@ int main() {
     assert(typeName(Type::GameCube) == std::string("GAMECUBE"));
     assert(typeName(Type::Retro) == std::string("RETRO CONTROLLER"));
     assert(typeName(Type::Generic) == std::string("CONTROLLER"));
+    assert(typeName(Type::JoyConPair, true) == std::string("ПАРА JOY-CON"));
+    assert(typeName(Type::ProController, true) == std::string("ПРО-КОНТРОЛЛЕР"));
 
     std::puts("controller_widget_snapshot_test: ok");
     return 0;
