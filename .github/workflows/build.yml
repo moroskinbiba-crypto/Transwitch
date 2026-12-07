@@ -177,6 +177,16 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/shutdown_persistence_test.cpp -o /tmp/desknx-shutdown-persistence-test
           /tmp/desknx-shutdown-persistence-test
 
+      - name: Test Controller Status snapshot states
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/controller_widget_snapshot_test.cpp -o /tmp/desknx-controller-widget-test
+          /tmp/desknx-controller-widget-test
+
+      - name: Test Controller Status persistence and defaults
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -Iprojects/DeskNXMenu/source tests/controller_widget_model_test.cpp -o /tmp/desknx-controller-widget-model-test
+          /tmp/desknx-controller-widget-model-test
+
       - name: Test Network Status state projection
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/network_widget_snapshot_test.cpp -o /tmp/desknx-network-widget-test
