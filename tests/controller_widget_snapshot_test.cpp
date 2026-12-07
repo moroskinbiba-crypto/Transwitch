@@ -50,6 +50,31 @@ int main() {
     assert(typeFromStyle(1u<<8,masks)==Type::Generic);
     assert(typeFromStyle(0,masks)==Type::Unknown);
     assert(typeFromStyle((1u<<0)|(1u<<1),masks)==Type::ProController);
+    Controller battery{};
+    battery.type=Type::ProController;
+    assert(assignSingleBattery(battery,true,0,false));
+    assert(battery.batteryAvailable && battery.batteryLevel==0);
+    assert(assignSingleBattery(battery,true,4,true));
+    assert(battery.batteryLevel==4 && battery.charging);
+    assert(!assignSingleBattery(battery,false,3,false));
+    assert(!battery.batteryAvailable);
+    assert(!assignSingleBattery(battery,true,5,false));
+    assert(!battery.batteryAvailable);
+    battery.type=Type::GameCube;
+    assert(!assignSingleBattery(battery,true,4,false));
+    assert(!battery.batteryAvailable);
+
+    Controller pair{};
+    pair.type=Type::JoyConPair;
+    assert(assignSplitBattery(pair,true,3,true,true,2,false));
+    assert(pair.leftBatteryAvailable && pair.leftBatteryLevel==3 && pair.leftCharging);
+    assert(pair.rightBatteryAvailable && pair.rightBatteryLevel==2 && !pair.rightCharging);
+    assert(assignSplitBattery(pair,false,9,false,true,4,true));
+    assert(!pair.leftBatteryAvailable);
+    assert(pair.rightBatteryAvailable && pair.rightBatteryLevel==4);
+    pair.type=Type::ProController;
+    assert(!assignSplitBattery(pair,true,4,false,true,4,false));
+
     assert(typeName(Type::JoyConRight) == std::string("RIGHT JOY-CON"));
     assert(typeName(Type::GameCube) == std::string("GAMECUBE"));
     assert(typeName(Type::Retro) == std::string("RETRO CONTROLLER"));
