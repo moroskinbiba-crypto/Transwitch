@@ -65,6 +65,9 @@ int main() {
     while(!leaseReady.load())std::this_thread::yield();
     assert(!cache.clearArtwork(titleA,Cache::ArtworkKind::Hero));
     assert(cache.hasHero(titleA));
+    // The worker's saved game mapping read must also remain safe while the
+    // prune lease is excluded by an active artwork reader.
+    assert(cache.mappedGameId(titleA)==sgdbGameId);
     (void)cache.prune(0,{titleA});
     assert(fs::exists(Cache::titleDirectory(titleA)));
     releaseLease.store(true);
