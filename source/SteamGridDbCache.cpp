@@ -140,11 +140,13 @@ std::string SteamGridDbCache::selectedPath(std::uint64_t id)const{
 std::uint64_t SteamGridDbCache::mappedGameId(std::uint64_t id)const{
  std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);Meta m;return readMeta(metadataPath(id),m)?m.gameId:0;}
 bool SteamGridDbCache::saveGameMapping(std::uint64_t id,std::uint64_t gameId,const std::string& name){
+ std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
  std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
  if(!id||!gameId||!ensureDirectories())return false;std::error_code ec;std::filesystem::create_directories(titleDirectory(id),ec);if(ec)return false;
  Meta m;readMeta(metadataPath(id),m);m.titleId=id;m.gameId=gameId;m.gameName=name;m.lastAccess=static_cast<std::uint64_t>(std::time(nullptr));return writeMeta(metadataPath(id),m);
 }
 bool SteamGridDbCache::activateCachedArtwork(std::uint64_t id,ArtworkKind kind){
+ std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
  std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
  if(!id||!hasArtwork(id,kind))return false;
  Meta m;readMeta(metadataPath(id),m);m.titleId=id;m.active=kindKey(kind);
@@ -153,6 +155,7 @@ bool SteamGridDbCache::activateCachedArtwork(std::uint64_t id,ArtworkKind kind){
 }
 bool SteamGridDbCache::saveArtworkFromFile(std::uint64_t id,ArtworkKind kind,const std::string& source,
  std::uint64_t gameId,std::uint64_t assetId,const std::string& name,bool makeActive){
+ std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
  if(!id||source.empty()||!ensureDirectories())return false;std::error_code ec;std::filesystem::create_directories(titleDirectory(id),ec);if(ec)return false;
  const std::string dest=pathFor(id,kind),tmp=dest+".tmp";if(!copyToTemp(source,tmp))return false;
  if(std::rename(tmp.c_str(),dest.c_str())!=0){std::remove(tmp.c_str());return false;}
@@ -176,6 +179,7 @@ bool SteamGridDbCache::clearArtwork(std::uint64_t id,ArtworkKind kind){
  if(m.hero||m.grid||m.logo||m.icon)writeMeta(metadataPath(id),m);else std::remove(metadataPath(id).c_str());return removed;
 }
 bool SteamGridDbCache::restoreSystemArtwork(std::uint64_t id){
+ std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
  std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
  if(!id||!ensureDirectories())return false;
  std::error_code ec;
