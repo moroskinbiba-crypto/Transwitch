@@ -5,6 +5,7 @@
 #include <switch/services/nifm.h>
 #include <switch/services/lbl.h>
 #include <SDL2/SDL.h>
+#include <desknx/ControllerStatus.hpp>
 
 #include <algorithm>
 #include <array>
@@ -33,6 +34,7 @@ public:
         int chargerType{-1};
         JoyconState left{}, right{};
         bool joyconAvailable{false};
+        desknx::widgets::controllers::Snapshot controllerStatus{};
         Uint32 batteryUpdatedAt{0};
 
         float pcbTemperature{-1.0f};
@@ -242,9 +244,47 @@ private:
         target.charging = info.is_charging;
     }
 
+    static desknx::widgets::controllers::Type controllerType(u32 style) {
+        using desknx::widgets::controllers::Type;
+        if (style & HidNpadStyleTag_NpadFullKey) return Type::ProController;
+        if (style & HidNpadStyleTag_NpadJoyDual) return Type::JoyConPair;
+        if (style & HidNpadStyleTag_NpadJoyLeft) return Type::JoyConLeft;
+        if (style & HidNpadStyleTag_NpadJoyRight) return Type::JoyConRight;
+        if (style & HidNpadStyleTag_NpadHandheld) return Type::Handheld;
+        if (style & HidNpadStyleTag_NpadGc) return Type::GameCube;
+        if (style & (HidNpadStyleTag_NpadPalma | HidNpadStyleTag_NpadLark |
+                     HidNpadStyleTag_NpadLucia | HidNpadStyleTag_NpadLagon |
+                     HidNpadStyleTag_NpadLager)) return Type::Retro;
+        if (style & (HidNpadStyleTag_NpadSystem | HidNpadStyleTag_NpadSystemExt))
+            return Type::Generic;
+        return Type::Unknown;
+    }
+
     static void sampleJoycons(Snapshot& out) {
         resetJoycon(out.left);
         resetJoycon(out.right);
+        auto& controllers = out.controllerStatus;
+        controllers.entries.fill({});
+        controllers.count = 0;
+        controllers.loaded = true;
+        controllers.providerAvailable = true;
+        controllers.updatedAtMs = SDL_GetTicks64();
+        controllers.handheldControls =
+            (hidGetNpadStyleSet(HidNpadIdType_Handheld) &
+             HidNpadStyleTag_NpadHandheld) != 0;
+
+        for (int i = 0; i < 8; ++i) {
+            const auto id = static_cast<HidNpadIdType>(i);
+            const u32 style = hidGetNpadStyleSet(id);
+            const auto type = controllerType(style);
+            if (type == desknx::widgets::controllers::Type::Unknown) continue;
+            const auto index = static_cast<std::size_t>(controllers.count);
+            if (index >= controllers.entries.size()) break;
+            controllers.entries[index] = {
+                static_cast<std::uint8_t>(i + 1), type};
+            ++controllers.count;
+        }
+
         auto inspect = [&](HidNpadIdType id) {
             const u32 device = hidGetNpadDeviceType(id);
             const bool left = (device &
