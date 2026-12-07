@@ -7,6 +7,7 @@ namespace desknx::widgets::network {
 
 enum class State : std::uint8_t {
     Loading,
+    Unavailable,
     Unknown,
     Stale,
     AirplaneMode,
@@ -30,6 +31,7 @@ enum class ConnectionState : std::uint8_t {
 
 struct Snapshot {
     bool loaded{false};
+    bool providerAvailable{false};
     bool internetAvailable{false};
     bool internetConnected{false};
     ConnectionState connectionState{ConnectionState::Unknown};
@@ -80,6 +82,12 @@ inline Presentation evaluate(const Snapshot& snapshot, std::uint64_t nowMs,
 
     if (!snapshot.loaded) {
         out.state = State::Loading;
+        return out;
+    }
+    if (!snapshot.providerAvailable) {
+        out.state = State::Unavailable;
+        out.linkTypeAvailable = false;
+        out.signalAvailable = false;
         return out;
     }
     if (snapshot.updatedAtMs == 0 || nowMs < snapshot.updatedAtMs) {
