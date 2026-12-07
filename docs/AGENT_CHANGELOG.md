@@ -474,3 +474,11 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - A custom font currently being loaded is not cleared mid-flight; the user gets an explicit status telling them to repeat the font reset after loading completes.
 - No changes to settings serialization, theme count, workspace persistence, installed content, launch routing, IPC or system backend.
 - Branch: `ux-stage-6-settings-categories`, based on UX Stage 5. No changes to `main`; CI and hardware validation pending.
+
+
+## 2026-12-07 — UX Stage 7 workspace navigation
+- Unified workspace menu action routing and painted/touch/controller geometry.
+- Added an eight-row scrollable workspace picker with finger-owned tap/swipe behavior.
+- Added directional workspace appearance controls and a scoped reset confirmation.
+- Made workspace deletion default to Cancel and require explicit Delete focus.
+- Added RU/EN copy and host tests for geometry and modal ownership.
