@@ -335,7 +335,15 @@ using HistoryEntry = desknx::launch_history::Entry;
 std::vector<HistoryEntry> recentLaunches;
 std::map<std::string,std::string> calendarNotes;
 std::vector<std::string> favoriteTitleIds;
+std::uint64_t favoritesRevision=0;
 std::vector<Tile> favoritesView;
+// Widget collections are rebuilt only when their source revisions change.
+std::vector<Tile> widgetFavoritesCache;
+std::vector<Tile> widgetGameLibraryRecentCache;
+std::vector<Tile> widgetGameLibraryAlphabeticalCache;
+std::uint64_t widgetCollectionCatalogueRevision=UINT64_MAX;
+std::uint64_t widgetCollectionFavoritesRevision=UINT64_MAX;
+std::uint64_t widgetCollectionRecentRevision=UINT64_MAX;
 bool favoritesOpen=false, recentGamesOnly=false, gameLibraryMode=false;
 int favoritesIndex=0, favoritesOffset=0;
 enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite, WorkspacePicker, MediaPicker, Nextendo };
@@ -3202,8 +3210,10 @@ void loadFavorites() {
     std::vector<std::string> loaded;
     if(readFavoritesFile(FAVORITES_FILE,loaded)) {
         favoriteTitleIds=std::move(loaded);
+        ++favoritesRevision;
     } else if(readFavoritesFile(FAVORITES_BAK,loaded)) {
         favoriteTitleIds=std::move(loaded);
+        ++favoritesRevision;
         setStatus("FAVORITES RESTORED FROM BACKUP",3500);
     }
 }
@@ -3241,6 +3251,7 @@ bool toggleFavorite(const Tile& tile) {
             std::distance(favoriteTitleIds.begin(),found));
         favoriteTitleIds.erase(found);
         if(saveFavorites()) {
+            ++favoritesRevision;
             setStatus((languageRussian?"УДАЛЕНО ИЗ ИЗБРАННОГО: ":
                 "REMOVED FROM FAVORITES: ")+tile.title);
         } else {
@@ -3256,6 +3267,7 @@ bool toggleFavorite(const Tile& tile) {
     }
     favoriteTitleIds.insert(favoriteTitleIds.begin(),tile.data);
     if(saveFavorites()) {
+        ++favoritesRevision;
         setStatus((languageRussian?"ДОБАВЛЕНО В ИЗБРАННОЕ: ":
             "ADDED TO FAVORITES: ")+tile.title);
         return true;
@@ -3312,6 +3324,77 @@ std::vector<Tile> gameLibraryTiles(std::size_t limit,bool recentFirst=true) {
         for(const auto& id:favoriteTitleIds)appendById(id);
     if(result.size()>limit)result.resize(limit);
     return result;
+}
+
+std::uint64_t currentWidgetCatalogueRevision() {
+    if(!catalogueMutex)return catalogueRevision;
+    SDL_LockMutex(catalogueMutex);
+    const std::uint64_t revision=catalogueRevision;
+    SDL_UnlockMutex(catalogueMutex);
+    return revision;
+}
+
+void prepareWidgetCollectionSnapshots() {
+    const std::uint64_t catalogueRev=currentWidgetCatalogueRevision();
+    if(catalogueRev==widgetCollectionCatalogueRevision &&
+       favoritesRevision==widgetCollectionFavoritesRevision &&
+       recentLaunchRevision==widgetCollectionRecentRevision)return;
+
+    const auto all=catalogueSnapshot();
+    std::unordered_map<std::string,const Candidate*> gamesById;
+    gamesById.reserve(all.size());
+    std::vector<const Candidate*> sortedGames;
+    sortedGames.reserve(all.size());
+    for(const auto& item:all) {
+        if(item.kind!=Kind::Game||!desknx::model::isTitleId(item.data))continue;
+        gamesById.emplace(item.data,&item);
+        sortedGames.push_back(&item);
+    }
+    std::sort(sortedGames.begin(),sortedGames.end(),
+        [](const Candidate* a,const Candidate* b) {
+            if(a->title!=b->title)return a->title<b->title;
+            return a->data<b->data;
+        });
+
+    constexpr std::size_t WidgetLimit=6;
+    auto appendById=[&](std::vector<Tile>& target,const std::string& id) {
+        if(target.size()>=WidgetLimit)return;
+        if(std::any_of(target.begin(),target.end(),
+            [&](const Tile& existing){return existing.data==id;}))return;
+        const auto found=gamesById.find(id);
+        if(found==gamesById.end())return;
+        const Candidate& game=*found->second;
+        target.push_back(Tile{Kind::Game,game.title,game.data,0,0,1,1,game.color});
+    };
+
+    std::vector<Tile> favoriteSnapshot;
+    favoriteSnapshot.reserve(WidgetLimit);
+    for(const auto& id:favoriteTitleIds)appendById(favoriteSnapshot,id);
+
+    std::vector<Tile> alphabeticalSnapshot;
+    alphabeticalSnapshot.reserve(WidgetLimit);
+    for(const Candidate* game:sortedGames) {
+        if(alphabeticalSnapshot.size()>=WidgetLimit)break;
+        alphabeticalSnapshot.push_back(
+            Tile{Kind::Game,game->title,game->data,0,0,1,1,game->color});
+    }
+
+    std::vector<Tile> recentSnapshot;
+    recentSnapshot.reserve(WidgetLimit);
+    for(const auto& entry:recentLaunches)
+        if(entry.kind==Kind::Game)appendById(recentSnapshot,entry.data);
+    for(const auto& id:favoriteTitleIds)appendById(recentSnapshot,id);
+    for(const Candidate* game:sortedGames) {
+        if(recentSnapshot.size()>=WidgetLimit)break;
+        appendById(recentSnapshot,game->data);
+    }
+
+    widgetFavoritesCache.swap(favoriteSnapshot);
+    widgetGameLibraryRecentCache.swap(recentSnapshot);
+    widgetGameLibraryAlphabeticalCache.swap(alphabeticalSnapshot);
+    widgetCollectionCatalogueRevision=catalogueRev;
+    widgetCollectionFavoritesRevision=favoritesRevision;
+    widgetCollectionRecentRevision=recentLaunchRevision;
 }
 
 struct NextendoWidgetSnapshot {
@@ -4920,8 +5003,10 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                      left,metrics.clampY(bottom-12,8),1,accent,right);
             }
         } else if(t.kind==Kind::Favorites || t.kind==Kind::GameLibrary) {
-            const std::vector<Tile> games=t.kind==Kind::Favorites?
-                favoriteTiles():gameLibraryTiles(static_cast<std::size_t>(config.itemCount),dataA);
+            const std::vector<Tile>& games=t.kind==Kind::Favorites
+                ?widgetFavoritesCache
+                :(dataA?widgetGameLibraryRecentCache:
+                        widgetGameLibraryAlphabeticalCache);
             const bool favoritesWidget=t.kind==Kind::Favorites;
             widgetHeader(favoritesWidget?desknx::ui::IconId::Heart:desknx::ui::IconId::Library,
                 favoritesWidget?"FAVORITES":"GAME LIBRARY",r.y+9);
@@ -10509,6 +10594,8 @@ int main(int,char**) {
             refreshAtmosphereVersion();
         // Build the bounded Nextendo summary before tile rendering. The
         // helper caches for five seconds and performs no network request here.
+        if(hasWidgetKind(Kind::Favorites)||hasWidgetKind(Kind::GameLibrary))
+            prepareWidgetCollectionSnapshots();
         if(hasWidgetKind(Kind::Nextendo))(void)nextendoWidgetSnapshot();
         const Uint32 persistenceNow=SDL_GetTicks();
         if(activeWorkspaceMarkerPending&&static_cast<Sint32>(persistenceNow-activeWorkspaceMarkerDue)>=0)
