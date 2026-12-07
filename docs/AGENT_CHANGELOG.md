@@ -516,3 +516,11 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Capture cleanup now resolves the owning surface from the gesture mode and cancels the gesture when that exact surface is no longer topmost.
 - Added a reusable SDL-independent stale-capture predicate and host tests.
 - This prevents a lost pointer-release event or modal transition from permanently suppressing controller input.
+
+
+## 2026-12-07 — Stage 9, increment 4: surface inventory safety
+
+- Made the SurfaceManager's fixed-capacity array derive from the declared SurfaceId count.
+- Added a Count sentinel and rejected sentinel/malformed IDs before they can enter the stack or take input ownership.
+- Strengthened the stack test to guard the declared inventory and invalid IDs.
+- Corrected the Power Menu geometry regression to test actual rectangle separation rather than only non-containment.

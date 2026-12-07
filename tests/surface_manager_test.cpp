@@ -68,15 +68,18 @@ int main() {
     assert(!surfaces.hasBlockingSurface());
     assert(surfaces.top() == nullptr);
 
-    // Capacity is fixed and overflow is reported without corrupting the stack.
+    // The capacity is derived from the declared surface inventory; the Count
+    // sentinel and malformed ids are rejected and cannot take input ownership.
+    assert(static_cast<std::size_t>(SurfaceId::Count)==SurfaceManager::Capacity);
     for (std::size_t i = 0; i < SurfaceManager::Capacity; ++i) {
         const auto id = static_cast<SurfaceId>(i);
         assert(surfaces.push(id, true, false));
     }
     assert(surfaces.size() == SurfaceManager::Capacity);
-    // A fresh id beyond the reserved surface range must fail at capacity.
-    assert(!surfaces.push(static_cast<SurfaceId>(SurfaceManager::Capacity), true, true));
+    assert(!surfaces.push(SurfaceId::Count, true, true));
+    assert(!surfaces.push(static_cast<SurfaceId>(255), true, true));
     assert(surfaces.size() == SurfaceManager::Capacity);
+    assert(surfaces.isTop(static_cast<SurfaceId>(SurfaceManager::Capacity-1)));
 
     std::cout << "Surface manager tests passed\n";
     return 0;

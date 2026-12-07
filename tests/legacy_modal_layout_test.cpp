@@ -15,7 +15,15 @@ int main() {
         assert(PowerMenuLayout::rowAt(row.x+1,row.y+1)==i);
     }
     assert(PowerMenuLayout::rowAt(441,300)==-1);
-    assert(!PowerMenuLayout::row(2).inside(PowerMenuLayout::executeButton));
+    const auto lastPowerRow=PowerMenuLayout::row(PowerMenuLayout::RowCount-1);
+    const auto execute=PowerMenuLayout::executeButton;
+    const bool separatedVertically=
+        lastPowerRow.y+lastPowerRow.height<=execute.y ||
+        execute.y+execute.height<=lastPowerRow.y;
+    const bool separatedHorizontally=
+        lastPowerRow.x+lastPowerRow.width<=execute.x ||
+        execute.x+execute.width<=lastPowerRow.x;
+    assert(separatedVertically||separatedHorizontally);
 
     // Diagnostics header actions are visibly distinct, adequately sized,
     // and contained within the diagnostics surface.

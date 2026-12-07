@@ -64,3 +64,15 @@ Implemented:
 - Added a reusable stale-capture predicate and host tests.
 
 The workspace drag capture remains governed by the existing drag/drop lifecycle. It is not force-cleared on an arbitrary surface transition because a partially applied tile move must not be silently discarded or leave the workspace model and persisted layout out of sync.
+
+
+## Increment 4 — surface inventory and stack safety
+
+The production surface list currently contains 20 IDs and the fixed SurfaceManager array also had capacity 20. Although the current inventory fits, adding one more surface without updating that constant could make a visible modal fail to register; callers intentionally ignore individual `push` return values because the inventory is expected to fit.
+
+Implemented:
+- Added a `SurfaceId::Count` sentinel.
+- Derived the fixed stack capacity from the declared surface count, so the inventory and storage cannot drift apart.
+- Rejected the Count sentinel and malformed enum values before they can enter the stack or take focus.
+- Strengthened the existing stack regression test.
+- Corrected the Power Menu geometry test so it asserts actual rectangle separation rather than only non-containment.
