@@ -2,53 +2,19 @@
 
 #include <desknx/Model.hpp>
 #include <string>
-#include <ctime>
 
 namespace desknx::menu::widgets {
 
-// Mock widget data sources for rendering
-class WidgetFactory {
+// Creates persisted widget tiles only. Runtime values belong to the shared
+// widget-provider layer; this factory deliberately contains no mock telemetry.
+class WidgetFactory final {
 public:
-    struct ClockData {
-        int hour = 12;
-        int minute = 0;
-        int second = 0;
-    };
-    
-    struct BatteryData {
-        int percentage = 75;
-        bool charging = false;
-    };
-    
-    struct RecentGameData {
-        std::string title;
-        uint64_t playtimeMinutes = 0;
-        std::string icon; // path or placeholder
-    };
-    
-    static ClockData getCurrentClock() {
-        time_t now = time(nullptr);
-        tm* local = localtime(&now);
-        return {local->tm_hour, local->tm_min, local->tm_sec};
-    }
-    
-    static BatteryData getMockBattery() {
-        // In a real implementation, query via PSM service or PSC.
-        return {75, false};
-    }
-    
-    static RecentGameData getMockRecentGame() {
-        // In a real implementation, query recent activity from WorkspaceProvider.
-        return {"Recent Game", 120, "game-icon.jpg"};
-    }
-    
-    /// Create a widget tile for a given kind and size.
     static model::Tile createWidgetTile(model::Kind kind, int w = 1, int h = 1) {
         model::Tile tile;
         tile.kind = kind;
         tile.w = w;
         tile.h = h;
-        
+
         switch (kind) {
             case model::Kind::Clock:
                 tile.title = "Clock";
@@ -58,11 +24,41 @@ public:
                 tile.title = "Battery";
                 tile.data = "battery";
                 break;
+            case model::Kind::System:
+                tile.title = "System";
+                tile.data = "system";
+                break;
             case model::Kind::Recent:
                 tile.title = "Recent";
                 tile.data = "recent";
                 break;
+            case model::Kind::Storage:
+                tile.title = "Storage";
+                tile.data = "storage";
+                break;
+            case model::Kind::Calendar:
+                tile.title = "Calendar";
+                tile.data = "calendar";
+                break;
+            case model::Kind::Nextendo:
+                tile.title = "Nextendo";
+                tile.data = "nextendo";
+                break;
+            case model::Kind::Favorites:
+                tile.title = "Favorites";
+                tile.data = "favorites";
+                break;
+            case model::Kind::GameLibrary:
+                tile.title = "Game Library";
+                tile.data = "game-library";
+                break;
+            case model::Kind::QuickSettings:
+                tile.title = "Quick Settings";
+                tile.data = "quick-settings";
+                break;
             default:
+                tile.title = "Widget";
+                tile.data.clear();
                 break;
         }
         return tile;
