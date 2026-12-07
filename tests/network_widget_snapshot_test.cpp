@@ -9,6 +9,8 @@ int main() {
     assert(evaluate(snapshot, 1000).state == State::Loading);
 
     snapshot.loaded = true;
+    assert(evaluate(snapshot, 1000).state == State::Unavailable);
+    snapshot.providerAvailable = true;
     assert(evaluate(snapshot, 1000).state == State::Unknown);
 
     snapshot.updatedAtMs = 100;
