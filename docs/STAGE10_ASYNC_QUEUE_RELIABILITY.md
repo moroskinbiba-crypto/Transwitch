@@ -28,6 +28,13 @@ This was a queue-priority defect, not an unbounded-memory defect: the queue had 
 - Added regression coverage for prune and clear operations while a decoder read lease is held.
 - The lease is deliberately not taken by the render thread. A cache miss while pruning is in progress falls back to existing artwork sources for that decode request.
 
+## SD lifecycle boundary confirmed
+
+- The shared storage control plane currently initializes its mounted state from the startup `statvfs("sdmc:/")` probe.
+- The current native main loop does not perform periodic SD hot-plug detection, and the SteamGridDB cache/service is not directly gated by the storage mount generation.
+- This PR does not add a periodic probe or automatic remount: doing so safely requires a dedicated storage-monitor lifecycle and cancellation contract for every SD-backed worker, not a render-loop `statvfs` call.
+- Treat SD removal/reinsertion during an active SteamGridDB transfer as an outstanding hardware/lifecycle risk until that follow-up is implemented and tested.
+
 ## Remaining audit areas
 
 - Continue mapping every worker's owner lifetime, cancellation, queue bounds and shutdown path.
