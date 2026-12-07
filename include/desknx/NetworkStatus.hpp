@@ -10,6 +10,7 @@ enum class State : std::uint8_t {
     Unknown,
     Stale,
     AirplaneMode,
+    Connecting,
     Connected,
     NoInternet
 };
@@ -20,10 +21,18 @@ enum class LinkType : std::uint8_t {
     Ethernet
 };
 
+enum class ConnectionState : std::uint8_t {
+    Unknown,
+    Connecting,
+    Connected,
+    Disconnected
+};
+
 struct Snapshot {
     bool loaded{false};
     bool internetAvailable{false};
     bool internetConnected{false};
+    ConnectionState connectionState{ConnectionState::Unknown};
     bool airplaneAvailable{false};
     bool airplaneMode{false};
     bool wifiAvailable{false};
@@ -89,7 +98,23 @@ inline Presentation evaluate(const Snapshot& snapshot, std::uint64_t nowMs,
         return out;
     }
     if (snapshot.internetAvailable) {
-        out.state = snapshot.internetConnected ? State::Connected : State::NoInternet;
+        switch (snapshot.connectionState) {
+            case ConnectionState::Connected:
+                out.state = State::Connected;
+                break;
+            case ConnectionState::Connecting:
+                out.state = State::Connecting;
+                break;
+            case ConnectionState::Disconnected:
+                out.state = State::NoInternet;
+                break;
+            case ConnectionState::Unknown:
+            default:
+                out.state = State::Unknown;
+                out.linkTypeAvailable = false;
+                out.signalAvailable = false;
+                break;
+        }
         return out;
     }
     out.state = State::Unknown;
