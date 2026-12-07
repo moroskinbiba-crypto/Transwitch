@@ -14,6 +14,7 @@ int main() {
     snapshot.updatedAtMs = 100;
     snapshot.internetAvailable = true;
     snapshot.internetConnected = true;
+    snapshot.connectionState = ConnectionState::Connected;
     snapshot.linkType = LinkType::WiFi;
     snapshot.wifiAvailable = true;
     snapshot.wifiEnabled = true;
@@ -24,7 +25,11 @@ int main() {
     assert(view.signalAvailable && view.wifiStrength == 2);
 
     snapshot.internetConnected = false;
+    snapshot.connectionState = ConnectionState::Disconnected;
     assert(evaluate(snapshot, 1000).state == State::NoInternet);
+    snapshot.connectionState = ConnectionState::Connecting;
+    assert(evaluate(snapshot, 1000).state == State::Connecting);
+    snapshot.connectionState = ConnectionState::Disconnected;
 
     snapshot.airplaneAvailable = true;
     snapshot.airplaneMode = true;
@@ -42,6 +47,7 @@ int main() {
 
     snapshot.internetAvailable = true;
     snapshot.internetConnected = true;
+    snapshot.connectionState = ConnectionState::Connected;
     assert(evaluate(snapshot, 12100).state == State::Connected); // inclusive TTL
     assert(evaluate(snapshot, 12101).state == State::Stale);
     assert(evaluate(snapshot, 99).state == State::Unknown); // future sample
