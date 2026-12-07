@@ -226,7 +226,7 @@ jobs:
         run: |
           c++ -std=c++17 -Iinclude tests/steamgriddb_client_test.cpp source/SteamGridDbClient.cpp $(pkg-config --cflags --libs libcurl) -o /tmp/desknx-steamgriddb-client-test
           /tmp/desknx-steamgriddb-client-test
-          c++ -std=c++17 -Isource tests/steamgriddb_cache_test.cpp source/SteamGridDbCache.cpp -o /tmp/desknx-steamgriddb-cache-test
+          c++ -std=c++17 -pthread -Isource tests/steamgriddb_cache_test.cpp source/SteamGridDbCache.cpp -o /tmp/desknx-steamgriddb-cache-test
           /tmp/desknx-steamgriddb-cache-test
 
       - name: Test signed Nextendo game catalog verification
