@@ -378,6 +378,7 @@ JoyconBatteryState joyconLeft{},joyconRight{};
 bool joyconBatteryAvailable=false;
 std::string atmosphereVersion;
 bool atmosphereVersionAvailable=false,atmosphereVersionChecked=false;
+Uint32 nextAtmosphereVersionRetryTick=0;
 uint64_t sdFreeBytes=0, sdTotalBytes=0;
 uint64_t processRamUsed=0,processRamTotal=0;
 size_t installedGameCount=0,installedHomebrewCount=0;
@@ -3954,8 +3955,14 @@ void defaultLayout() {
     };
 }
 void refreshAtmosphereVersion() {
-    if(atmosphereVersionChecked)return;
+    if(atmosphereVersionAvailable)return;
+    const Uint32 now=SDL_GetTicks();
+    if(atmosphereVersionChecked&&
+       static_cast<Sint32>(now-nextAtmosphereVersionRetryTick)<0)return;
+    // Keep retries bounded and off the draw path. A transient SPL init failure
+    // (for example during wake) must not permanently hide the version.
     atmosphereVersionChecked=true;
+    nextAtmosphereVersionRetryTick=now+30000;
 
     const Result initRc=splInitialize();
     if(R_FAILED(initRc)) {
@@ -4607,9 +4614,11 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             else std::snprintf(cpuText,sizeof(cpuText),"N/A");
             if(systemGpuClockAvailable)std::snprintf(gpuText,sizeof(gpuText),"%u MHz",systemGpuClockHz/1000000u);
             else std::snprintf(gpuText,sizeof(gpuText),"N/A");
-            char batteryText[24]{};
-            if(battery>=0)std::snprintf(batteryText,sizeof(batteryText),"%d%%",battery);
-            else std::snprintf(batteryText,sizeof(batteryText),"N/A");
+            char atmosphereText[32]{};
+            if(atmosphereVersionAvailable)
+                std::snprintf(atmosphereText,sizeof(atmosphereText),"%s",
+                    atmosphereVersion.c_str());
+            else std::snprintf(atmosphereText,sizeof(atmosphereText),"N/A");
             const std::string systemHeading=config.style==1?"THERMAL MONITOR":
                 (config.style==2?"CLOCK MONITOR":"SYSTEM MONITOR");
             widgetHeader(desknx::ui::IconId::Monitor,systemHeading,r.y+9);
@@ -4617,7 +4626,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 if(config.style==2&&dataB)
                     text(cpuText,left,r.y+38,2,WHITE,right);
                 else text(dataA?socText:"HOS "+std::string(firmwareText),left,r.y+38,2,WHITE,right);
-                if(dataB)label("GPU "+std::string(gpuText),r.y+78);
+                if(dataB)label(atmosphereVersionAvailable
+                    ?"AMS "+std::string(atmosphereText)
+                    :"GPU "+std::string(gpuText),r.y+78);
                 else if(dataA)label("PCB "+std::string(pcbText),r.y+78);
             } else if(wide) {
                 if(config.style==2) {
@@ -4635,11 +4646,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     }
                 }
                 if(!dataA&&!dataB)text("HOS "+std::string(firmwareText),left,r.y+43,2,WHITE,right);
+                if(banner3)label("HOS "+std::string(firmwareText)+"  /  AMS "+
+                    std::string(atmosphereText),r.y+r.h-18);
             } else if(standard||dashboard||portrait) {
-                // Larger shapes become a true monitor dashboard: standard
-                // shows four core readings, dashboard/portrait expose five.
-                const char* names[]={"SOC TEMP","PCB TEMP","CPU CLOCK","GPU CLOCK","HOS VERSION","BATTERY"};
-                const char* values[]={socText,pcbText,cpuText,gpuText,firmwareText,batteryText};
+                // The larger dashboard carries both OS layers. Battery is
+                // already a dedicated widget, so its slot is used for AMS.
+                const char* names[]={"SOC TEMP","PCB TEMP","CPU CLOCK","GPU CLOCK","HOS VERSION","ATMOSPHERE"};
+                const char* values[]={socText,pcbText,cpuText,gpuText,firmwareText,atmosphereText};
                 const int count=standard?4:6;
                 const int columns=metrics.gridColumns;
                 const int rows=(count+columns-1)/columns;
@@ -10463,6 +10476,10 @@ int main(int,char**) {
         measureMainLoopStage(5,[&]{pumpSteamGridDbPicker();});
         measureMainLoopStage(6,[&]{pumpSteamGridDbCacheCleanup();});
         measureMainLoopStage(7,[&]{pumpSystemTelemetrySnapshot();});
+        // SPL is sampled on the main update path at a bounded retry cadence;
+        // it is never opened by the widget renderer.
+        if(hasWidgetKind(Kind::System)&&!atmosphereVersionAvailable)
+            refreshAtmosphereVersion();
         // Build the bounded Nextendo summary before tile rendering. The
         // helper caches for five seconds and performs no network request here.
         if(hasWidgetKind(Kind::Nextendo))(void)nextendoWidgetSnapshot();
