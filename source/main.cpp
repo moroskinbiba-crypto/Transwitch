@@ -5189,7 +5189,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     statusShort="AIRPLANE";
                     statusColor=BLUE;
                     break;
-                case desknx::widgets::network::State::Connecting:
+                case desknx::widgets::network::State::Checking:
                     statusLong=languageRussian?"ПРОВЕРКА СОЕДИНЕНИЯ":"CHECKING CONNECTION";
                     statusShort="CHECKING";
                     statusColor=Color{255,190,90,255};
