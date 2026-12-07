@@ -5189,12 +5189,33 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 const auto& item=controllerData.entries[
                     static_cast<std::size_t>(index)];
                 const std::string player=std::to_string(item.player);
-                if(config.style==1)
-                    return (languageRussian?"ИГРОК ":"PLAYER ")+player;
                 std::string name=desknx::widgets::controllers::typeName(
                     item.type,languageRussian);
-                if(dataA||config.style==2)
+                if(dataA||config.style==1||config.style==2)
                     name="P"+player+"  "+name;
+
+                auto chargePart=[](bool available,std::uint8_t level,bool charging,
+                                   const char* side) {
+                    if(!available)return std::string(side)+" N/A";
+                    return std::string(side)+" "+std::to_string(level)+"/4"+
+                        (charging?"+":"");
+                };
+                if(item.type==desknx::widgets::controllers::Type::JoyConPair||
+                   item.type==desknx::widgets::controllers::Type::Handheld) {
+                    if(item.leftBatteryAvailable||item.rightBatteryAvailable) {
+                        name+="  "+chargePart(item.leftBatteryAvailable,
+                            item.leftBatteryLevel,item.leftCharging,"L");
+                        name+="  "+chargePart(item.rightBatteryAvailable,
+                            item.rightBatteryLevel,item.rightCharging,"R");
+                    } else if(config.style==2) {
+                        name+="  BAT N/A";
+                    }
+                } else if(desknx::widgets::controllers::hasBattery(item.type)) {
+                    name+=item.batteryAvailable
+                        ?"  BAT "+std::to_string(item.batteryLevel)+"/4"+
+                            (item.charging?"+":"")
+                        :"  BAT N/A";
+                }
                 return name;
             };
             const std::string countText=std::to_string(view.count)+
