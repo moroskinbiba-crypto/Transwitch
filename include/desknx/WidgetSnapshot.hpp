@@ -50,9 +50,25 @@ struct ValueSnapshot {
              meta.availability == Availability::Offline);
     }
 
+    // "Fresh" always implies a usable value. This prevents a Ready state with
+    // hasValue=false from being accidentally rendered as a valid reading.
     bool fresh() const noexcept {
-        return meta.availability == Availability::Ready ||
-               meta.availability == Availability::Refreshing;
+        return usable() &&
+            (meta.availability == Availability::Ready ||
+             meta.availability == Availability::Refreshing);
+    }
+
+    // Timestamps use the same monotonic millisecond clock as the provider.
+    // A zero/future timestamp is invalid; subtraction is done only after the
+    // ordering check to avoid unsigned underflow.
+    bool freshAt(std::uint64_t nowMs, std::uint64_t maxAgeMs) const noexcept {
+        return fresh() && meta.updatedAtMs != 0 &&
+               nowMs >= meta.updatedAtMs &&
+               nowMs - meta.updatedAtMs <= maxAgeMs;
+    }
+
+    bool staleAt(std::uint64_t nowMs, std::uint64_t maxAgeMs) const noexcept {
+        return usable() && !freshAt(nowMs, maxAgeMs);
     }
 };
 
