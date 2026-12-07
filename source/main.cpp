@@ -325,6 +325,7 @@ enum class SteamGridDbPickerView { Matches, Assets };
 bool steamGridDbPickerOpen=false, steamGridDbOfflineFallback=false, steamGridDbApplyPending=false, steamGridDbStartupPruned=false;
 bool steamGridDbPreviewAppliedNotified=false;
 bool steamGridDbTouchTracking=false, steamGridDbTouchDragged=false;
+SDL_FingerID steamGridDbTouchFingerId=0;
 int steamGridDbTouchStartX=0, steamGridDbTouchStartY=0;
 int steamGridDbMatchIndex=0, steamGridDbMatchOffset=0;
 int steamGridDbKindIndex=1, steamGridDbAssetOffset=0;
@@ -9090,40 +9091,47 @@ void touchInput(const SDL_Event&e) {
     }
     if(gSurfaceManager.isTop(SurfaceId::SteamGridDb)) {
         if(e.type==SDL_FINGERDOWN) {
+            if(steamGridDbTouchTracking)return;
             steamGridDbTouchTracking=true;
             steamGridDbTouchDragged=false;
+            steamGridDbTouchFingerId=e.tfinger.fingerId;
             steamGridDbTouchStartX=static_cast<int>(e.tfinger.x*SW);
             steamGridDbTouchStartY=static_cast<int>(e.tfinger.y*SH);
             return;
         }
+        if(steamGridDbTouchTracking&&
+           (e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
+           e.tfinger.fingerId!=steamGridDbTouchFingerId)return;
         if(e.type==SDL_FINGERMOTION&&steamGridDbTouchTracking) {
             const int y=static_cast<int>(e.tfinger.y*SH);
             const int delta=steamGridDbTouchStartY-y;
             if(steamGridDbPickerView==SteamGridDbPickerView::Matches&&
-               steamGridDbTouchStartX>=126&&steamGridDbTouchStartX<=1154&&
-               steamGridDbTouchStartY>=198&&steamGridDbTouchStartY<574) {
+               desknx::ui::SteamGridDbLayout::matchRowAt(
+                   steamGridDbTouchStartX,steamGridDbTouchStartY)>=0) {
                 if(std::abs(delta)>=18)steamGridDbTouchDragged=true;
-                const int steps=delta/47;
+                const int steps=delta/desknx::ui::SteamGridDbLayout::MatchRowStep;
                 if(steps!=0) {
                     const int count=static_cast<int>(gSteamGridDbService.snapshot().games.size());
                     if(count>0) {
                         steamGridDbMatchIndex=((steamGridDbMatchIndex+steps)%count+count)%count;
                         if(steamGridDbMatchIndex<steamGridDbMatchOffset)
                             steamGridDbMatchOffset=steamGridDbMatchIndex;
-                        if(steamGridDbMatchIndex>=steamGridDbMatchOffset+8)
-                            steamGridDbMatchOffset=steamGridDbMatchIndex-7;
+                        if(steamGridDbMatchIndex>=steamGridDbMatchOffset+
+                           desknx::ui::SteamGridDbLayout::MatchVisibleRows)
+                            steamGridDbMatchOffset=steamGridDbMatchIndex-
+                                desknx::ui::SteamGridDbLayout::MatchVisibleRows+1;
                     }
-                    steamGridDbTouchStartY-=steps*47;
+                    steamGridDbTouchStartY-=steps*desknx::ui::SteamGridDbLayout::MatchRowStep;
                 }
             } else if(steamGridDbPickerView==SteamGridDbPickerView::Assets&&
                       !steamGridDbOfflineFallback&&
-                      steamGridDbTouchStartX>=124&&steamGridDbTouchStartX<=474&&
-                      steamGridDbTouchStartY>=289&&steamGridDbTouchStartY<541) {
+                      desknx::ui::SteamGridDbLayout::assetRowAt(
+                          steamGridDbTouchStartX,steamGridDbTouchStartY)>=0) {
                 if(std::abs(delta)>=18)steamGridDbTouchDragged=true;
-                const int steps=delta/36;
+                const int steps=delta/desknx::ui::SteamGridDbLayout::AssetRowStep;
                 if(steps!=0) {
                     steamGridDbMoveAsset(steps);
-                    steamGridDbTouchStartY-=steps*36;
+                    steamGridDbTouchStartY-=steps*desknx::ui::SteamGridDbLayout::AssetRowStep;
                 }
             }
             return;
@@ -9136,33 +9144,38 @@ void touchInput(const SDL_Event&e) {
             steamGridDbTouchDragged=false;
             if(!tap)return;
 
-            if(x>=1082&&x<=1178&&y>=62&&y<=102) {
+            if(desknx::ui::SteamGridDbLayout::closeButton.contains(x,y)) {
                 steamGridDbClosePicker();
             } else if(steamGridDbApplyPending) {
                 return;
             } else if(steamGridDbPickerView==SteamGridDbPickerView::Matches) {
-                if(y>=198&&y<574&&x>=126&&x<=1154) {
-                    const int row=(y-198)/47;
-                    const int count=static_cast<int>(gSteamGridDbService.snapshot().games.size());
-                    const int index=steamGridDbMatchOffset+row;
-                    if(index>=0&&index<count) {
-                        steamGridDbMatchIndex=index;
-                        steamGridDbChooseMatch(index);
-                    }
-                } else if(x>=842&&x<=1002&&y>=574&&y<=616) {
+                const int count=static_cast<int>(gSteamGridDbService.snapshot().games.size());
+                const int index=desknx::ui::SteamGridDbLayout::matchIndexAt(
+                    x,y,steamGridDbMatchOffset,count);
+                if(index>=0) {
+                    steamGridDbMatchIndex=index;
+                    steamGridDbChooseMatch(index);
+                } else if(desknx::ui::SteamGridDbLayout::matchSelectButton.contains(x,y)) {
                     steamGridDbChooseMatch(steamGridDbMatchIndex);
-                } else if(x>=1016&&x<=1152&&y>=574&&y<=616) {
+                } else if(desknx::ui::SteamGridDbLayout::matchSearchButton.contains(x,y)) {
                     steamGridDbEditSearchTitle();
                 }
             } else {
-                static const int tabX[]={116,374,632,890};
-                if(y>=188&&y<=226) {
-                    for(int i=0;i<4;++i)if(x>=tabX[i]&&x<=tabX[i]+238) {
-                        if(i!=steamGridDbKindIndex)steamGridDbChangeKind(i-steamGridDbKindIndex);
-                        break;
+                int tappedTab=-1;
+                for(int i=0;i<4;++i)
+                    if(desknx::ui::SteamGridDbLayout::artworkTab(i).contains(x,y)) {
+                        tappedTab=i;break;
                     }
-                } else if(steamGridDbOfflineFallback&&x>=126&&x<=466&&y>=290&&y<486) {
-                    const int index=std::max(0,std::min(3,(y-290)/48));
+                if(tappedTab>=0) {
+                    if(tappedTab!=steamGridDbKindIndex)
+                        steamGridDbChangeKind(tappedTab-steamGridDbKindIndex);
+                } else if(steamGridDbOfflineFallback) {
+                    int index=-1;
+                    for(int i=0;i<4;++i)
+                        if(desknx::ui::SteamGridDbLayout::cachedTypeRow(i).contains(x,y)) {
+                            index=i;break;
+                        }
+                    if(index>=0) {
                     if(index!=steamGridDbKindIndex) {
                         steamGridDbKindIndex=index;
                         steamGridDbDestroyPreview();
@@ -9171,16 +9184,17 @@ void touchInput(const SDL_Event&e) {
                             steamGridDbPreviewLoadedPath=gSteamGridDbService.cache().pathFor(
                                 steamGridDbCurrentTitleId,steamGridDbCacheKind(index));
                     }
-                } else if(!steamGridDbOfflineFallback&&x>=124&&x<=474&&y>=289&&y<541) {
-                    const int index=steamGridDbAssetOffset+(y-289)/36;
+                } else if(!steamGridDbOfflineFallback) {
                     const auto state=gSteamGridDbService.snapshot();
-                    if(index>=0&&index<static_cast<int>(state.assets.size()))
-                        gSteamGridDbService.selectAsset(index);
-                } else if(x>=108&&x<=344&&y>=574&&y<=616) {
+                    const int index=desknx::ui::SteamGridDbLayout::assetIndexAt(
+                        x,y,steamGridDbAssetOffset,static_cast<int>(state.assets.size()));
+                    if(index>=0)gSteamGridDbService.selectAsset(index);
+                }
+                if(desknx::ui::SteamGridDbLayout::restoreButton.contains(x,y)) {
                     steamGridDbRestoreSystem();
-                } else if(x>=358&&x<=536&&y>=574&&y<=616) {
+                } else if(desknx::ui::SteamGridDbLayout::titleSearchButton.contains(x,y)) {
                     steamGridDbEditSearchTitle();
-                } else if(x>=854&&x<=1172&&y>=574&&y<=616) {
+                } else if(desknx::ui::SteamGridDbLayout::applyButton.contains(x,y)) {
                     if(steamGridDbOfflineFallback) {
                         steamGridDbApplyCurrentCached();
                     } else {
