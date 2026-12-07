@@ -618,6 +618,94 @@ struct WorkspaceDockLayout {
     }
 };
 
+// Workspace menu actions share one semantic map and one 44 px row geometry.
+enum class WorkspaceMenuAction : std::uint8_t {
+    None=0, OpenWorkspace, MoveSelectedTile, CustomizeWorkspace,
+    RenameWorkspace, DeleteWorkspace, Cancel
+};
+struct WorkspaceMenuLayout {
+    static constexpr int ActionCount=6,FirstRowY=238,RowStep=46,RowHeight=44;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0||index>=ActionCount)return {};
+        return {390,FirstRowY+index*RowStep,500,RowHeight};
+    }
+    static constexpr WorkspaceMenuAction actionAt(int x,int y) noexcept {
+        for(int i=0;i<ActionCount;++i)
+            if(row(i).contains(x,y))return static_cast<WorkspaceMenuAction>(i+1);
+        return WorkspaceMenuAction::None;
+    }
+    static constexpr int indexOf(WorkspaceMenuAction action) noexcept {
+        const int value=static_cast<int>(action);
+        return value>=1&&value<=ActionCount?value-1:-1;
+    }
+};
+struct WorkspacePickerLayout {
+    static constexpr int VisibleRows=8,FirstRowY=168,RowStep=48,RowHeight=44,RowX=360,RowWidth=560;
+    static constexpr ChromeRect cancelButton{744,590,176,44};
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {RowX,FirstRowY+visibleRow*RowStep,RowWidth,RowHeight};
+    }
+    static constexpr int visibleRowAt(int x,int y) noexcept {
+        for(int i=0;i<VisibleRows;++i)if(row(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr int indexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int visible=visibleRowAt(x,y);
+        if(visible<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+visible;
+        return index<itemCount?index:-1;
+    }
+    static constexpr int offsetForSelection(int selected,int offset,int itemCount) noexcept {
+        if(itemCount<=VisibleRows||itemCount<=0)return 0;
+        const int maximum=itemCount-VisibleRows;
+        int result=offset<0?0:(offset>maximum?maximum:offset);
+        if(selected<result)result=selected;
+        else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
+        return result<0?0:(result>maximum?maximum:result);
+    }
+    static constexpr int visibleCount(int offset,int itemCount) noexcept {
+        if(offset<0||itemCount<=offset)return 0;
+        const int remaining=itemCount-offset;
+        return remaining<VisibleRows?remaining:VisibleRows;
+    }
+};
+struct WorkspaceAppearanceLayout {
+    static constexpr int RowCount=7,FirstRowX=340,FirstRowY=216,RowStep=48,RowHeight=44,RowWidth=600;
+    static constexpr ChromeRect closeButton{842,132,92,44};
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0||index>=RowCount)return {};
+        return {FirstRowX,FirstRowY+index*RowStep,RowWidth,RowHeight};
+    }
+    static constexpr int rowAt(int x,int y) noexcept {
+        for(int i=0;i<RowCount;++i)if(row(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr ChromeRect decrementTarget(int index) noexcept {
+        if(index<1||index>4)return {};
+        return {832,FirstRowY+index*RowStep,44,44};
+    }
+    static constexpr ChromeRect incrementTarget(int index) noexcept {
+        if(index<1||index>4)return {};
+        return {880,FirstRowY+index*RowStep,44,44};
+    }
+    static constexpr ChromeRect decrementButton(int index) noexcept {
+        if(index<1||index>4)return {};
+        return {836,FirstRowY+index*RowStep+4,36,36};
+    }
+    static constexpr ChromeRect incrementButton(int index) noexcept {
+        if(index<1||index>4)return {};
+        return {884,FirstRowY+index*RowStep+4,36,36};
+    }
+};
+inline constexpr int WorkspaceDeleteConfirmationInitialFocus=1; // Cancel
+struct WorkspaceAppearanceResetConfirmationLayout {
+    static constexpr ChromeRect surface{360,242,560,240};
+    static constexpr ChromeRect resetButton{405,382,210,48};
+    static constexpr ChromeRect cancelButton{635,382,240,48};
+    static constexpr int initialFocus=1; // Cancel
+};
+
 enum class MotionMode : std::uint8_t { Full, Reduced, LowPerformance };
 enum class MotionCurve : std::uint8_t { Linear, EaseOutCubic, EaseInOutCubic };
 
