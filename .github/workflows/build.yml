@@ -167,6 +167,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/settings_layout_test.cpp -o /tmp/desknx-settings-layout-test
           /tmp/desknx-settings-layout-test
 
+      - name: Test workspace menu, picker and appearance navigation contracts
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/workspace_navigation_layout_test.cpp -o /tmp/desknx-workspace-navigation-test
+          /tmp/desknx-workspace-navigation-test
+
       - name: Test library and widget-editor touch geometry
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/library_widget_touch_geometry_test.cpp -o /tmp/desknx-library-widget-touch-test

@@ -340,7 +340,7 @@ std::vector<std::string> favoriteTitleIds;
 std::vector<Tile> favoritesView;
 bool favoritesOpen=false, recentGamesOnly=false, gameLibraryMode=false;
 int favoritesIndex=0, favoritesOffset=0;
-enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite };
+enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite, WorkspacePicker };
 enum class SettingsTouchMode : std::uint8_t { None, Row, Decrease, Increase };
 bool settingsTouchTracking=false,settingsTouchMoved=false;
 SDL_FingerID settingsTouchFingerId=0;
@@ -348,7 +348,7 @@ int settingsTouchStartX=0,settingsTouchStartY=0,settingsTouchStartLocal=0,settin
 SettingsTouchMode settingsTouchMode=SettingsTouchMode::None;
 bool modalListTouchTracking=false,modalListTouchMoved=false;
 SDL_FingerID modalListTouchFingerId=0;
-int modalListTouchStartY=0,modalListTouchStartIndex=0;
+int modalListTouchStartX=0,modalListTouchStartY=0,modalListTouchStartIndex=0;
 ModalListTouchMode modalListTouchMode=ModalListTouchMode::None;
 bool widgetEditorOpen=false;
 int widgetEditorRow=0;
@@ -414,8 +414,8 @@ int touchPressStartX=0, touchPressStartY=0;
 int touchDragOffsetX=0, touchDragOffsetY=0;
 int catalogueTouchStartY=0, catalogueTouchRow=0, lastCatalogueTap=-1;
 Uint32 lastCatalogueTapTick=0;
-bool editing=false, dragging=false, listOpen=false, recentOpen=false, systemMenu=false, appSettingsMenu=false, diagnosticsOpen=false, workspaceMenu=false, workspaceSettingsMenu=false, workspacePicker=false, workspacePickerMoveTile=false, deletePrompt=false, running=true;
-int recentIndex=0, recentOffset=0, systemMenuIndex=0, appSettingsIndex=0, appSettingsOffset=0, appSettingsCategory=0, workspaceMenuIndex=0, workspaceSettingsIndex=0, workspacePickerIndex=0, lastWorkspaceTabTap=-1;
+bool editing=false, dragging=false, listOpen=false, recentOpen=false, systemMenu=false, appSettingsMenu=false, diagnosticsOpen=false, workspaceMenu=false, workspaceSettingsMenu=false, workspacePicker=false, workspacePickerMoveTile=false, deletePrompt=false, workspaceAppearanceResetPrompt=false, running=true;
+int recentIndex=0, recentOffset=0, systemMenuIndex=0, appSettingsIndex=0, appSettingsOffset=0, appSettingsCategory=0, workspaceMenuIndex=0, workspaceSettingsIndex=0, workspacePickerIndex=0, workspacePickerOffset=0, workspaceDeleteFocus=desknx::ui::WorkspaceDeleteConfirmationInitialFocus, workspaceAppearanceResetFocus=desknx::ui::WorkspaceAppearanceResetConfirmationLayout::initialFocus, lastWorkspaceTabTap=-1;
 bool resetAppearancePrompt=false;
 int resetAppearanceFocus=1;
 bool workspaceSettingsReturnToLauncher=false;
@@ -5075,6 +5075,8 @@ void refreshSurfaceManager() {
     if(listOpen)(void)gSurfaceManager.push(SurfaceId::Library,true,true,174);
     if(workspaceMenu)(void)gSurfaceManager.push(SurfaceId::WorkspaceMenu,true,true,174);
     if(workspaceSettingsMenu)(void)gSurfaceManager.push(SurfaceId::WorkspaceSettings,true,true,174);
+    if(workspaceAppearanceResetPrompt)
+        (void)gSurfaceManager.push(SurfaceId::ResetWorkspaceAppearanceConfirmation,true,true,190);
     if(workspacePicker)(void)gSurfaceManager.push(SurfaceId::WorkspacePicker,true,true,174);
     if(deletePrompt)(void)gSurfaceManager.push(SurfaceId::DeleteConfirmation,true,true,174);
     if(recentOpen)(void)gSurfaceManager.push(SurfaceId::RecentGames,true,true,174);
@@ -5895,72 +5897,142 @@ void drawScreen() {
     if(gSurfaceManager.contains(SurfaceId::WorkspaceMenu)) {
 
         modalCard(340,176,600,370,Color{18,25,37,255},Color{255,255,255,26});
-        textRole("WORKSPACE OPTIONS",390,194,desknx::ui::TextRole::Heading,WHITE,900);
+        textRole(languageRussian?"ПАРАМЕТРЫ РАБОЧЕГО СТОЛА":"WORKSPACE OPTIONS",390,194,desknx::ui::TextRole::Heading,WHITE,900);
         const Workspace& current=desks[static_cast<size_t>(deskIndex)];
         const bool canMoveTile=editing&&itemAt(current,selectedX,selectedY)>=0;
-        const char* actions[]={"OPEN WORKSPACE","MOVE ICON TO ANOTHER DESKTOP","CUSTOMIZE DESKTOP",
-                               "RENAME WORKSPACE","DELETE WORKSPACE","CANCEL"};
-        for(int i=0;i<6;++i) {
-            const int yy=238+i*44;
-            if(i==workspaceMenuIndex)roundRect(390,yy,500,38,10,Color{45,61,82,255});
+        const char* actions[]={
+            languageRussian?"ОТКРЫТЬ РАБОЧИЙ СТОЛ":"OPEN WORKSPACE",
+            languageRussian?"ПЕРЕМЕСТИТЬ ПЛИТКУ":"MOVE TILE TO ANOTHER WORKSPACE",
+            languageRussian?"НАСТРОИТЬ РАБОЧИЙ СТОЛ":"CUSTOMIZE WORKSPACE",
+            languageRussian?"ПЕРЕИМЕНОВАТЬ":"RENAME WORKSPACE",
+            languageRussian?"УДАЛИТЬ РАБОЧИЙ СТОЛ":"DELETE WORKSPACE",
+            languageRussian?"ОТМЕНА":"CANCEL"
+        };
+        for(int i=0;i<desknx::ui::WorkspaceMenuLayout::ActionCount;++i) {
+            const auto row=desknx::ui::WorkspaceMenuLayout::row(i);
+            if(i==workspaceMenuIndex)
+                roundRect(row.x,row.y,row.width,row.height,10,Color{45,61,82,255});
             const Color labelColor=(i==1&&!canMoveTile)?Color{91,101,118,255}:
                                    (i==workspaceMenuIndex?Color{255,255,255,255}:MUTED);
-            text(actions[i],412,yy+12,1,labelColor,875);
+            text(actions[i],row.x+22,row.y+13,1,labelColor,row.x+row.width-12);
         }
-        text("EDIT MODE: SELECT A TILE BEFORE MOVING IT",390,512,1,MUTED,900);
-        text("D-PAD + L/R WHILE DRAGGING ALSO MOVES BETWEEN DESKTOPS",
-             390,528,1,BLUE,920);
+        text(languageRussian?"РЕЖИМ РЕДАКТИРОВАНИЯ: ВЫБЕРИТЕ ПЛИТКУ ДЛЯ ПЕРЕМЕЩЕНИЯ":
+             "EDIT MODE: SELECT A TILE BEFORE MOVING IT",390,520,1,MUTED,900);
+        text(languageRussian?"ПРИ ПЕРЕТАСКИВАНИИ L/R МЕНЯЮТ РАБОЧИЙ СТОЛ":
+             "D-PAD + L/R WHILE DRAGGING ALSO MOVES BETWEEN WORKSPACES",
+             390,536,1,BLUE,920);
     }
     if(gSurfaceManager.contains(SurfaceId::WorkspaceSettings)) {
 
         modalCard(300,104,680,520,Color{17,24,36,255},Color{255,255,255,28});
         const Workspace& desk=desks[static_cast<size_t>(deskIndex)];
-        textRole("CUSTOMIZE DESKTOP",344,130,desknx::ui::TextRole::Heading,WHITE,930);
-        text(desk.name+"  /  PERSONAL APPEARANCE",346,168,1,MUTED,930);
-        roundRect(842,132,92,32,10,Color{54,57,66,255});
-        text("B  BACK",856,143,1,WHITE,926);
-        const char* fitNames[]={"COVER","CONTAIN","STRETCH"};
-        const char* labels[]={"CHOOSE DESKTOP BACKGROUND","BACKGROUND FIT","GAME ART FIT",
-                              "TITLE OVERLAY","ACCENT COLOR","RESET DESKTOP STYLE","DONE"};
+        textRole(languageRussian?"НАСТРОЙКА РАБОЧЕГО СТОЛА":"CUSTOMIZE DESKTOP",344,130,desknx::ui::TextRole::Heading,WHITE,930);
+        text(desk.name+(languageRussian?"  /  ОФОРМЛЕНИЕ":"  /  PERSONAL APPEARANCE"),346,168,1,MUTED,930);
+        const auto close=desknx::ui::WorkspaceAppearanceLayout::closeButton;
+        roundRect(close.x,close.y,close.width,close.height,10,Color{54,57,66,255});
+        text(languageRussian?"B НАЗАД":"B BACK",close.x+12,close.y+16,1,WHITE,close.x+close.width-8);
+        const char* fitNames[]={languageRussian?"ЗАПОЛНИТЬ":"COVER",
+                                languageRussian?"ВПИСАТЬ":"CONTAIN",
+                                languageRussian?"РАСТЯНУТЬ":"STRETCH"};
+        const char* labels[]={
+            languageRussian?"ФОН РАБОЧЕГО СТОЛА":"CHOOSE DESKTOP BACKGROUND",
+            languageRussian?"ВПИСЫВАНИЕ ФОНА":"BACKGROUND FIT",
+            languageRussian?"ВПИСЫВАНИЕ ОБЛОЖКИ":"GAME ART FIT",
+            languageRussian?"ПРОЗРАЧНОСТЬ НАЗВАНИЯ":"TITLE OVERLAY",
+            languageRussian?"ЦВЕТ АКЦЕНТА":"ACCENT COLOR",
+            languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ":"RESET DESKTOP STYLE",
+            languageRussian?"ГОТОВО":"DONE"
+        };
         const std::string values[]={
-            desk.backgroundPath.empty()?"GLOBAL WALLPAPER":"CUSTOM IMAGE",
+            desk.backgroundPath.empty()?(languageRussian?"СИСТЕМНЫЕ ОБОИ":"GLOBAL WALLPAPER"):
+                                         (languageRussian?"СВОЁ ИЗОБРАЖЕНИЕ":"CUSTOM IMAGE"),
             fitNames[std::max(0,std::min(2,desk.backgroundFit))],
             fitNames[std::max(0,std::min(2,desk.artworkMode))],
             std::to_string(desk.labelOpacity)+" / 255",
-            desk.accentColor<0?"AUTO / TILE COLORS":"PALETTE "+std::to_string(desk.accentColor+1),
-            "RESTORE DEFAULTS","CLOSE THIS MENU"
+            desk.accentColor<0?(languageRussian?"АВТО / ЦВЕТ ПЛИТКИ":"AUTO / TILE COLORS"):
+                (languageRussian?"ПАЛИТРА ":"PALETTE ")+std::to_string(desk.accentColor+1),
+            languageRussian?"ВОССТАНОВИТЬ ПО УМОЛЧАНИЮ":"RESTORE DEFAULTS",
+            languageRussian?"ЗАКРЫТЬ МЕНЮ":"CLOSE THIS MENU"
         };
-        for(int i=0;i<7;++i) {
-            const int yy=216+i*48;
-            if(i==workspaceSettingsIndex)roundRect(340,yy,600,40,10,Color{35,61,93,255});
-            text(labels[i],360,yy+8,1,i==workspaceSettingsIndex?Color{255,255,255,255}:MUTED,700);
-            text(values[i],710,yy+8,1,i==workspaceSettingsIndex?BLUE:MUTED,920);
+        for(int i=0;i<desknx::ui::WorkspaceAppearanceLayout::RowCount;++i) {
+            const auto row=desknx::ui::WorkspaceAppearanceLayout::row(i);
+            if(i==workspaceSettingsIndex)
+                roundRect(row.x,row.y,row.width,row.height,10,Color{35,61,93,255});
+            text(labels[i],row.x+20,row.y+14,1,
+                 i==workspaceSettingsIndex?Color{255,255,255,255}:MUTED,row.x+350);
+            text(values[i],row.x+360,row.y+14,1,
+                 i==workspaceSettingsIndex?BLUE:MUTED,row.x+484);
+            if(i>=1&&i<=4) {
+                const auto decrease=desknx::ui::WorkspaceAppearanceLayout::decrementButton(i);
+                const auto increase=desknx::ui::WorkspaceAppearanceLayout::incrementButton(i);
+                roundRect(decrease.x,decrease.y,decrease.width,decrease.height,8,Color{46,58,75,255});
+                text("−",decrease.x+12,decrease.y+7,2,WHITE,decrease.x+decrease.width-2);
+                roundRect(increase.x,increase.y,increase.width,increase.height,8,Color{46,58,75,255});
+                text("+",increase.x+12,increase.y+7,2,WHITE,increase.x+increase.width-2);
+            }
         }
-        text("COVER FILLS THE TILE; CONTAIN SHOWS THE WHOLE IMAGE",346,568,1,MUTED,930);
-        text("UP / DOWN SELECT     A CHANGE     B CLOSE",346,606,1,BLUE,930);
+        text(languageRussian?"ОБЛОЖКА ЗАПОЛНЯЕТ ПЛИТКУ; ВПИСАТЬ — ПОКАЗАТЬ ИЗОБРАЖЕНИЕ ЦЕЛИКОМ":
+             "COVER FILLS THE TILE; CONTAIN SHOWS THE WHOLE IMAGE",346,568,1,MUTED,930);
+        text(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   ВЛЕВО/ВПРАВО ИЗМЕНИТЬ   A ПРИМЕНИТЬ   B НАЗАД":
+             "UP/DOWN SELECT   LEFT/RIGHT CHANGE   A APPLY   B BACK",346,606,1,BLUE,970);
+    }
+    if(gSurfaceManager.contains(SurfaceId::ResetWorkspaceAppearanceConfirmation)) {
+        const auto dialog=desknx::ui::WorkspaceAppearanceResetConfirmationLayout{};
+        modalCard(dialog.surface.x,dialog.surface.y,dialog.surface.width,dialog.surface.height,
+            Color{24,27,38,255},Color{255,190,85,90},true);
+        text(languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ?":"RESET THIS WORKSPACE'S APPEARANCE?",
+             dialog.surface.x+40,dialog.surface.y+34,2,WHITE,dialog.surface.x+dialog.surface.width-30);
+        text(languageRussian?"Будут сброшены только фон, вписывание, подписи и акцент.":
+             "Only this workspace's background, fit, title overlay and accent will reset.",
+             dialog.surface.x+44,dialog.surface.y+91,1,MUTED,dialog.surface.x+dialog.surface.width-30);
+        roundRect(dialog.resetButton.x,dialog.resetButton.y,dialog.resetButton.width,dialog.resetButton.height,12,
+            workspaceAppearanceResetFocus==0?Color{112,75,30,255}:Color{74,59,39,255});
+        if(workspaceAppearanceResetFocus==0)outline(dialog.resetButton.x,dialog.resetButton.y,dialog.resetButton.width,dialog.resetButton.height,Color{255,190,85,180});
+        text(languageRussian?"СБРОСИТЬ":"RESET",dialog.resetButton.x+58,dialog.resetButton.y+16,1,WHITE,
+            dialog.resetButton.x+dialog.resetButton.width-10);
+        roundRect(dialog.cancelButton.x,dialog.cancelButton.y,dialog.cancelButton.width,dialog.cancelButton.height,12,
+            workspaceAppearanceResetFocus==1?Color{61,91,126,255}:Color{54,57,66,255});
+        if(workspaceAppearanceResetFocus==1)outline(dialog.cancelButton.x,dialog.cancelButton.y,dialog.cancelButton.width,dialog.cancelButton.height,Color{106,175,255,180});
+        text(languageRussian?"ОТМЕНА":"CANCEL",dialog.cancelButton.x+76,dialog.cancelButton.y+16,1,WHITE,
+            dialog.cancelButton.x+dialog.cancelButton.width-10);
+        text(languageRussian?"ВЛЕВО/ВПРАВО ВЫБРАТЬ   A ПОДТВЕРДИТЬ   B ОТМЕНА":
+             "LEFT/RIGHT SELECT   A CONFIRM   B CANCEL",dialog.surface.x+44,dialog.surface.y+208,1,MUTED,
+            dialog.surface.x+dialog.surface.width-24);
     }
     if(gSurfaceManager.contains(SurfaceId::WorkspacePicker)) {
 
         modalCard(320,72,640,580,Color{18,25,37,255},Color{255,255,255,26});
-        text(workspacePickerMoveTile?"MOVE TILE TO WORKSPACE":"OPEN WORKSPACE",
+        text(workspacePickerMoveTile
+                 ?(languageRussian?"ПЕРЕМЕСТИТЬ ПЛИТКУ":"MOVE TILE TO WORKSPACE")
+                 :(languageRussian?"ОТКРЫТЬ РАБОЧИЙ СТОЛ":"OPEN WORKSPACE"),
              360,100,3,WHITE,920);
-        text("SELECT ANY OF YOUR "+std::to_string(desks.size())+" WORKSPACES",
+        text(languageRussian?"ВЫБЕРИТЕ ОДИН ИЗ "+std::to_string(desks.size())+" РАБОЧИХ СТОЛОВ":
+             "SELECT ANY OF YOUR "+std::to_string(desks.size())+" WORKSPACES",
              360,136,1,MUTED,920);
-        for(size_t i=0;i<desks.size();++i) {
-            const int yy=168+static_cast<int>(i)*32;
-            const bool selected=static_cast<int>(i)==workspacePickerIndex;
-            const bool current=static_cast<int>(i)==deskIndex;
-            if(selected)roundRect(360,yy,560,29,8,Color{45,61,82,255});
-            else if(current)roundRect(360,yy,560,29,8,Color{30,43,60,255});
-            text(desks[i].name,382,yy+9,1,
-                 selected?Color{255,255,255,255}:(current?BLUE:MUTED),760);
-            const std::string detail=current?"CURRENT":
-                std::to_string(desks[i].tiles.size())+" ITEMS";
-            text(detail,804,yy+9,1,current?BLUE:MUTED,902);
+        const int workspaceCount=static_cast<int>(desks.size());
+        workspacePickerIndex=workspaceCount>0?std::max(0,std::min(workspaceCount-1,workspacePickerIndex)):0;
+        const int visibleWorkspaceCount=desknx::ui::WorkspacePickerLayout::visibleCount(
+            workspacePickerOffset,workspaceCount);
+        for(int visible=0;visible<visibleWorkspaceCount;++visible) {
+            const int index=workspacePickerOffset+visible;
+            const auto row=desknx::ui::WorkspacePickerLayout::row(visible);
+            const bool selected=index==workspacePickerIndex;
+            const bool current=index==deskIndex;
+            if(selected)roundRect(row.x,row.y,row.width,row.height,8,Color{45,61,82,255});
+            else if(current)roundRect(row.x,row.y,row.width,row.height,8,Color{30,43,60,255});
+            text(desks[static_cast<std::size_t>(index)].name,row.x+22,row.y+15,1,
+                 selected?Color{255,255,255,255}:(current?BLUE:MUTED),row.x+390);
+            const std::string detail=current?(languageRussian?"ТЕКУЩИЙ":"CURRENT"):
+                std::to_string(desks[static_cast<std::size_t>(index)].tiles.size())+
+                (languageRussian?" ЭЛЕМ.":" ITEMS");
+            text(detail,row.x+440,row.y+15,1,current?BLUE:MUTED,row.x+row.width-12);
         }
-        roundRect(744,590,176,38,10,Color{54,57,66,255});
-        text("CANCEL",795,603,1,WHITE,875);
-        text(workspacePickerMoveTile?"A MOVE HERE     B CANCEL":"A OPEN     B BACK",
+        const auto cancel=desknx::ui::WorkspacePickerLayout::cancelButton;
+        roundRect(cancel.x,cancel.y,cancel.width,cancel.height,10,Color{54,57,66,255});
+        text(languageRussian?"ОТМЕНА":"CANCEL",cancel.x+52,cancel.y+16,1,WHITE,cancel.x+cancel.width-12);
+        text(workspacePickerMoveTile
+                 ?(languageRussian?"A ПЕРЕМЕСТИТЬ   B ОТМЕНА":"A MOVE HERE   B CANCEL")
+                 :(languageRussian?"A ОТКРЫТЬ   B НАЗАД":"A OPEN   B BACK"),
              360,608,1,MUTED,730);
     }
     if(gSurfaceManager.contains(SurfaceId::DeleteConfirmation)) {
@@ -5969,22 +6041,27 @@ void drawScreen() {
         modalCard(dialog.surface.x,dialog.surface.y,dialog.surface.width,dialog.surface.height,
             Color{24,27,38,255},Color{255,99,112,100},true);
         const int textRight=dialog.surface.x+dialog.surface.width-30;
-        text("DELETE WORKSPACE?",dialog.titleX,dialog.titleY,3,WHITE,textRight);
-        text(desks[static_cast<size_t>(deskIndex)].name,
-            dialog.subtitleX,dialog.subtitleY,2,MUTED,textRight);
-        text(std::to_string(tileCount)+" SHORTCUTS WILL BE REMOVED; INSTALLED APPS STAY INSTALLED",
+        text(languageRussian?"УДАЛИТЬ РАБОЧИЙ СТОЛ?":"DELETE WORKSPACE?",
+             dialog.titleX,dialog.titleY,3,WHITE,textRight);
+        text(desks[static_cast<size_t>(deskIndex)].name,dialog.subtitleX,dialog.subtitleY,2,MUTED,textRight);
+        text(languageRussian
+                ?std::to_string(tileCount)+" ЯРЛЫКОВ БУДУТ УДАЛЕНЫ; УСТАНОВЛЕННЫЕ ИГРЫ ОСТАНУТСЯ"
+                :std::to_string(tileCount)+" SHORTCUTS WILL BE REMOVED; INSTALLED APPS STAY INSTALLED",
             dialog.descriptionX,dialog.descriptionY,1,MUTED,textRight);
-        roundRect(dialog.primaryButton.x,dialog.primaryButton.y,
-            dialog.primaryButton.width,dialog.primaryButton.height,12,Color{112,38,42,255});
-        outline(dialog.primaryButton.x,dialog.primaryButton.y,
-            dialog.primaryButton.width,dialog.primaryButton.height,Color{255,69,58,130});
-        text("DELETE",dialog.primaryLabelX,dialog.primaryLabelY,2,Color{255,255,255,255},
+        const bool deleteFocused=workspaceDeleteFocus==0;
+        roundRect(dialog.primaryButton.x,dialog.primaryButton.y,dialog.primaryButton.width,dialog.primaryButton.height,12,
+            deleteFocused?Color{112,38,42,255}:Color{65,43,48,255});
+        if(deleteFocused)outline(dialog.primaryButton.x,dialog.primaryButton.y,dialog.primaryButton.width,dialog.primaryButton.height,Color{255,69,58,180});
+        else outline(dialog.primaryButton.x,dialog.primaryButton.y,dialog.primaryButton.width,dialog.primaryButton.height,Color{255,255,255,36});
+        text(languageRussian?"УДАЛИТЬ":"DELETE",dialog.primaryLabelX,dialog.primaryLabelY,2,WHITE,
             dialog.primaryButton.x+dialog.primaryButton.width-15);
-        roundRect(dialog.secondaryButton.x,dialog.secondaryButton.y,
-            dialog.secondaryButton.width,dialog.secondaryButton.height,12,Color{54,57,66,255});
-        text("CANCEL",dialog.secondaryLabelX,dialog.secondaryLabelY,2,WHITE,
+        roundRect(dialog.secondaryButton.x,dialog.secondaryButton.y,dialog.secondaryButton.width,dialog.secondaryButton.height,12,
+            workspaceDeleteFocus==1?Color{61,91,126,255}:Color{54,57,66,255});
+        if(workspaceDeleteFocus==1)outline(dialog.secondaryButton.x,dialog.secondaryButton.y,dialog.secondaryButton.width,dialog.secondaryButton.height,Color{106,175,255,180});
+        text(languageRussian?"ОТМЕНА":"CANCEL",dialog.secondaryLabelX,dialog.secondaryLabelY,2,WHITE,
             dialog.secondaryButton.x+dialog.secondaryButton.width-10);
-        text("A CONFIRM     B CANCEL",dialog.footer.x,dialog.footer.y,1,MUTED,
+        text(languageRussian?"ВЛЕВО/ВПРАВО ВЫБРАТЬ   A ПОДТВЕРДИТЬ   B ОТМЕНА":
+             "LEFT/RIGHT SELECT   A CONFIRM   B CANCEL",dialog.footer.x,dialog.footer.y,1,MUTED,
             dialog.footer.x+dialog.footer.width);
     }
     // PowerMenu modal (ТЗ 6.1/6.2: "-" opens the power menu; PWR-03).
@@ -7474,12 +7551,26 @@ void renameDesk() {
     layoutUserModified=true;
     if(saveNow())setStatus("WORKSPACE RENAMED");
 }
+void cancelDeleteWorkspace() { deletePrompt=false; }
+void confirmDeleteWorkspace() {
+    if(deskIndex<0||deskIndex>=static_cast<int>(desks.size())) {
+        deletePrompt=false; return;
+    }
+    if(!desknx::workspace_ops::deleteWorkspace(desks,deskIndex,deskIndex)) {
+        deletePrompt=false; setStatus("AT LEAST ONE WORKSPACE IS REQUIRED"); return;
+    }
+    deletePrompt=false; layoutUserModified=true; selectedX=selectedY=0;
+    dragging=false;touchDragging=false;touchPressActive=false;touchPressFingerId=0;
+    touchDragOffsetX=touchDragOffsetY=0;touchDragTabStart=-1;
+    if(saveNow())setStatus("WORKSPACE DELETED");
+}
 void deleteDesk() {
     if(dragging || touchDragging) {
         setStatus("DROP THE MOVING TILE BEFORE DELETING A WORKSPACE");
         return;
     }
     if(desks.size()<=1){setStatus("AT LEAST ONE WORKSPACE IS REQUIRED");return;}
+    workspaceDeleteFocus=desknx::ui::WorkspaceDeleteConfirmationInitialFocus;
     deletePrompt=true;
 }
 void openWorkspacePicker(bool moveTile) {
@@ -7492,6 +7583,8 @@ void openWorkspacePicker(bool moveTile) {
     }
     workspacePickerMoveTile=moveTile;
     workspacePickerIndex=deskIndex;
+    workspacePickerOffset=desknx::ui::WorkspacePickerLayout::offsetForSelection(
+        workspacePickerIndex,workspacePickerOffset,static_cast<int>(desks.size()));
     workspacePicker=true;
 }
 void selectWorkspace(int target) {
@@ -7516,6 +7609,29 @@ void selectWorkspace(int target) {
     deskIndex=target;
     scheduleActiveWorkspaceSave();
     setStatus(targetName);
+}
+bool canMoveSelectedTileToWorkspace() {
+    if(!editing||deskIndex<0||deskIndex>=static_cast<int>(desks.size()))return false;
+    const Workspace& current=desks[static_cast<std::size_t>(deskIndex)];
+    return itemAt(current,selectedX,selectedY)>=0;
+}
+void activateWorkspaceMenuAction(desknx::ui::WorkspaceMenuAction action) {
+    using Action=desknx::ui::WorkspaceMenuAction;
+    if(action==Action::None)return;
+    if(action==Action::MoveSelectedTile&&!canMoveSelectedTileToWorkspace()) {
+        setStatus(languageRussian?"СНАЧАЛА ВЫБЕРИТЕ ПЛИТКУ В РЕЖИМЕ РЕДАКТИРОВАНИЯ":"SELECT A TILE IN EDIT MODE FIRST");
+        return;
+    }
+    workspaceMenu=false;
+    switch(action) {
+        case Action::OpenWorkspace:openWorkspacePicker(false);break;
+        case Action::MoveSelectedTile:openWorkspacePicker(true);break;
+        case Action::CustomizeWorkspace:workspaceSettingsMenu=true;workspaceSettingsIndex=0;break;
+        case Action::RenameWorkspace:renameDesk();break;
+        case Action::DeleteWorkspace:deleteDesk();break;
+        case Action::Cancel:break;
+        case Action::None:break;
+    }
 }
 bool sameAccountUid(const AccountUid& a,const AccountUid& b) {
     return a.uid[0]==b.uid[0]&&a.uid[1]==b.uid[1];
@@ -7677,29 +7793,45 @@ void closeWorkspaceSettingsMenu() {
     }
 }
 
-void activateWorkspaceAppearance(int action) {
+void activateWorkspaceAppearance(int action,int direction=1) {
     if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))return;
     Workspace& desk=desks[static_cast<size_t>(deskIndex)];
     switch(action) {
         case 0: openMediaPicker(MediaPickerType::WorkspaceBackground); return;
-        case 1: desk.backgroundFit=(desk.backgroundFit+1)%3; break;
-        case 2: desk.artworkMode=(desk.artworkMode+1)%3; break;
+        case 1: desk.backgroundFit=(desk.backgroundFit+direction+3)%3; break;
+        case 2: desk.artworkMode=(desk.artworkMode+direction+3)%3; break;
         case 3: {
             static const int steps[]={0,96,160,196,232};
-            int next=0;
-            for(int i=0;i<5;++i)if(steps[i]==desk.labelOpacity)next=(i+1)%5;
-            desk.labelOpacity=steps[next];
+            int position=3;
+            for(int i=0;i<5;++i)if(steps[i]==desk.labelOpacity){position=i;break;}
+            position=(position+direction+5)%5;
+            desk.labelOpacity=steps[position];
             break;
         }
-        case 4: desk.accentColor=desk.accentColor>=static_cast<int>(COLORS.size())-1?-1:desk.accentColor+1; break;
+        case 4: {
+            const int count=static_cast<int>(COLORS.size())+1;
+            const int current=desk.accentColor+1;
+            desk.accentColor=(current+direction+count)%count-1;
+            break;
+        }
         case 5:
-            desk.backgroundPath.clear();desk.backgroundFit=0;desk.artworkMode=0;
-            desk.labelOpacity=196;desk.accentColor=-1;break;
+            workspaceAppearanceResetFocus=desknx::ui::WorkspaceAppearanceResetConfirmationLayout::initialFocus;
+            workspaceAppearanceResetPrompt=true;
+            return;
         case 6: closeWorkspaceSettingsMenu();return;
         default:return;
     }
     layoutUserModified=true;
-    if(saveNow())setStatus("DESKTOP APPEARANCE SAVED");
+    if(saveNow())setStatus(languageRussian?"ОФОРМЛЕНИЕ СОХРАНЕНО":"DESKTOP APPEARANCE SAVED");
+}
+void applyWorkspaceAppearanceReset() {
+    if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))return;
+    Workspace& desk=desks[static_cast<std::size_t>(deskIndex)];
+    desk.backgroundPath.clear();desk.backgroundFit=0;desk.artworkMode=0;
+    desk.labelOpacity=196;desk.accentColor=-1;
+    workspaceAppearanceResetPrompt=false;
+    layoutUserModified=true;
+    if(saveNow())setStatus(languageRussian?"ОФОРМЛЕНИЕ РАБОЧЕГО СТОЛА СБРОШЕНО":"WORKSPACE APPEARANCE RESET");
 }
 
 void adjustAppSettingsRow(int action,int direction) {
@@ -8322,11 +8454,28 @@ void keyInput(u64 keys, bool fromRepeat) {
             refreshDiagnosticsSnapshot(true);
         return;
     }
+    if(gSurfaceManager.isTop(SurfaceId::ResetWorkspaceAppearanceConfirmation)) {
+        if(keys&HidNpadButton_B){workspaceAppearanceResetPrompt=false;return;}
+        if(keys&(HidNpadButton_Left|HidNpadButton_Right|HidNpadButton_Up|HidNpadButton_Down))
+            workspaceAppearanceResetFocus=1-workspaceAppearanceResetFocus;
+        if(keys&HidNpadButton_A) {
+            const bool confirm=workspaceAppearanceResetFocus==0;
+            workspaceAppearanceResetPrompt=false;
+            if(confirm)applyWorkspaceAppearanceReset();
+        }
+        return;
+    }
     if(gSurfaceManager.isTop(SurfaceId::WorkspaceSettings)) {
         if(keys&HidNpadButton_B){closeWorkspaceSettingsMenu();return;}
-        if(keys&HidNpadButton_Up)workspaceSettingsIndex=(workspaceSettingsIndex+6)%7;
-        if(keys&HidNpadButton_Down)workspaceSettingsIndex=(workspaceSettingsIndex+1)%7;
-        if(keys&HidNpadButton_A)activateWorkspaceAppearance(workspaceSettingsIndex);
+        if(keys&HidNpadButton_Up)workspaceSettingsIndex=
+            (workspaceSettingsIndex+desknx::ui::WorkspaceAppearanceLayout::RowCount-1)%desknx::ui::WorkspaceAppearanceLayout::RowCount;
+        if(keys&HidNpadButton_Down)workspaceSettingsIndex=
+            (workspaceSettingsIndex+1)%desknx::ui::WorkspaceAppearanceLayout::RowCount;
+        if(keys&HidNpadButton_Left&&workspaceSettingsIndex>=1&&workspaceSettingsIndex<=4)
+            activateWorkspaceAppearance(workspaceSettingsIndex,-1);
+        if(keys&HidNpadButton_Right&&workspaceSettingsIndex>=1&&workspaceSettingsIndex<=4)
+            activateWorkspaceAppearance(workspaceSettingsIndex,1);
+        if(keys&HidNpadButton_A)activateWorkspaceAppearance(workspaceSettingsIndex,1);
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::SystemMenu)) {
@@ -8370,24 +8519,18 @@ void keyInput(u64 keys, bool fromRepeat) {
             workspacePickerIndex=(workspacePickerIndex-1+count)%count;
         if(count>0&&keys&HidNpadButton_Down)
             workspacePickerIndex=(workspacePickerIndex+1)%count;
+        workspacePickerOffset=desknx::ui::WorkspacePickerLayout::offsetForSelection(workspacePickerIndex,workspacePickerOffset,count);
         if(keys&HidNpadButton_A)selectWorkspace(workspacePickerIndex);
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::WorkspaceMenu)) {
         if(keys&HidNpadButton_B){workspaceMenu=false;return;}
-        if(keys&HidNpadButton_Up)
-            workspaceMenuIndex=(workspaceMenuIndex+5)%6;
-        if(keys&HidNpadButton_Down)
-            workspaceMenuIndex=(workspaceMenuIndex+1)%6;
-        if(keys&HidNpadButton_A) {
-            const int action=workspaceMenuIndex;
-            workspaceMenu=false;
-            if(action==0)openWorkspacePicker(false);
-            else if(action==1)openWorkspacePicker(true);
-            else if(action==2){workspaceSettingsMenu=true;workspaceSettingsIndex=0;}
-            else if(action==3)renameDesk();
-            else if(action==4)deleteDesk();
-        }
+        if(keys&HidNpadButton_Up)workspaceMenuIndex=
+            (workspaceMenuIndex+desknx::ui::WorkspaceMenuLayout::ActionCount-1)%desknx::ui::WorkspaceMenuLayout::ActionCount;
+        if(keys&HidNpadButton_Down)workspaceMenuIndex=
+            (workspaceMenuIndex+1)%desknx::ui::WorkspaceMenuLayout::ActionCount;
+        if(keys&HidNpadButton_A)
+            activateWorkspaceMenuAction(static_cast<desknx::ui::WorkspaceMenuAction>(workspaceMenuIndex+1));
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::RecentGames)) {
@@ -8439,21 +8582,12 @@ void keyInput(u64 keys, bool fromRepeat) {
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::DeleteConfirmation)) {
-        if(keys&HidNpadButton_B){deletePrompt=false;return;}
+        if(keys&HidNpadButton_B){cancelDeleteWorkspace();return;}
+        if(keys&(HidNpadButton_Left|HidNpadButton_Right|HidNpadButton_Up|HidNpadButton_Down))
+            workspaceDeleteFocus=1-workspaceDeleteFocus;
         if(keys&HidNpadButton_A) {
-            deletePrompt=false;
-            if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))return;
-            if(!desknx::workspace_ops::deleteWorkspace(desks,deskIndex,deskIndex)) {
-                setStatus("AT LEAST ONE WORKSPACE IS REQUIRED");
-                return;
-            }
-            layoutUserModified=true;
-            selectedX=selectedY=0;
-            dragging=false;touchDragging=false;touchPressActive=false;
-            touchPressFingerId=0;
-            touchDragOffsetX=touchDragOffsetY=0;
-            touchDragTabStart=-1;
-            if(saveNow())setStatus("WORKSPACE DELETED");
+            if(workspaceDeleteFocus==0)confirmDeleteWorkspace();
+            else cancelDeleteWorkspace();
         }
         return;
     }
@@ -8720,10 +8854,18 @@ void touchInput(const SDL_Event&e) {
        e.tfinger.fingerId==modalListTouchFingerId) {
         const bool removeFavorite=modalListTouchMode==ModalListTouchMode::RemoveFavorite&&
             !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::Favorites);
+        const bool chooseWorkspace=modalListTouchMode==ModalListTouchMode::WorkspacePicker&&
+            !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::WorkspacePicker);
         const int removeIndex=modalListTouchStartIndex;
+        const int workspaceIndex=modalListTouchStartIndex;
         modalListTouchTracking=false;
         modalListTouchMoved=false;
         modalListTouchMode=ModalListTouchMode::None;
+        if(chooseWorkspace) {
+            const int rx=static_cast<int>(e.tfinger.x*SW),ry=static_cast<int>(e.tfinger.y*SH);
+            const int released=desknx::ui::WorkspacePickerLayout::indexAt(rx,ry,workspacePickerOffset,static_cast<int>(desks.size()));
+            if(released==workspaceIndex)selectWorkspace(workspaceIndex);
+        }
         if(removeFavorite) {
             favoritesView=favoriteTiles();
             if(removeIndex>=0&&static_cast<std::size_t>(removeIndex)<favoritesView.size()) {
@@ -8757,6 +8899,12 @@ void touchInput(const SDL_Event&e) {
                 favoritesIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+steps)):0;
                 favoritesOffset=desknx::ui::ModalListLayout::offsetForSelection(
                     favoritesIndex,favoritesOffset,count);
+            } else if(modalListTouchMode==ModalListTouchMode::WorkspacePicker&&
+                      gSurfaceManager.isTop(SurfaceId::WorkspacePicker)) {
+                const int count=static_cast<int>(desks.size());
+                const int pickerSteps=delta/desknx::ui::WorkspacePickerLayout::RowStep;
+                workspacePickerIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
+                workspacePickerOffset=desknx::ui::WorkspacePickerLayout::offsetForSelection(workspacePickerIndex,workspacePickerOffset,count);
             }
         }
         return;
@@ -8843,6 +8991,7 @@ void touchInput(const SDL_Event&e) {
                 modalListTouchTracking=true;
                 modalListTouchMoved=false;
                 modalListTouchFingerId=e.tfinger.fingerId;
+                modalListTouchStartX=x;
                 modalListTouchStartY=y;
                 modalListTouchStartIndex=index;
                 const int row=desknx::ui::ModalListLayout::visibleRowAt(x,y);
@@ -9074,12 +9223,33 @@ void touchInput(const SDL_Event&e) {
         }
         return;
     }
+    if(e.type==SDL_FINGERDOWN &&
+       gSurfaceManager.isTop(SurfaceId::ResetWorkspaceAppearanceConfirmation)) {
+        const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
+        const auto dialog=desknx::ui::WorkspaceAppearanceResetConfirmationLayout{};
+        if(dialog.resetButton.contains(x,y)) {
+            workspaceAppearanceResetFocus=0;
+            applyWorkspaceAppearanceReset();
+        } else if(dialog.cancelButton.contains(x,y)) {
+            workspaceAppearanceResetFocus=1;
+            workspaceAppearanceResetPrompt=false;
+        }
+        return;
+    }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::WorkspaceSettings)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=842&&x<=934&&y>=132&&y<=164)closeWorkspaceSettingsMenu();
-        else if(x>=340&&x<=940&&y>=216&&y<552) {
-            const int row=(y-216)/48;
-            if(row>=0&&row<7){workspaceSettingsIndex=row;activateWorkspaceAppearance(row);}
+        if(desknx::ui::WorkspaceAppearanceLayout::closeButton.contains(x,y)) {
+            closeWorkspaceSettingsMenu();
+            return;
+        }
+        const int row=desknx::ui::WorkspaceAppearanceLayout::rowAt(x,y);
+        if(row>=0) {
+            workspaceSettingsIndex=row;
+            if(desknx::ui::WorkspaceAppearanceLayout::decrementTarget(row).contains(x,y))
+                activateWorkspaceAppearance(row,-1);
+            else if(desknx::ui::WorkspaceAppearanceLayout::incrementTarget(row).contains(x,y))
+                activateWorkspaceAppearance(row,1);
+            else activateWorkspaceAppearance(row,1);
         }
         return;
     }
@@ -9099,34 +9269,42 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::WorkspacePicker)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=744&&x<=920&&y>=590&&y<=628) {
+        if(desknx::ui::WorkspacePickerLayout::cancelButton.contains(x,y)) {
             workspacePicker=false;
-        } else if(x>=360&&x<=920&&y>=168&&y<168+static_cast<int>(desks.size())*32) {
-            const int target=(y-168)/32;
-            selectWorkspace(target);
+            return;
+        }
+        const int index=desknx::ui::WorkspacePickerLayout::indexAt(x,y,workspacePickerOffset,static_cast<int>(desks.size()));
+        if(index>=0) {
+            workspacePickerIndex=index;
+            modalListTouchTracking=true;
+            modalListTouchMoved=false;
+            modalListTouchFingerId=e.tfinger.fingerId;
+            modalListTouchStartX=x;
+            modalListTouchStartY=y;
+            modalListTouchStartIndex=index;
+            modalListTouchMode=ModalListTouchMode::WorkspacePicker;
         }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::WorkspaceMenu)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=390&&x<=890&&y>=238&&y<502) {
-            const int row=(y-238)/44;
-            if(row>=0&&row<6) {
-                workspaceMenu=false;
-                if(row==0)openWorkspacePicker(false);
-                else if(row==1)openWorkspacePicker(true);
-                else if(row==2){workspaceSettingsMenu=true;workspaceSettingsIndex=0;}
-                else if(row==3)renameDesk();
-                else if(row==4)deleteDesk();
-            }
+        const auto action=desknx::ui::WorkspaceMenuLayout::actionAt(x,y);
+        if(action!=desknx::ui::WorkspaceMenuAction::None) {
+            workspaceMenuIndex=desknx::ui::WorkspaceMenuLayout::indexOf(action);
+            activateWorkspaceMenuAction(action);
         }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::DeleteConfirmation)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
         const auto& dialog=desknx::ui::WorkspaceDeleteConfirmationLayout;
-        if(dialog.primaryButton.contains(x,y))keyInput(HidNpadButton_A,false);
-        else if(dialog.secondaryButton.contains(x,y))keyInput(HidNpadButton_B,false);
+        if(dialog.primaryButton.contains(x,y)) {
+            workspaceDeleteFocus=0;
+            confirmDeleteWorkspace();
+        } else if(dialog.secondaryButton.contains(x,y)) {
+            workspaceDeleteFocus=1;
+            cancelDeleteWorkspace();
+        }
         return;
     }
     if(e.type==SDL_FINGERDOWN&&!gSurfaceManager.hasBlockingSurface()) {
@@ -9203,6 +9381,7 @@ void touchInput(const SDL_Event&e) {
                     modalListTouchTracking=true;
                     modalListTouchMoved=false;
                     modalListTouchFingerId=e.tfinger.fingerId;
+                    modalListTouchStartX=x;
                     modalListTouchStartY=y;
                     modalListTouchStartIndex=index;
                     modalListTouchMode=ModalListTouchMode::Recent;
