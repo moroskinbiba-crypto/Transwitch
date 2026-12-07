@@ -5231,7 +5231,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 std::string detail=linkValue;
                 if(dataA)detail+="  /  "+signalValue;
                 if(banner3&&dataB)
-                    detail+="  /  "+(view.airplaneAvailable
+                    detail+=std::string("  /  ")+(view.airplaneAvailable
                         ?(view.airplaneMode?"AIRPLANE ON":"AIRPLANE OFF")
                         :"AIRPLANE N/A");
                 text(detail,left,r.y+72,1,MUTED,right);
