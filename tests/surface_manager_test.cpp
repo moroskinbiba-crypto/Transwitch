@@ -53,6 +53,16 @@ int main() {
     assert(surfaces.top() && surfaces.top()->id == SurfaceId::Library);
 
     surfaces.beginFrame();
+    assert(surfaces.push(SurfaceId::WorkspaceSettings, true, true, 174));
+    assert(surfaces.push(SurfaceId::ResetWorkspaceAppearanceConfirmation, true, true, 190));
+    assert(surfaces.contains(SurfaceId::WorkspaceSettings));
+    assert(surfaces.isTop(SurfaceId::ResetWorkspaceAppearanceConfirmation));
+    assert(surfaces.dimAlpha() == 190);
+    surfaces.beginFrame();
+    assert(surfaces.push(SurfaceId::WorkspaceSettings, true, true, 174));
+    assert(!surfaces.contains(SurfaceId::ResetWorkspaceAppearanceConfirmation));
+    assert(surfaces.isTop(SurfaceId::WorkspaceSettings));
+    surfaces.beginFrame();
     assert(surfaces.size() == 0);
     assert(!surfaces.backdropActive());
     assert(!surfaces.hasBlockingSurface());
