@@ -5195,7 +5195,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 const std::string player=std::to_string(item.player);
                 std::string name=desknx::widgets::controllers::typeName(
                     item.type,languageRussian);
-                if(dataA||config.style==1||config.style==2)
+                if(item.player!=0&&(dataA||config.style==1||config.style==2))
                     name="P"+player+"  "+name;
 
                 auto chargePart=[](bool available,std::uint8_t level,bool charging,
@@ -5222,8 +5222,14 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 }
                 return name;
             };
-            const std::string countText=std::to_string(view.count)+
-                (languageRussian?" ПОДКЛ.":" CONNECTED");
+            const bool handheldOnly=view.count==1&&
+                controllerData.entries[0].player==0&&
+                controllerData.entries[0].type==
+                    desknx::widgets::controllers::Type::Handheld;
+            const std::string countText=handheldOnly
+                ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
+                :std::to_string(view.count)+
+                    (languageRussian?" ПОДКЛ.":" CONNECTED");
             const bool handheldKnown=
                 view.state==desknx::widgets::controllers::State::Ready||
                 view.state==desknx::widgets::controllers::State::Handheld||
@@ -5235,10 +5241,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     :(languageRussian?"НЕ АКТИВЕН":"NOT ACTIVE"));
             if(compact) {
                 textCentered(view.state==desknx::widgets::controllers::State::Ready
-                    ?std::to_string(view.count):statusLabel,center,
+                    ?(handheldOnly?(languageRussian?"HANDHELD":"HANDHELD"):
+                        std::to_string(view.count)):statusLabel,center,
                     metrics.clampY(bodyTop+8,18),2,statusColor,left,right);
-                label(view.state==desknx::widgets::controllers::State::Ready
-                    ?(languageRussian?"КОНТРОЛЛЕРОВ":"CONTROLLERS"):handheldText,
+                label(handheldOnly
+                    ?(languageRussian?"ВСТРОЕННЫЕ JOY-CON":"BUILT-IN JOY-CONS")
+                    :(view.state==desknx::widgets::controllers::State::Ready
+                        ?(languageRussian?"КОНТРОЛЛЕРОВ":"CONTROLLERS"):handheldText),
                     r.y+r.h-18);
             } else if(wide) {
                 const std::string primary=view.state==desknx::widgets::controllers::State::Ready
@@ -5272,7 +5281,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 for(int i=0;i<visibleCount&&count<maxCells;++i) {
                     const auto& item=controllerData.entries[
                         static_cast<std::size_t>(i)];
-                    cells[count++]={languageRussian?"ИГРОК":"PLAYER",
+                    cells[count++]={item.player==0
+                        ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
+                        :(languageRussian?"ИГРОК":"PLAYER"),
                         controllerDescription(i),GREEN};
                 }
                 if(count==0) {
