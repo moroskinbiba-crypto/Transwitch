@@ -6279,7 +6279,7 @@ void drawScreen() {
         text((languageRussian?"КАТАЛОГ  /  ":"CATALOG  /  ")+catalogStatus,
             510,588,1,MUTED,1000);
         text(languageRussian?"В СЕТИ ДРУЗЬЯ  /  НУЖЕН ДОСТУП OAUTH":
-            "FRIENDS ONLINE  /  OAUTH FRIENDS SCOPE REQUIRED",270,632,1,MUTED,1000);
+            "FRIENDS ONLINE  /  OAUTH FRIENDS SCOPE REQUIRED",510,608,1,MUTED,1000);
     }
     if(gSurfaceManager.contains(SurfaceId::SystemMenu)) {
         using ToolLayout=desknx::ui::ToolsMenuLayout;
@@ -6940,7 +6940,7 @@ void drawScreen() {
                     text(dimensions,row.x+17,row.y+16,1,selected?Color{255,255,255,255}:MUTED,row.x+104);
                     text(std::to_string(asset.score),row.x+260,row.y+16,1,selected?GREEN:MUTED,row.x+row.width-10);
                 }
-                text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,552,1,MUTED,470);
+                text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,556,1,MUTED,470);
             }
             sidePanelCard(510,238,662,316,Color{22,31,45,255},Color{255,255,255,18});
             if(steamGridDbPreviewTexture) {
