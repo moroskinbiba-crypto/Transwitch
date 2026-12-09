@@ -7667,6 +7667,7 @@ if(gSurfaceManager.contains(SurfaceId::ResetAppearanceConfirmation)) {
             uiTransitionStart=0;
         }
     }
+    gFontRenderer.endFrame();
     gVisualEngine.endFrame();
     diagnoseAndRestoreRendererFrameState("before_present");
     const Uint64 presentStarted=SDL_GetPerformanceCounter();
