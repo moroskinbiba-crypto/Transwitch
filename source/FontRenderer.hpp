@@ -276,18 +276,11 @@ public:
         const bool customSelected=!customFontPath_.empty()&&!customFontData_.empty();
         bool queued=false;
 
-        // Always prepare a system-face fallback as well as the requested custom
-        // face. A missing custom raster must never cause a label to jump to a
-        // bitmap and then silently change typography when its custom raster lands.
-        if(customSelected) {
-            requestCustomFontIndex(fontIndex);
-            const std::string customKey=makeKey(value,scale,color,maxWidth,true);
-            if(customFonts_[fontIndex] &&
-               cache_.find(customKey)==cache_.end() &&
-               emptyTextKeys_.find(customKey)==emptyTextKeys_.end())
-                queued=enqueueRaster(customKey,value,scale,maxWidth,color,true)||queued;
-        }
+        if(customSelected) requestCustomFontIndex(fontIndex);
 
+        // Always queue the shared/system fallback before a custom raster. On
+        // Switch this keeps the text legible even while the selected face is
+        // still being opened or rasterized.
         const std::string systemKey=makeKey(value,scale,color,maxWidth,false);
         const std::uint8_t systemBit=static_cast<std::uint8_t>(1u<<fontIndex);
         if((systemFontsFailedMask_&systemBit)==0 &&
@@ -295,9 +288,15 @@ public:
            emptyTextKeys_.find(systemKey)==emptyTextKeys_.end())
             queued=enqueueRaster(systemKey,value,scale,maxWidth,color,false)||queued;
 
+        if(customSelected && customFonts_[fontIndex]) {
+            const std::string customKey=makeKey(value,scale,color,maxWidth,true);
+            if(cache_.find(customKey)==cache_.end() &&
+               emptyTextKeys_.find(customKey)==emptyTextKeys_.end())
+                queued=enqueueRaster(customKey,value,scale,maxWidth,color,true)||queued;
+        }
+
         return hasCachedText(value,scale,color,left,right)||queued;
     }
-
     void shutdown() {
         if (fontLoadThread_) {
             SDL_WaitThread(fontLoadThread_, nullptr);
@@ -332,6 +331,7 @@ private:
         SDL_Texture* texture;
         int width;
         int height;
+        int ascent;
         unsigned long long lastUse;
         std::uint64_t fontGeneration{0};
         bool customFace{false};
@@ -535,41 +535,42 @@ private:
             const std::string systemKey=makeKey(value,scale,color,maxWidth,false);
             CacheEntry* customEntry=find(customKey);
             CacheEntry* systemEntry=find(systemKey);
-
-            if(!customReady) {
-                requestCustomFontIndex(fontIndex);
-                if(frameCustomMissCount_<=MaxUnstableCustomTextMisses)
-                    ++frameCustomMissCount_;
-            }
-            if(!customEntry) {
-                if(frameCustomMissCount_<=MaxUnstableCustomTextMisses)
-                    ++frameCustomMissCount_;
-                if(customReady &&
-                   emptyTextKeys_.find(customKey)==emptyTextKeys_.end() &&
-                   !enqueueRaster(customKey,value,scale,maxWidth,color,true))
-                    ++frameStats_.deferredByBudget;
-            }
-
-            // Queue the system face first so it is available as a stable
-            // fallback while the custom-face texture is being built.
             const std::uint8_t systemBit=static_cast<std::uint8_t>(1u<<fontIndex);
+            const bool customKnownEmpty =
+                emptyTextKeys_.find(customKey)!=emptyTextKeys_.end();
+
+            if(!customReady) requestCustomFontIndex(fontIndex);
+            if(!customReady || (!customEntry && !customKnownEmpty)) {
+                if(frameCustomMissCount_<=MaxUnstableCustomTextMisses)
+                    ++frameCustomMissCount_;
+            }
+
+            // Prioritize the system fallback. It gives the interface a stable
+            // TTF face while custom rasters are created in the background.
             if(!systemEntry && (systemFontsFailedMask_&systemBit)==0 &&
                emptyTextKeys_.find(systemKey)==emptyTextKeys_.end()) {
                 if(!enqueueRaster(systemKey,value,scale,maxWidth,color,false))
                     ++frameStats_.deferredByBudget;
             }
+            if(!customEntry && !customKnownEmpty && customReady) {
+                if(!enqueueRaster(customKey,value,scale,maxWidth,color,true))
+                    ++frameStats_.deferredByBudget;
+            }
+
+            if(customKnownEmpty && customFaceConsistentThisFrame_ && customReady)
+                return true;
 
             if(customFaceConsistentThisFrame_ && customReady && customEntry) {
                 entry=customEntry;
-            } else {
+            } else if(systemEntry) {
                 entry=systemEntry;
-                if(entry) {
-                    ++frameStats_.fallbackHits;
-                    ++frameStats_.customFontFallbackDraws;
-                } else if(customFaceConsistentThisFrame_ && customReady &&
-                          customEntry) {
-                    entry=customEntry;
-                }
+                ++frameStats_.fallbackHits;
+                ++frameStats_.customFontFallbackDraws;
+            } else if(customReady && customEntry &&
+                      (systemFontsFailedMask_&systemBit)!=0) {
+                // A missing shared-font service must not hide a valid custom
+                // face behind the bitmap safety fallback.
+                entry=customEntry;
             }
         } else {
             const std::string systemKey=makeKey(value,scale,color,maxWidth,false);
@@ -603,7 +604,10 @@ private:
             ? std::max(left, std::min(right - drawWidth, centerX - drawWidth / 2))
             : x;
         SDL_Rect source{0, 0, drawWidth, entry->height};
-        SDL_Rect destination{destinationX, y, drawWidth, entry->height};
+        const int baselineAdjustment = entry->customFace && fonts_[fontIndex]
+            ? TTF_FontAscent(fonts_[fontIndex]) - entry->ascent : 0;
+        SDL_Rect destination{destinationX, y + baselineAdjustment,
+                             drawWidth, entry->height};
         if(SDL_RenderCopy(renderer_, entry->texture, &source, &destination)!=0) {
             ++frameStats_.uploadFailures;
             return false;
@@ -723,6 +727,7 @@ private:
 
             const int width = surface->w;
             const int height = surface->h;
+            const int ascent = TTF_FontAscent(font);
             const Uint64 uploadStarted = SDL_GetPerformanceCounter();
             SDL_Texture* texture =
                 SDL_CreateTextureFromSurface(renderer_, surface);
@@ -740,7 +745,7 @@ private:
             }
 
             SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-            (void)insert(job.key, texture, width, height,
+            (void)insert(job.key, texture, width, height, ascent,
                          job.customFace, job.fontGeneration);
             ++frameStats_.texturesCreated;
             --newTexturesRemaining_;
@@ -828,7 +833,7 @@ private:
     }
 
     CacheEntry* insert(const std::string& key, SDL_Texture* texture,
-                        int width, int height, bool customFace,
+                        int width, int height, int ascent, bool customFace,
                         std::uint64_t fontGeneration) {
         if (cache_.size() >= CacheLimit) {
             auto oldest = cache_.begin();
@@ -844,7 +849,7 @@ private:
             cache_.erase(oldest);
             ++frameStats_.cacheEvictions;
         }
-        CacheEntry entry{texture, width, height, ++clock_,
+        CacheEntry entry{texture, width, height, ascent, ++clock_,
                          fontGeneration, customFace};
         return &cache_.emplace(key, entry).first->second;
     }
