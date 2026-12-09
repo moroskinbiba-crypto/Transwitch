@@ -1925,7 +1925,7 @@ void textBlock(const std::string& value,int x,int y,
     for(const auto& line:lines)
         if(!line.empty()&&!gFontRenderer.hasCachedText(line,scale,tintValue,x,right)){allCached=false;break;}
     const int lineHeight=style.lineHeight>0?style.lineHeight:8*scale;
-    if(allCached) {
+    if(allCached && !gFontRenderer.forceBitmapFallbackThisFrame()) {
         for(std::size_t i=0;i<lines.size();++i)
             if(!lines[i].empty())
                 (void)gFontRenderer.draw(lines[i],x,y+static_cast<int>(i)*lineHeight,scale,tintValue,right);
