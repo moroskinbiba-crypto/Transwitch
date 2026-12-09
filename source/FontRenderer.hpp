@@ -68,8 +68,8 @@ public:
             clearCache();
             previousFrameCustomMissCount_ = 0;
             frameCustomMissCount_ = 0;
-            previousFrameSystemMissCount_ = 0;
-            frameSystemMissCount_ = 0;
+            previousFrameUncachedTextCount_ = 0;
+            frameUncachedTextCount_ = 0;
             customFaceConsistentThisFrame_ = false;
             bitmapFallbackConsistentThisFrame_ = false;
         }
@@ -90,8 +90,8 @@ public:
             customFontsFailedMask_ = 0;
             previousFrameCustomMissCount_ = 0;
             frameCustomMissCount_ = 0;
-            previousFrameSystemMissCount_ = 0;
-            frameSystemMissCount_ = 0;
+            previousFrameUncachedTextCount_ = 0;
+            frameUncachedTextCount_ = 0;
             customFaceConsistentThisFrame_ = false;
             bitmapFallbackConsistentThisFrame_ = false;
             ++fontGeneration_;
@@ -147,14 +147,14 @@ public:
         frameStats_ = FrameStats{};
         if (++frameSerial_ == 0) frameSerial_ = 1;
         newTexturesRemaining_ = NewTextureBudget;
-        frameSystemMissCount_ = 0;
+        frameUncachedTextCount_ = 0;
         bitmapFallbackConsistentThisFrame_ =
-            previousFrameSystemMissCount_ > MaxUnstableFontCacheMisses;
+            previousFrameUncachedTextCount_ > MaxUnstableFontCacheMisses;
 
         // A newly opened submenu can expose dozens of unseen strings at once.
-        // During that burst, use the already cached system-face raster for
-        // every miss instead of allowing each label to flip independently
-        // from bitmap -> custom TTF over several frames.
+        // While several visible labels still need raster textures, keep the
+        // complete screen on one fallback face. This avoids label-by-label
+        // bitmap -> TTF pop-in as the bounded raster queue drains.
         customFaceConsistentThisFrame_ = !customFontPath_.empty() &&
             previousFrameCustomMissCount_ <= MaxUnstableFontCacheMisses;
 
@@ -169,7 +169,7 @@ public:
     // permanently force the whole interface into the fallback face.
     void endFrame() noexcept {
         previousFrameCustomMissCount_ = frameCustomMissCount_;
-        previousFrameSystemMissCount_ = frameSystemMissCount_;
+        previousFrameUncachedTextCount_ = frameUncachedTextCount_;
         frameCustomMissCount_ = 0;
     }
 
@@ -297,11 +297,18 @@ public:
         // still being opened or rasterized.
         const std::string systemKey=makeKey(value,scale,color,maxWidth,false);
         const std::uint8_t systemBit=static_cast<std::uint8_t>(1u<<fontIndex);
-        if((systemFontsFailedMask_&systemBit)==0 &&
+        const bool systemFaceUnavailable=(systemFontsFailedMask_&systemBit)!=0;
+        if(!systemFaceUnavailable &&
            cache_.find(systemKey)==cache_.end() &&
            emptyTextKeys_.find(systemKey)==emptyTextKeys_.end()) {
-            recordSystemTextMiss();
+            recordUncachedTextMiss();
             queued=enqueueRaster(systemKey,value,scale,maxWidth,color,false)||queued;
+        } else if(systemFaceUnavailable && customSelected) {
+            const std::string customKey=makeKey(value,scale,color,maxWidth,true);
+            if(!customFonts_[fontIndex] ||
+               (cache_.find(customKey)==cache_.end() &&
+                emptyTextKeys_.find(customKey)==emptyTextKeys_.end()))
+                recordUncachedTextMiss();
         }
 
         if(customSelected && customFonts_[fontIndex]) {
@@ -327,8 +334,8 @@ public:
         systemFontsFailedMask_ = 0;
         previousFrameCustomMissCount_ = 0;
         frameCustomMissCount_ = 0;
-        previousFrameSystemMissCount_ = 0;
-        frameSystemMissCount_ = 0;
+        previousFrameUncachedTextCount_ = 0;
+        frameUncachedTextCount_ = 0;
         customFaceConsistentThisFrame_ = false;
         bitmapFallbackConsistentThisFrame_ = false;
         clearCache();
@@ -401,8 +408,8 @@ private:
     std::uint8_t customFontsFailedMask_{0};
     std::uint32_t previousFrameCustomMissCount_{0};
     std::uint32_t frameCustomMissCount_{0};
-    std::uint32_t previousFrameSystemMissCount_{0};
-    std::uint32_t frameSystemMissCount_{0};
+    std::uint32_t previousFrameUncachedTextCount_{0};
+    std::uint32_t frameUncachedTextCount_{0};
     bool customFaceConsistentThisFrame_{false};
     bool bitmapFallbackConsistentThisFrame_{false};
     int newTexturesRemaining_{NewTextureBudget};
@@ -569,12 +576,16 @@ private:
 
             // Prioritize the system fallback. It gives the interface a stable
             // TTF face while custom rasters are created in the background.
-            if(!systemEntry && (systemFontsFailedMask_&systemBit)==0 &&
+            const bool systemFaceUnavailable=(systemFontsFailedMask_&systemBit)!=0;
+            if(!systemEntry && !systemFaceUnavailable &&
                emptyTextKeys_.find(systemKey)==emptyTextKeys_.end()) {
-                recordSystemTextMiss();
+                recordUncachedTextMiss();
                 if(!enqueueRaster(systemKey,value,scale,maxWidth,color,false))
                     ++frameStats_.deferredByBudget;
             }
+            if(systemFaceUnavailable &&
+               (!customReady || (!customEntry && !customKnownEmpty)))
+                recordUncachedTextMiss();
             if(!customEntry && !customKnownEmpty && customReady) {
                 if(!enqueueRaster(customKey,value,scale,maxWidth,color,true))
                     ++frameStats_.deferredByBudget;
@@ -606,7 +617,7 @@ private:
             if(!entry) {
                 const std::uint8_t systemBit=static_cast<std::uint8_t>(1u<<fontIndex);
                 if((systemFontsFailedMask_&systemBit)==0) {
-                    recordSystemTextMiss();
+                    recordUncachedTextMiss();
                     ++frameStats_.cacheMisses;
                     if(!enqueueRaster(systemKey,value,scale,maxWidth,color,false))
                         ++frameStats_.deferredByBudget;
@@ -900,9 +911,9 @@ private:
         }
     }
 
-    void recordSystemTextMiss() noexcept {
-        if(frameSystemMissCount_ < MaxUnstableFontCacheMisses + 1)
-            ++frameSystemMissCount_;
+    void recordUncachedTextMiss() noexcept {
+        if(frameUncachedTextCount_ < MaxUnstableFontCacheMisses + 1)
+            ++frameUncachedTextCount_;
     }
 
     void requestCustomFontIndex(int index) {
