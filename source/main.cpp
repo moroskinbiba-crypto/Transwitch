@@ -1030,6 +1030,11 @@ void applyThemePalette() {
 // A low-amplitude pulse gives current focus a living highlight without
 // scaling/reflowing the desktop or adding extra draw calls.
 Color focusAccent() {
+    // Motion is opt-in. The old implementation pulsed every selected tile
+    // even when the global motion setting was disabled, making the home
+    // screen feel unstable and causing unnecessary per-frame visual changes.
+    if(!motionEffects)
+        return Color{BLUE.r,BLUE.g,BLUE.b,220};
     const double phase=static_cast<double>(SDL_GetTicks())/360.0;
     const double pulse=(std::sin(phase)+1.0)*0.5;
     return Color{BLUE.r,BLUE.g,BLUE.b,static_cast<Uint8>(185.0+70.0*pulse)};
