@@ -568,8 +568,11 @@ private:
             const bool customKnownEmpty =
                 emptyTextKeys_.find(customKey)!=emptyTextKeys_.end();
 
-            if(!customReady) requestCustomFontIndex(fontIndex);
-            if(!customReady || (!customEntry && !customKnownEmpty)) {
+            const bool customFaceFailed=(customFontsFailedMask_&systemBit)!=0;
+            if(!customReady && !customFaceFailed)
+                requestCustomFontIndex(fontIndex);
+            if((!customReady && !customFaceFailed) ||
+               (customReady && !customEntry && !customKnownEmpty)) {
                 if(frameCustomMissCount_<=MaxUnstableFontCacheMisses)
                     ++frameCustomMissCount_;
             }
