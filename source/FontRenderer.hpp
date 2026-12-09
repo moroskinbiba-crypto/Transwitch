@@ -563,7 +563,7 @@ private:
 
             if(!customReady) requestCustomFontIndex(fontIndex);
             if(!customReady || (!customEntry && !customKnownEmpty)) {
-                if(frameCustomMissCount_<=MaxUnstableCustomTextMisses)
+                if(frameCustomMissCount_<=MaxUnstableFontCacheMisses)
                     ++frameCustomMissCount_;
             }
 
