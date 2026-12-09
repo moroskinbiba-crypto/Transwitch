@@ -5914,7 +5914,8 @@ void drawScreen() {
     } else if(themePolicy.windowsClassic) {
         classicPanel(56,96,1168,454,false,Color{192,192,192,255});
         rect(58,98,1164,27,Color{0,0,128,255});
-        text("DeskNX - Workspace",76,107,2,Color{255,255,255,255},1050);
+        text("DeskNX - "+desks[static_cast<size_t>(deskIndex)].name,
+            76,107,2,Color{255,255,255,255},1050);
 
     } else {
         softCard(56,96,1168,454,Color{25,35,49,186},Color{255,255,255,30});
