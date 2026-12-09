@@ -1030,6 +1030,11 @@ void applyThemePalette() {
 // A low-amplitude pulse gives current focus a living highlight without
 // scaling/reflowing the desktop or adding extra draw calls.
 Color focusAccent() {
+    // Motion is opt-in. The old implementation pulsed every selected tile
+    // even when the global motion setting was disabled, making the home
+    // screen feel unstable and causing unnecessary per-frame visual changes.
+    if(!motionEffects)
+        return Color{BLUE.r,BLUE.g,BLUE.b,220};
     const double phase=static_cast<double>(SDL_GetTicks())/360.0;
     const double pulse=(std::sin(phase)+1.0)*0.5;
     return Color{BLUE.r,BLUE.g,BLUE.b,static_cast<Uint8>(185.0+70.0*pulse)};
@@ -1920,7 +1925,7 @@ void textBlock(const std::string& value,int x,int y,
     for(const auto& line:lines)
         if(!line.empty()&&!gFontRenderer.hasCachedText(line,scale,tintValue,x,right)){allCached=false;break;}
     const int lineHeight=style.lineHeight>0?style.lineHeight:8*scale;
-    if(allCached) {
+    if(allCached && !gFontRenderer.forceBitmapFallbackThisFrame()) {
         for(std::size_t i=0;i<lines.size();++i)
             if(!lines[i].empty())
                 (void)gFontRenderer.draw(lines[i],x,y+static_cast<int>(i)*lineHeight,scale,tintValue,right);
@@ -5914,7 +5919,8 @@ void drawScreen() {
     } else if(themePolicy.windowsClassic) {
         classicPanel(56,96,1168,454,false,Color{192,192,192,255});
         rect(58,98,1164,27,Color{0,0,128,255});
-        text("DeskNX - Workspace",76,107,2,Color{255,255,255,255},1050);
+        text("DeskNX - "+desks[static_cast<size_t>(deskIndex)].name,
+            76,107,2,Color{255,255,255,255},1050);
 
     } else {
         softCard(56,96,1168,454,Color{25,35,49,186},Color{255,255,255,30});
@@ -7667,6 +7673,7 @@ if(gSurfaceManager.contains(SurfaceId::ResetAppearanceConfirmation)) {
             uiTransitionStart=0;
         }
     }
+    gFontRenderer.endFrame();
     gVisualEngine.endFrame();
     diagnoseAndRestoreRendererFrameState("before_present");
     const Uint64 presentStarted=SDL_GetPerformanceCounter();
