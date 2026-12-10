@@ -5720,29 +5720,12 @@ void drawScreen() {
                        headerChrome.accent.b,headerChrome.accent.a});
         }
     }
-    // Theme changes affect paint only; header hit targets and controller
-    // mappings remain identical across both visual systems.
-    const Color headerSurface=desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome
-        ?Color{12,24,36,232}:Color{24,32,45,224};
-    const Color headerRailSurface=desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome
-        ?Color{12,24,36,static_cast<Uint8>(
-            (static_cast<unsigned int>(surfaceOpacity)*232u)/255u)}
-        :Color{24,32,45,static_cast<Uint8>(
-            (static_cast<unsigned int>(surfaceOpacity)*224u)/255u)};
-    if(themePolicy.windowsClassic) {
-        // The outer classic panel is the header chrome; do not stack a second
-        // full-width panel over it.
-    } else if(themePolicy.glassChrome) {
-        // The translucent SOCOMA band was painted above; controls share it.
-    } else if(headerStyle==0) {
-        softCard(56,16,1168,64,headerSurface,Color{255,255,255,28});
-    } else if(headerStyle==1) {
-        rect(0,0,SW,82,headerRailSurface);
-        rect(0,79,SW,2,BLUE);
-    }
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome) {
-        softCard(10,12,44,56,Color{13,27,38,150},
-                 Color{128,190,214,92});
+    // Header layout and hit targets remain shared, while badge treatment is theme-owned.
+    const auto brandChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderBrand);
+    if(brandChrome.drawSurface) {
+        softCard(10,12,44,56,
+            Color{brandChrome.fill.r,brandChrome.fill.g,brandChrome.fill.b,brandChrome.fill.a},
+            Color{brandChrome.edge.r,brandChrome.edge.g,brandChrome.edge.b,brandChrome.edge.a});
         text("TX",19,22,2,BLUE,50);
         text("OS",19,47,1,MUTED,50);
     }
@@ -5756,37 +5739,26 @@ void drawScreen() {
         const auto bounds=HeaderLayout::toolButton(i);
         const auto& item=headerTools[i];
         const int x=bounds.x;
-        const Color activeColor=desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?Color{35,75,94,255}:Color{48,82,124,255};
-        if(themePolicy.windowsClassic||
-           desknx::ui::ThemePolicyForIndex(themeIndex).squareButtons||headerStyle==0) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,13,
+        const auto toolChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderTool,
+            headerStyle,item.active);
+        if(toolChrome.drawSurface) {
+            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,toolChrome.radius,
                 desknx::ui::ButtonVariant::Glass,
-                item.active?activeColor:Color{37,47,62,230},
-                Color{120,174,235,150},item.active,false,
-                BLUE);
-        } else if(headerStyle==1) {
-            if(item.active)uiButton(x,22,bounds.width,46,9,
-                desknx::ui::ButtonVariant::Solid,
-                Color{static_cast<Uint8>(activeColor.r/2),
-                      static_cast<Uint8>(activeColor.g/2),
-                      static_cast<Uint8>(activeColor.b/2),180},
-                Color{0,0,0,0},true,false,BLUE);
-            if(item.active)gUiComponents.divider(x,76,bounds.width,
-                SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
-        } else {
-            if(item.active)uiButton(x,22,bounds.width,46,14,
-                desknx::ui::ButtonVariant::Solid,
-                Color{static_cast<Uint8>(activeColor.r/2),
-                      static_cast<Uint8>(activeColor.g/2),
-                      static_cast<Uint8>(activeColor.b/2),130},
-                Color{0,0,0,0},true,false,BLUE);
-            if(item.active)gUiComponents.divider(x+18,72,bounds.width-36,
-                SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
+                Color{toolChrome.fill.r,toolChrome.fill.g,toolChrome.fill.b,toolChrome.fill.a},
+                Color{toolChrome.edge.r,toolChrome.edge.g,toolChrome.edge.b,toolChrome.edge.a},
+                item.active,false,BLUE);
         }
-        const Color toolIconColor=themePolicy.windowsClassic
-            ?Color{64,64,64,255}:(item.active?Color{255,255,255,255}:Color{204,214,228,255});
-        const Color toolTextColor=themePolicy.windowsClassic
-            ?Color{0,0,0,255}:(item.active?Color{255,255,255,255}:Color{179,191,207,255});
+        if(toolChrome.accentLine) {
+            const int lineY=bounds.y+toolChrome.accentLineOffsetY;
+            gUiComponents.divider(x+toolChrome.accentLineInset,lineY,
+                std::max(1,bounds.width-toolChrome.accentLineInset*2),
+                SDL_Color{toolChrome.accent.r,toolChrome.accent.g,
+                          toolChrome.accent.b,toolChrome.accent.a});
+        }
+        const Color toolIconColor{toolChrome.icon.r,toolChrome.icon.g,
+                                  toolChrome.icon.b,toolChrome.icon.a};
+        const Color toolTextColor{toolChrome.primaryText.r,toolChrome.primaryText.g,
+                                  toolChrome.primaryText.b,toolChrome.primaryText.a};
         drawSystemIcon(item.icon,x+12,bounds.y+7,24,toolIconColor);
         const int labelWidth=static_cast<int>(std::string(item.label).size())*6;
         text(item.label,x+std::max(5,(bounds.width-labelWidth)/2),bounds.y+32,1,
@@ -5799,10 +5771,20 @@ void drawScreen() {
         desknx::ui::ButtonVariant::Chip,Color{37,47,62,230},Color{255,255,255,24});
     text("...",overflow.x+11,overflow.y+18,2,WHITE,overflow.x+overflow.width-5);
     const auto profile=HeaderLayout::userProfileButton;
-    softCard(profile.x,profile.y,profile.width,profile.height,
-        Color{32,43,59,235},Color{255,255,255,24});
+    const auto profileChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderProfile);
+    if(profileChrome.bevel)
+        classicPanel(profile.x,profile.y,profile.width,profile.height,false,
+            Color{profileChrome.fill.r,profileChrome.fill.g,
+                  profileChrome.fill.b,profileChrome.fill.a});
+    else if(profileChrome.drawSurface)
+        softCard(profile.x,profile.y,profile.width,profile.height,
+            Color{profileChrome.fill.r,profileChrome.fill.g,
+                  profileChrome.fill.b,profileChrome.fill.a},
+            Color{profileChrome.edge.r,profileChrome.edge.g,
+                  profileChrome.edge.b,profileChrome.edge.a});
     drawSystemIcon(desknx::ui::IconId::User,profile.x+16,profile.y+10,27,
-        themePolicy.windowsClassic?Color{64,64,64,255}:Color{215,228,246,255});
+        Color{profileChrome.icon.r,profileChrome.icon.g,
+              profileChrome.icon.b,profileChrome.icon.a});
     text(selectedUserLabel,profile.x+56,profile.y+17,2,WHITE,profile.x+262);
 #ifdef DESKNX_SYSTEM_APPLET
     text("CHANGE",profile.x+284,profile.y+19,1,BLUE,profile.x+358);
@@ -5994,10 +5976,14 @@ void drawScreen() {
     else if(dockChrome.drawSurface) {
         const SDL_Rect dockBounds{dockSurface.x,dockSurface.y,
                                   dockSurface.width,dockSurface.height};
-        const SDL_Color dockFill{dockChrome.fill.r,dockChrome.fill.g,
-                                 dockChrome.fill.b,dockChrome.fill.a};
-        const SDL_Color dockEdge{dockChrome.edge.r,dockChrome.edge.g,
-                                 dockChrome.edge.b,dockChrome.edge.a};
+        const Color dockFillColor=themeSurfaceTint(Color{dockChrome.fill.r,
+            dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a});
+        const Color dockEdgeColor=themeEdgeTint(Color{dockChrome.edge.r,
+            dockChrome.edge.g,dockChrome.edge.b,dockChrome.edge.a});
+        const SDL_Color dockFill{dockFillColor.r,dockFillColor.g,
+                                 dockFillColor.b,dockFillColor.a};
+        const SDL_Color dockEdge{dockEdgeColor.r,dockEdgeColor.g,
+                                 dockEdgeColor.b,dockEdgeColor.a};
         if(!gUiComponents.materialSurface(dockBounds,dockFill,dockEdge,
             dockChrome.material,dockChrome.radius,true,surfaceOpacity))
             softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,

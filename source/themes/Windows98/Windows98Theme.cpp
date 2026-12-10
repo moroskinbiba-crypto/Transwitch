@@ -46,6 +46,14 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int,bool active,ColorToken accent) 
  switch(role){
  case ThemeChromeRole::HeaderBand:
   s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::HeaderBrand:
+  break;
+ case ThemeChromeRole::HeaderTool:
+  s.drawSurface=true;s.bevel=true;s.sunken=active;
+  s.primaryText={0,0,0,255};s.icon={64,64,64,255};break;
+ case ThemeChromeRole::HeaderProfile:
+  s.fill={192,192,192,255};s.edge={128,128,128,255};
+  s.drawSurface=true;s.bevel=true;s.icon={64,64,64,255};break;
  case ThemeChromeRole::WorkspaceFrame:
   s.drawSurface=true;s.bevel=true;break;
  case ThemeChromeRole::WorkspaceTitlebar:

@@ -42,13 +42,34 @@ ColorToken colorTreatment(ThemeColorRole role,ColorToken source) noexcept {
  return source;
 }
 bool shouldUseBeveledSurface(ColorToken,int,int) noexcept { return false; }
-ThemeChromeStyle chrome(ThemeChromeRole role,int,bool active,ColorToken accent) noexcept {
+ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken accent) noexcept {
  ThemeChromeStyle s{};s.accent=accent;s.primaryText={244,249,252,255};
  s.secondaryText={185,204,216,255};s.material=SurfaceMaterial::Glass;
  switch(role){
  case ThemeChromeRole::HeaderBand:
   s.fill={8,20,31,164};s.edge={145,204,226,76};s.radius=14;
   s.drawSurface=true;s.accentLine=true;s.accent.a=118;break;
+ case ThemeChromeRole::HeaderBrand:
+  s.fill={13,27,38,150};s.edge={128,190,214,92};s.radius=12;
+  s.drawSurface=true;s.icon={215,228,246,255};break;
+ case ThemeChromeRole::HeaderTool:
+  s.radius=variant==1?9:(variant==2?14:13);
+  s.primaryText=active?ColorToken{255,255,255,255}:ColorToken{179,191,207,255};
+  s.icon=active?ColorToken{255,255,255,255}:ColorToken{204,214,228,255};
+  if(variant==0) {
+   s.fill=active?ColorToken{35,75,94,255}:ColorToken{37,47,62,230};
+   s.edge={120,174,235,150};s.drawSurface=true;
+  } else if(active) {
+   s.fill=variant==1?ColorToken{17,37,47,180}:ColorToken{17,37,47,130};
+   s.edge={0,0,0,0};s.drawSurface=true;s.accentLine=true;
+   s.accentLineInset=variant==1?0:18;
+   s.accentLineOffsetY=variant==1?54:50;
+   s.accentLineHeight=1;s.accent.a=255;
+  }
+  break;
+ case ThemeChromeRole::HeaderProfile:
+  s.fill={32,43,59,235};s.edge={255,255,255,24};s.radius=12;
+  s.drawSurface=true;s.icon={215,228,246,255};break;
  case ThemeChromeRole::WorkspaceFrame:
   s.fill={6,14,21,158};s.edge={88,148,174,88};s.radius=16;
   s.drawSurface=true;s.accentLine=true;s.accent.a=136;break;

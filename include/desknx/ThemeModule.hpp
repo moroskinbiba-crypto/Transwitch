@@ -8,13 +8,14 @@ enum class ThemeId : std::uint8_t { Windows98=0, SOCOMA=1 };
 enum class ThemeComponentRole : std::uint8_t { Panel,Modal,SidePanel,Button,Chip,Widget,Tile,Dock };
 enum class ThemeColorRole : std::uint8_t { SurfaceFill, SurfaceEdge };
 enum class ThemeChromeRole : std::uint8_t {
-    HeaderBand, WorkspaceFrame, WorkspaceTitlebar, WorkspaceGrid,
-    EmptyCell, DockBackdrop, DockSurface, DockTab
+    HeaderBand, HeaderBrand, HeaderTool, HeaderProfile, WorkspaceFrame,
+    WorkspaceTitlebar, WorkspaceGrid, EmptyCell, DockBackdrop, DockSurface, DockTab
 };
 struct ThemeChromeStyle {
     ColorToken fill{0,0,0,0};
     ColorToken edge{0,0,0,0};
     ColorToken primaryText{255,255,255,255};
+    ColorToken icon{255,255,255,255};
     ColorToken secondaryText{185,204,216,255};
     ColorToken accent{91,177,210,255};
     SurfaceMaterial material{SurfaceMaterial::Solid};
@@ -26,6 +27,7 @@ struct ThemeChromeStyle {
     bool accentLine{false};
     int accentLineInset{0};
     int accentLineHeight{2};
+    int accentLineOffsetY{0};
 };
 struct ThemeComponentStyle {
     SurfaceMaterial material{SurfaceMaterial::Glass};

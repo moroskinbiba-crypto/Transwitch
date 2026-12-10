@@ -77,3 +77,9 @@ screen still composes the same regions and the existing shared layout remains
 the source of all hit targets. This makes theme-specific chrome changes local
 to the corresponding module instead of spreading color and shape branches
 through the screen renderer.
+
+ 
+Header tool buttons, the compact brand badge and the profile surface also use
+theme-owned chrome roles. Theme callbacks now carry colors, shape and accent
+placement for these shells while preserving the same shared header geometry,
+labels, icon identities, and input mappings.
