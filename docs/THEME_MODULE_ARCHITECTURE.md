@@ -47,3 +47,13 @@ now use `UiComponents` for both themes. Windows 98 no longer bypasses the common
 painter for these components: its module supplies classic raised/sunken bevel
 styles, while SOCOMA supplies glass/elevation and accent-rail rules. Geometry,
 input ownership and screen composition remain shared.
+
+ 
+## Theme-owned color treatment
+
+Surface fill and edge tinting are semantic color treatments supplied by each
+static theme module. The shared UI resolves those treatments through the active
+module rather than branching on theme identity in screen code. Windows 98 keeps
+the provided colors unchanged; SOCOMA applies its restrained cool tint while
+preserving alpha. Data colors, status meaning and accent selection remain owned
+by the shared UI and are not rewritten by a theme.

@@ -25,6 +25,22 @@ ThemeComponentStyle component(ThemeComponentRole role,bool active,bool focused) 
  case ThemeComponentRole::Dock:s.radius=8;break;
  } return s;
 }
-const ThemeModule module{ThemeId::SOCOMA,"socoma","SOCOMA",&makeDesign,&policy,&component};
+ColorToken colorTreatment(ThemeColorRole role,ColorToken source) noexcept {
+ ColorToken target{};
+ unsigned amount=0;
+ switch(role){
+ case ThemeColorRole::SurfaceFill:target={17,37,52,255};amount=22u;break;
+ case ThemeColorRole::SurfaceEdge:target={116,166,194,255};amount=42u;break;
+ default:return source;
+ }
+ const auto mix=[amount](std::uint8_t from,std::uint8_t to) noexcept {
+  return static_cast<std::uint8_t>((static_cast<unsigned>(from)*(255u-amount)+
+   static_cast<unsigned>(to)*amount+127u)/255u);
+ };
+ source.r=mix(source.r,target.r);source.g=mix(source.g,target.g);
+ source.b=mix(source.b,target.b);
+ return source;
+}
+const ThemeModule module{ThemeId::SOCOMA,"socoma","SOCOMA",&makeDesign,&policy,&component,&colorTreatment};
 } const ThemeModule& SocomaThemeModule() noexcept { return module; }
 } // namespace desknx::ui

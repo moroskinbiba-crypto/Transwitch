@@ -19,6 +19,7 @@ ThemeComponentStyle component(ThemeComponentRole role,bool active,bool focused) 
  else if(role==ThemeComponentRole::Widget)s.sunken=focused;
  return s;
 }
-const ThemeModule module{ThemeId::Windows98,"windows98","Windows 98",&makeDesign,&policy,&component};
+ColorToken colorTreatment(ThemeColorRole,ColorToken source) noexcept { return source; }
+const ThemeModule module{ThemeId::Windows98,"windows98","Windows 98",&makeDesign,&policy,&component,&colorTreatment};
 } const ThemeModule& Windows98ThemeModule() noexcept { return module; }
 } // namespace desknx::ui

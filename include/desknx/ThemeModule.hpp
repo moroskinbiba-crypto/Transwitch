@@ -6,6 +6,7 @@
 namespace desknx::ui {
 enum class ThemeId : std::uint8_t { Windows98=0, SOCOMA=1 };
 enum class ThemeComponentRole : std::uint8_t { Panel,Modal,SidePanel,Button,Chip,Widget,Tile,Dock };
+enum class ThemeColorRole : std::uint8_t { SurfaceFill, SurfaceEdge };
 struct ThemeComponentStyle {
     SurfaceMaterial material{SurfaceMaterial::Glass};
     int radius{12};
@@ -18,6 +19,7 @@ struct ThemeModule {
     DesignSystem (*createDesignSystem)(ColorToken) noexcept{nullptr};
     ThemeVisualPolicy (*visualPolicy)() noexcept{nullptr};
     ThemeComponentStyle (*componentStyle)(ThemeComponentRole,bool,bool) noexcept{nullptr};
+    ColorToken (*colorTreatment)(ThemeColorRole,ColorToken) noexcept{nullptr};
 };
 const ThemeModule& Windows98ThemeModule() noexcept;
 const ThemeModule& SocomaThemeModule() noexcept;

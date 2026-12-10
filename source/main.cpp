@@ -1656,18 +1656,16 @@ void roundRect(int x,int y,int w,int h,int radius,Color c) {
     }
 }
 Color themeSurfaceTint(Color source) {
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic)return source;
-    const Color target=Color{17,37,52,255};
-    const unsigned amount=22u;
-    const auto mix=[&](Uint8 from,Uint8 to){return static_cast<Uint8>((static_cast<unsigned>(from)*(255u-amount)+static_cast<unsigned>(to)*amount+127u)/255u);};
-    source.r=mix(source.r,target.r);source.g=mix(source.g,target.g);source.b=mix(source.b,target.b);return source;
+    const auto treated=gUiComponents.applyThemeColor(
+        desknx::ui::ThemeColorRole::SurfaceFill,
+        desknx::ui::ColorToken{source.r,source.g,source.b,source.a});
+    return Color{treated.r,treated.g,treated.b,treated.a};
 }
 Color themeEdgeTint(Color source) {
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic)return source;
-    const Color target=Color{116,166,194,255};
-    const unsigned amount=42u;
-    const auto mix=[&](Uint8 from,Uint8 to){return static_cast<Uint8>((static_cast<unsigned>(from)*(255u-amount)+static_cast<unsigned>(to)*amount+127u)/255u);};
-    source.r=mix(source.r,target.r);source.g=mix(source.g,target.g);source.b=mix(source.b,target.b);return source;
+    const auto treated=gUiComponents.applyThemeColor(
+        desknx::ui::ThemeColorRole::SurfaceEdge,
+        desknx::ui::ColorToken{source.r,source.g,source.b,source.a});
+    return Color{treated.r,treated.g,treated.b,treated.a};
 }
 void classicPanel(int x,int y,int w,int h,bool sunken=false,
                   Color face=Color{192,192,192,255}) {

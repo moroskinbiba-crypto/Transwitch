@@ -45,6 +45,11 @@ public:
 
     const ThemeTokens& themeTokens() const noexcept { return tokens_; }
 
+    ColorToken applyThemeColor(ThemeColorRole role, ColorToken source) const noexcept {
+        return theme_ && theme_->colorTreatment
+            ? theme_->colorTreatment(role, source) : source;
+    }
+
     bool surface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,
                  int radius, bool shadow = true, int opacity = 255) {
         const ThemeComponentStyle style = styleFor(
