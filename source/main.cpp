@@ -6261,6 +6261,10 @@ void drawScreen() {
                     const bool artworkCandidate=candidate.kind==Kind::Game||
                         candidate.kind==Kind::Nro;
                     if(artworkCandidate) {
+                        const auto cardStyle=gUiComponents.componentStyle(
+                            desknx::ui::ThemeComponentRole::Tile,
+                            selectedCard,selectedCard);
+                        const int cardRadius=cardStyle.radius;
                         const Color accent=COLORS[static_cast<size_t>(candidate.color)%
                             COLORS.size()];
                         const Color cardFill=selectedCard
@@ -6272,7 +6276,7 @@ void drawScreen() {
                             SDL_Color{cardFill.r,cardFill.g,cardFill.b,cardFill.a},
                             SDL_Color{cardEdge.r,cardEdge.g,cardEdge.b,cardEdge.a},
                             SDL_Color{accent.r,accent.g,accent.b,accent.a},
-                            selectedCard,surfaceOpacity,UiCornerRadius);
+                            cardStyle.focusGlow,surfaceOpacity,cardRadius);
                         const SDL_Rect viewport{x+1,y+1,cardW-2,cardH-2};
                         SDL_Texture* cover=gIconCache.get(
                             iconTile,desknx::artwork::tileRenderPriority(selectedCard));
@@ -6281,15 +6285,15 @@ void drawScreen() {
                         const bool coverDrawn=cover&&gTileRenderer.artworkImage(
                             cover,viewport,desknx::artwork::FitMode::Cover,
                             SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},
-                            UiCornerRadius);
+                            cardRadius);
                         if(!coverDrawn)
                             drawTileIcon(iconTile,x+(cardW-58)/2,y+12,58,selectedCard);
 
                         const auto labelMetrics=desknx::ui::TileRenderer::labelLayout(
-                            viewport.w,viewport.h,true,UiCornerRadius);
+                            viewport.w,viewport.h,true,cardRadius);
                         const auto& titleLines=cachedTileTitleLines(candidate.title,
                             static_cast<size_t>(labelMetrics.maxCharacters));
-                        (void)gTileRenderer.labelScrim(viewport,true,224,UiCornerRadius);
+                        (void)gTileRenderer.labelScrim(viewport,true,224,cardRadius);
                         textCentered(titleLines[0],x+cardW/2,
                             y+cardH-labelMetrics.stripHeight+
                                 labelMetrics.firstLineOffset,
@@ -6320,7 +6324,7 @@ void drawScreen() {
                                 x+cardW-30,y+14,16,
                                 favorite?Color{255,207,112,255}:Color{183,197,215,230});
                         }
-                        (void)gTileRenderer.maskRoundedCorners(viewport,UiCornerRadius,
+                        (void)gTileRenderer.maskRoundedCorners(viewport,cardRadius,
                             SDL_Color{cardFill.r,cardFill.g,cardFill.b,cardFill.a});
                         if(selectedCard)drawSelectionFrame(x,y,cardW,cardH,focusAccent());
                     } else {
