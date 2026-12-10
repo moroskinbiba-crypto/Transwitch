@@ -17,7 +17,7 @@ struct ThemeVisualPolicy {
 
 constexpr ThemeVisualPolicy ThemePolicyForIndex(int index) noexcept {
     if (index == 1)
-        return {false, true, false, true, true, false, false, 8, 16};
+        return {false, true, false, true, true, false, false, 8, 18};
     return {true, false, false, false, false, true, true, 0, 0};
 }
 
