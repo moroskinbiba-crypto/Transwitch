@@ -32,8 +32,8 @@ include $(LIBNX)/switch_rules
 
 TARGET      := DeskNXMenu
 BUILD       := build
+SOURCES     := ../../source ./source
 THEME_DIRS  := ../../source/themes ../../source/themes/Windows98 ../../source/themes/SOCOMA
-SOURCES     := ../../source ./source $(THEME_DIRS)
 INCLUDES    := ../../include ../../projects/common/include
 APP_TITLE   := DeskNX
 APP_AUTHOR  := DeskNX contributors
@@ -62,7 +62,8 @@ export OUTPUT := $(CURDIR)/$(TARGET)
 export TOPDIR := $(CURDIR)
 export APP_JSON := $(CURDIR)/DeskNXMenu.json
 export OUTDIR := $(CURDIR)/../../SdOut/switch/DeskNX/bin/Menu
-export VPATH := $(foreach dir,$(SOURCES),$(abspath $(CURDIR)/$(dir)))
+export VPATH := $(foreach dir,$(SOURCES),$(abspath $(CURDIR)/$(dir))) \
+                $(foreach dir,$(THEME_DIRS),$(abspath $(CURDIR)/$(dir)))
 export DEPSDIR := $(CURDIR)/$(BUILD)
 MENU_CPPFILES := $(filter-out main.cpp,$(notdir $(wildcard ./source/*.cpp)))
 COMMON_CPPFILES := $(notdir $(wildcard ../../source/*.cpp))
