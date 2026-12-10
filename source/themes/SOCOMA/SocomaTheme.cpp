@@ -42,6 +42,37 @@ ColorToken colorTreatment(ThemeColorRole role,ColorToken source) noexcept {
  return source;
 }
 bool shouldUseBeveledSurface(ColorToken,int,int) noexcept { return false; }
-const ThemeModule module{ThemeId::SOCOMA,"socoma","SOCOMA",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface};
+ThemeChromeStyle chrome(ThemeChromeRole role,int,bool active,ColorToken accent) noexcept {
+ ThemeChromeStyle s{};s.accent=accent;s.primaryText={244,249,252,255};
+ s.secondaryText={185,204,216,255};s.material=SurfaceMaterial::Glass;
+ switch(role){
+ case ThemeChromeRole::HeaderBand:
+  s.fill={8,20,31,164};s.edge={145,204,226,76};s.radius=14;
+  s.drawSurface=true;s.accentLine=true;s.accent.a=118;break;
+ case ThemeChromeRole::WorkspaceFrame:
+  s.fill={6,14,21,158};s.edge={88,148,174,88};s.radius=16;
+  s.drawSurface=true;s.accentLine=true;s.accent.a=136;break;
+ case ThemeChromeRole::WorkspaceTitlebar:
+  break;
+ case ThemeChromeRole::WorkspaceGrid:
+  s.fill={36,61,73,95};s.drawSurface=true;break;
+ case ThemeChromeRole::EmptyCell:
+  s.fill={34,63,99,100};s.radius=16;s.drawSurface=true;break;
+ case ThemeChromeRole::DockBackdrop:
+  break;
+ case ThemeChromeRole::DockSurface:
+  s.fill={10,20,31,168};s.edge={110,170,194,88};s.radius=16;
+  s.drawSurface=true;s.accentLine=true;s.accent.a=132;break;
+ case ThemeChromeRole::DockTab:
+  s.fill=active?ColorToken{42,72,96,178}:ColorToken{16,72,40,86};
+  s.edge={116,177,200,static_cast<std::uint8_t>(active?138:64)};
+  s.radius=8;s.drawSurface=true;s.accentLine=active;
+  s.accent.a=196;s.accentLineInset=12;s.accentLineHeight=1;
+  s.primaryText=active?ColorToken{255,255,255,255}:ColorToken{145,158,180,255};
+  break;
+ }
+ return s;
+}
+const ThemeModule module{ThemeId::SOCOMA,"socoma","SOCOMA",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface,&chrome};
 } const ThemeModule& SocomaThemeModule() noexcept { return module; }
 } // namespace desknx::ui

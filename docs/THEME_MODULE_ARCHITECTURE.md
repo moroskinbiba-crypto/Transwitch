@@ -66,3 +66,14 @@ receives only a color and logical dimensions; the shared UiComponents painter
 still owns all SDL work. The bevel painter uses batched edge rectangles, keeping
 the old low-call-count rendering path. SOCOMA never classifies a rounded surface
 as a Windows-style beveled panel. No hit target or layout geometry is changed.
+
+ 
+## Theme-owned launcher chrome
+
+Header band, workspace frame/titlebar, workspace grid accents, selected empty
+cells, dock surface/backdrop and workspace tabs now resolve through semantic
+chrome roles. The theme returns immutable visual tokens and flags only; the
+screen still composes the same regions and the existing shared layout remains
+the source of all hit targets. This makes theme-specific chrome changes local
+to the corresponding module instead of spreading color and shape branches
+through the screen renderer.

@@ -4430,6 +4430,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         ?Color{13,29,41,236}:fill;
     const Color widgetEdge=selected?Color{92,164,255,210}:Color{255,255,255,18};
     const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
+    const auto themeChrome=[&](desknx::ui::ThemeChromeRole role,
+                                int variant=0,bool active=false) {
+        const auto& module=desknx::ui::ThemeRegistry::fromLegacyIndex(themeIndex);
+        const desknx::ui::ColorToken accent{BLUE.r,BLUE.g,BLUE.b,BLUE.a};
+        return module.chromeStyle?module.chromeStyle(role,variant,active,accent)
+            :desknx::ui::ThemeChromeStyle{};
+    };
     if(artworkTile) {
         const int tileRadius=themePolicy.windowsClassic?0:UiCornerRadius;
         (void)gTileRenderer.artworkFrame(r,
@@ -5690,17 +5697,28 @@ void drawScreen() {
     else
         drawWallpaper();
 
-    // SOCOMA is a separate design system, not a palette variation: a
-    // translucent technical rail, layered glass surfaces and a modular desktop.
-    if(themePolicy.glassChrome) {
+    // Header geometry stays shared; only the semantic surface comes from the theme.
+    const auto headerChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderBand);
+    if(headerChrome.drawSurface) {
         const auto& layout=gUiComponents.designSystem().layout;
-        softCard(layout.unit*4,layout.unit*2,SW-layout.unit*8,
-                 layout.headerHeight,Color{8,20,31,164},
-                 Color{145,204,226,76});
-        rect(layout.unit*7,layout.unit*2+layout.headerHeight-2,
-             SW-layout.unit*14,1,Color{BLUE.r,BLUE.g,BLUE.b,118});
-    } else if(themePolicy.windowsClassic) {
-        classicPanel(8,8,SW-16,76,false,Color{192,192,192,255});
+        const int hx=headerChrome.bevel?8:layout.unit*4;
+        const int hy=headerChrome.bevel?8:layout.unit*2;
+        const int hw=headerChrome.bevel?SW-16:SW-layout.unit*8;
+        const int hh=headerChrome.bevel?76:layout.headerHeight;
+        if(headerChrome.bevel)
+            classicPanel(hx,hy,hw,hh,false,Color{headerChrome.fill.r,headerChrome.fill.g,
+                headerChrome.fill.b,headerChrome.fill.a});
+        else
+            softCard(hx,hy,hw,hh,
+                Color{headerChrome.fill.r,headerChrome.fill.g,headerChrome.fill.b,headerChrome.fill.a},
+                Color{headerChrome.edge.r,headerChrome.edge.g,headerChrome.edge.b,headerChrome.edge.a});
+        if(headerChrome.accentLine) {
+            const int inset=layout.unit*3;
+            rect(hx+inset,hy+hh-headerChrome.accentLineHeight,
+                 std::max(1,hw-inset*2),headerChrome.accentLineHeight,
+                 Color{headerChrome.accent.r,headerChrome.accent.g,
+                       headerChrome.accent.b,headerChrome.accent.a});
+        }
     }
     // Theme changes affect paint only; header hit targets and controller
     // mappings remain identical across both visual systems.
@@ -5805,36 +5823,46 @@ void drawScreen() {
         clockBadge.x+146,clockBadge.y+19,1,battery>=20?GREEN:RED,
         clockBadge.x+clockBadge.width-5);
 
-    // SOCOMA uses a glass workspace frame; Windows 98 keeps its classic window.
-    if(themePolicy.glassChrome) {
-        const auto& layout=gUiComponents.designSystem().layout;
-        const SDL_Rect workspaceBounds{layout.pageInset,layout.workspaceTop,
-            SW-layout.pageInset*2,layout.workspaceHeight};
+    const auto workspaceChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceFrame);
+    const auto& workspaceLayout=gUiComponents.designSystem().layout;
+    const SDL_Rect workspaceBounds{workspaceLayout.pageInset,workspaceLayout.workspaceTop,
+        SW-workspaceLayout.pageInset*2,workspaceLayout.workspaceHeight};
+    if(workspaceChrome.bevel) {
+        classicPanel(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
+            false,Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
+                        workspaceChrome.fill.b,workspaceChrome.fill.a});
+    } else if(workspaceChrome.drawSurface) {
         if(!gUiComponents.surface(workspaceBounds,
-            SDL_Color{6,14,21,158},SDL_Color{88,148,174,88},
-            layout.panelRadius,true,surfaceOpacity))
-            softCard(workspaceBounds.x,workspaceBounds.y,
-                workspaceBounds.w,workspaceBounds.h,
-                Color{6,14,21,158},Color{88,148,174,88});
-        rect(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,2,
-             Color{BLUE.r,BLUE.g,BLUE.b,136});
-    } else if(themePolicy.windowsClassic) {
-        classicPanel(56,96,1168,454,false,Color{192,192,192,255});
-        rect(58,98,1164,27,Color{0,0,128,255});
-        text("DeskNX - "+desks[static_cast<size_t>(deskIndex)].name,
-            76,107,2,Color{255,255,255,255},1050);
-
+            SDL_Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
+                      workspaceChrome.fill.b,workspaceChrome.fill.a},
+            SDL_Color{workspaceChrome.edge.r,workspaceChrome.edge.g,
+                      workspaceChrome.edge.b,workspaceChrome.edge.a},
+            workspaceChrome.radius,true,surfaceOpacity))
+            softCard(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
+                Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
+                      workspaceChrome.fill.b,workspaceChrome.fill.a},
+                Color{workspaceChrome.edge.r,workspaceChrome.edge.g,
+                      workspaceChrome.edge.b,workspaceChrome.edge.a});
     } else {
-        softCard(56,96,1168,454,Color{25,35,49,186},Color{255,255,255,30});
+        softCard(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
+            Color{25,35,49,186},Color{255,255,255,30});
     }
+    if(workspaceChrome.accentLine)
+        rect(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,
+            workspaceChrome.accentLineHeight,
+            Color{workspaceChrome.accent.r,workspaceChrome.accent.g,
+                  workspaceChrome.accent.b,workspaceChrome.accent.a});
     Workspace& d=desks[static_cast<size_t>(deskIndex)];
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).persistentWorkspaceGrid) {
+    const auto gridChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceGrid);
+    if(gridChrome.drawSurface) {
         text("WORKSPACE",76,107,1,BLUE,210);
         text(d.name,76,124,2,WHITE,310);
         text(std::to_string(d.tiles.size())+" ITEMS",1060,112,1,MUTED,1208);
+        const Color gridColor{gridChrome.fill.r,gridChrome.fill.g,
+                              gridChrome.fill.b,gridChrome.fill.a};
         for(int gy=0;gy<ROWS;++gy)for(int gx=0;gx<COLS;++gx) {
             const int px=LEFT+gx*(CW+GX),py=TOP+gy*(CH+GY);
-            outline(px+1,py+1,CW-2,CH-2,Color{36,61,73,95});
+            outline(px+1,py+1,CW-2,CH-2,gridColor);
         }
     }
     if(editing) {
@@ -5854,10 +5882,15 @@ void drawScreen() {
         }
         if(selectedX>=0&&selectedX<COLS&&selectedY>=0&&selectedY<ROWS&&itemAt(d,selectedX,selectedY)<0) {
             const int px=LEFT+selectedX*(CW+GX),py=TOP+selectedY*(CH+GY);
-            if(themePolicy.windowsClassic)
-                classicPanel(px+2,py+2,CW-4,CH-4,false,Color{192,192,192,255});
+            const auto emptyCellChrome=themeChrome(desknx::ui::ThemeChromeRole::EmptyCell);
+            if(emptyCellChrome.bevel)
+                classicPanel(px+2,py+2,CW-4,CH-4,false,
+                    Color{emptyCellChrome.fill.r,emptyCellChrome.fill.g,
+                          emptyCellChrome.fill.b,emptyCellChrome.fill.a});
             else
-                roundRect(px+2,py+2,CW-4,CH-4,16,Color{34,63,99,100});
+                roundRect(px+2,py+2,CW-4,CH-4,emptyCellChrome.radius,
+                    Color{emptyCellChrome.fill.r,emptyCellChrome.fill.g,
+                          emptyCellChrome.fill.b,emptyCellChrome.fill.a});
             outline(px+2,py+2,CW-4,CH-4,focusAccent());
             text("+",px+CW/2-4,py+CH/2-10,2,WHITE,px+CW-3);
         }
@@ -5931,52 +5964,51 @@ void drawScreen() {
                 button.x+button.width-6);
         }
     }
-    // Three dock treatments share the same geometry so touch hit targets and
-    // workspace switching never depend on the selected visual style.
+    // Dock shape and colors are theme data; geometry remains the shared hit-target contract.
     const int effectiveDockStyle=desknx::ui::WorkspaceDockStyleForTheme(themeIndex);
     const auto dockSurface=desknx::ui::WorkspaceDockLayout::surface(effectiveDockStyle);
-    if(themePolicy.windowsClassic) {
-        rect(0,620,SW,100,Color{192,192,192,255});
+    const auto dockBackdropChrome=themeChrome(desknx::ui::ThemeChromeRole::DockBackdrop);
+    const auto dockChrome=themeChrome(desknx::ui::ThemeChromeRole::DockSurface);
+    if(dockBackdropChrome.fullBleed) {
+        rect(0,620,SW,100,Color{dockBackdropChrome.fill.r,dockBackdropChrome.fill.g,
+                                dockBackdropChrome.fill.b,dockBackdropChrome.fill.a});
         rect(0,620,SW,1,Color{255,255,255,255});
         rect(0,621,SW,2,Color{223,223,223,255});
-        classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-                     false,Color{192,192,192,255});
-    } else if(effectiveDockStyle==1) {
-        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{10,20,31,168},Color{110,170,194,88});
-        rect(dockSurface.x,dockSurface.y,dockSurface.width,2,
-             Color{BLUE.r,BLUE.g,BLUE.b,132});
-    } else if(effectiveDockStyle==2) {
-        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{13,24,36,226},Color{255,255,255,34});
-    } else {
-        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{18,26,39,242},Color{255,255,255,24});
     }
+    if(dockChrome.bevel)
+        classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
+            false,Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a});
+    else if(dockChrome.drawSurface)
+        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
+            Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a},
+            Color{dockChrome.edge.r,dockChrome.edge.g,dockChrome.edge.b,dockChrome.edge.a});
+    if(dockChrome.accentLine)
+        rect(dockSurface.x,dockSurface.y,dockSurface.width,dockChrome.accentLineHeight,
+            Color{dockChrome.accent.r,dockChrome.accent.g,
+                  dockChrome.accent.b,dockChrome.accent.a});
     const int deskStart=visibleStart();
     for(int slot=0;slot<VisibleDeskTabs&&deskStart+slot<static_cast<int>(desks.size());++slot) {
         const int index=deskStart+slot;
         const auto bounds=desknx::ui::WorkspaceDockLayout::tab(slot,effectiveDockStyle);
         const bool active=index==deskIndex;
-        if(effectiveDockStyle==1) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,8,
-                desknx::ui::ButtonVariant::Glass,
-                Color{static_cast<Uint8>(active?42:16),72,
-                      static_cast<Uint8>(active?96:40),
-                      static_cast<Uint8>(active?178:86)},
-                Color{116,177,200,static_cast<Uint8>(active?138:64)},
-                active,false,BLUE);
-            if(active)gUiComponents.divider(bounds.x+12,bounds.y+bounds.height+1,
-                bounds.width-24,SDL_Color{BLUE.r,BLUE.g,BLUE.b,196});
-        } else if(effectiveDockStyle==2) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,22,desknx::ui::ButtonVariant::Glass,
-                active?Color{51,89,112,210}:Color{255,255,255,12},Color{103,184,225,130},active);
-        } else {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,14,desknx::ui::ButtonVariant::Glass,
-                active?Color{53,91,139,255}:Color{34,43,58,235},Color{144,189,244,110},active);
-        }
+        const auto tabChrome=themeChrome(desknx::ui::ThemeChromeRole::DockTab,
+            effectiveDockStyle,active);
+        uiButton(bounds.x,bounds.y,bounds.width,bounds.height,tabChrome.radius,
+            desknx::ui::ButtonVariant::Glass,
+            Color{tabChrome.fill.r,tabChrome.fill.g,tabChrome.fill.b,tabChrome.fill.a},
+            Color{tabChrome.edge.r,tabChrome.edge.g,tabChrome.edge.b,tabChrome.edge.a},
+            active,false,BLUE);
+        if(tabChrome.accentLine)
+            gUiComponents.divider(bounds.x+tabChrome.accentLineInset,
+                bounds.y+bounds.height+1,
+                std::max(1,bounds.width-tabChrome.accentLineInset*2),
+                SDL_Color{tabChrome.accent.r,tabChrome.accent.g,
+                          tabChrome.accent.b,tabChrome.accent.a});
         text(desks[static_cast<size_t>(index)].name,bounds.x+12,
-            bounds.y+(effectiveDockStyle==1?16:17),1,active?Color{255,255,255,255}:MUTED,bounds.x+bounds.width-8);
+            bounds.y+(effectiveDockStyle==1?16:17),1,
+            Color{tabChrome.primaryText.r,tabChrome.primaryText.g,
+                  tabChrome.primaryText.b,tabChrome.primaryText.a},
+            bounds.x+bounds.width-8);
     }
     const auto addWorkspace=desknx::ui::WorkspaceDockLayout::addButton;
     const bool canAddWorkspace=desks.size()<static_cast<size_t>(MAX_DESKS);

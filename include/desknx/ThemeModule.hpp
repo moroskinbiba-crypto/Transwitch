@@ -7,6 +7,26 @@ namespace desknx::ui {
 enum class ThemeId : std::uint8_t { Windows98=0, SOCOMA=1 };
 enum class ThemeComponentRole : std::uint8_t { Panel,Modal,SidePanel,Button,Chip,Widget,Tile,Dock };
 enum class ThemeColorRole : std::uint8_t { SurfaceFill, SurfaceEdge };
+enum class ThemeChromeRole : std::uint8_t {
+    HeaderBand, WorkspaceFrame, WorkspaceTitlebar, WorkspaceGrid,
+    EmptyCell, DockBackdrop, DockSurface, DockTab
+};
+struct ThemeChromeStyle {
+    ColorToken fill{0,0,0,0};
+    ColorToken edge{0,0,0,0};
+    ColorToken primaryText{255,255,255,255};
+    ColorToken secondaryText{185,204,216,255};
+    ColorToken accent{91,177,210,255};
+    SurfaceMaterial material{SurfaceMaterial::Solid};
+    int radius{0};
+    bool drawSurface{false};
+    bool bevel{false};
+    bool sunken{false};
+    bool fullBleed{false};
+    bool accentLine{false};
+    int accentLineInset{0};
+    int accentLineHeight{2};
+};
 struct ThemeComponentStyle {
     SurfaceMaterial material{SurfaceMaterial::Glass};
     int radius{12};
@@ -21,6 +41,7 @@ struct ThemeModule {
     ThemeComponentStyle (*componentStyle)(ThemeComponentRole,bool,bool) noexcept{nullptr};
     ColorToken (*colorTreatment)(ThemeColorRole,ColorToken) noexcept{nullptr};
     bool (*shouldUseBeveledSurface)(ColorToken,int,int) noexcept{nullptr};
+    ThemeChromeStyle (*chromeStyle)(ThemeChromeRole,int,bool,ColorToken) noexcept{nullptr};
 };
 const ThemeModule& Windows98ThemeModule() noexcept;
 const ThemeModule& SocomaThemeModule() noexcept;

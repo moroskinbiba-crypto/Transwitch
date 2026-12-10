@@ -39,6 +39,31 @@ bool shouldUseBeveledSurface(ColorToken fill,int width,int height) noexcept {
      (redDominant||greenDominant||blueDominant);
  return luminance<112&&!saturatedAccent;
 }
-const ThemeModule module{ThemeId::Windows98,"windows98","Windows 98",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface};
+ThemeChromeStyle chrome(ThemeChromeRole role,int,bool active,ColorToken accent) noexcept {
+ ThemeChromeStyle s{};s.accent=accent;s.material=SurfaceMaterial::Solid;
+ s.fill={192,192,192,255};s.edge={128,128,128,255};
+ s.primaryText={0,0,0,255};s.secondaryText={64,64,64,255};
+ switch(role){
+ case ThemeChromeRole::HeaderBand:
+  s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::WorkspaceFrame:
+  s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::WorkspaceTitlebar:
+  s.fill={0,0,128,255};s.primaryText={255,255,255,255};s.drawSurface=true;break;
+ case ThemeChromeRole::WorkspaceGrid:
+  break;
+ case ThemeChromeRole::EmptyCell:
+  s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::DockBackdrop:
+  s.fill={192,192,192,255};s.fullBleed=true;s.drawSurface=true;break;
+ case ThemeChromeRole::DockSurface:
+  s.fill={192,192,192,255};s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::DockTab:
+  s.drawSurface=true;s.bevel=true;s.sunken=active;s.primaryText=active
+    ?ColorToken{0,0,0,255}:ColorToken{64,64,64,255};break;
+ }
+ return s;
+}
+const ThemeModule module{ThemeId::Windows98,"windows98","Windows 98",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface,&chrome};
 } const ThemeModule& Windows98ThemeModule() noexcept { return module; }
 } // namespace desknx::ui
