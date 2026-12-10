@@ -72,6 +72,7 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int,bool active,ColorToken accent) 
  }
  return s;
 }
-const ThemeModule module{ThemeId::Windows98,"windows98","Windows 98",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface,&chrome};
+TypographyStyle typography(TextRole role) noexcept { return TypographyFor(role); }
+const ThemeModule module{ThemeId::Windows98,"windows98","Windows 98",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface,&chrome,&typography};
 } const ThemeModule& Windows98ThemeModule() noexcept { return module; }
 } // namespace desknx::ui

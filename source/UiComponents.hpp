@@ -50,6 +50,11 @@ public:
             ? theme_->colorTreatment(role, source) : source;
     }
 
+    TypographyStyle typography(TextRole role) const noexcept {
+        return theme_ && theme_->typography
+            ? theme_->typography(role) : TypographyFor(role);
+    }
+
     // Shared primitive used by the legacy screen composition while it is
     // migrated. Theme modules classify the semantic color/size; this class
     // owns the SDL drawing and preserves the existing low-cost renderer path.

@@ -54,6 +54,13 @@ int main(){using namespace desknx::ui;
  const auto sTab=s.chromeStyle(ThemeChromeRole::DockTab,1,true,ColorToken{1,2,3,255});
  assert(wTab.bevel&&wTab.sunken);
  assert(!sTab.bevel&&sTab.accentLine&&sTab.fill.a==178);
+ for(const auto role:{TextRole::Display,TextRole::Heading,TextRole::Subheading,
+                      TextRole::Body,TextRole::Caption,TextRole::Metadata}) {
+  const auto baseline=TypographyFor(role);
+  const auto wt=w.typography(role),st=s.typography(role);
+  assert(wt.fontScale==baseline.fontScale&&wt.lineHeight==baseline.lineHeight&&wt.maxLines==baseline.maxLines);
+  assert(st.fontScale==baseline.fontScale&&st.lineHeight==baseline.lineHeight&&st.maxLines==baseline.maxLines);
+ }
  const auto wd=w.createDesignSystem(ColorToken{1,2,3,255}),sd=s.createDesignSystem(ColorToken{4,5,6,255});
  assert(wd.classicChrome&&!wd.glassSurfaces&&wd.colors.accent.r==1);
  assert(sd.glassSurfaces&&!sd.classicChrome&&sd.colors.accent.r==4);

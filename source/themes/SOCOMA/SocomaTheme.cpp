@@ -95,6 +95,7 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
  }
  return s;
 }
-const ThemeModule module{ThemeId::SOCOMA,"socoma","SOCOMA",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface,&chrome};
+TypographyStyle typography(TextRole role) noexcept { return TypographyFor(role); }
+const ThemeModule module{ThemeId::SOCOMA,"socoma","SOCOMA",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface,&chrome,&typography};
 } const ThemeModule& SocomaThemeModule() noexcept { return module; }
 } // namespace desknx::ui

@@ -83,3 +83,13 @@ Header tool buttons, the compact brand badge and the profile surface also use
 theme-owned chrome roles. Theme callbacks now carry colors, shape and accent
 placement for these shells while preserving the same shared header geometry,
 labels, icon identities, and input mappings.
+
+ 
+## Theme-owned semantic typography
+
+`TextRole` and the baseline scale now live in a dependency-light typography
+contract shared by the UI and static theme modules. Each theme supplies its own
+role resolver, currently matching the established metrics so this architectural
+move does not silently resize existing screens. Screen text helpers query the
+active theme; the font renderer, raster cache, UTF-8 wrapping and per-frame
+texture budgets remain shared and unchanged.

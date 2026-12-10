@@ -1807,15 +1807,15 @@ void textCentered(const std::string& value,int centerX,int y,int scale,
 
 void textRole(const std::string& value,int x,int y,
               desknx::ui::TextRole role,Color tint,int right=1260) {
-    text(value,x,y,desknx::ui::TypographyFor(role).fontScale,tint,right);
+    text(value,x,y,gUiComponents.typography(role).fontScale,tint,right);
 }
 void textCenteredRole(const std::string& value,int centerX,int y,
                       desknx::ui::TextRole role,Color tint,int left,int right) {
-    textCentered(value,centerX,y,desknx::ui::TypographyFor(role).fontScale,tint,left,right);
+    textCentered(value,centerX,y,gUiComponents.typography(role).fontScale,tint,left,right);
 }
 void textBlock(const std::string& value,int x,int y,
                desknx::ui::TextRole role,Color tint,int right=1260) {
-    const auto style=desknx::ui::TypographyFor(role);
+    const auto style=gUiComponents.typography(role);
     const std::string localized=desknx::i18n::translate(value,languageRussian);
     const int width=std::max(0,right-x);
     if(width==0||style.maxLines<=0)return;

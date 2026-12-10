@@ -1,6 +1,7 @@
 #pragma once
 #include <desknx/DesignSystem.hpp>
 #include <desknx/ThemeVisualPolicy.hpp>
+#include <desknx/TypographyTokens.hpp>
 #include <cstddef>
 #include <cstdint>
 namespace desknx::ui {
@@ -46,6 +47,7 @@ struct ThemeModule {
     ColorToken (*colorTreatment)(ThemeColorRole,ColorToken) noexcept{nullptr};
     bool (*shouldUseBeveledSurface)(ColorToken,int,int) noexcept{nullptr};
     ThemeChromeStyle (*chromeStyle)(ThemeChromeRole,int,bool,ColorToken) noexcept{nullptr};
+    TypographyStyle (*typography)(TextRole) noexcept{nullptr};
 };
 const ThemeModule& Windows98ThemeModule() noexcept;
 const ThemeModule& SocomaThemeModule() noexcept;
