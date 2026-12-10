@@ -37,7 +37,7 @@ int main(){using namespace desknx::ui;
  const auto sToolIdle=s.chromeStyle(ThemeChromeRole::HeaderTool,1,false,ColorToken{1,2,3,255});
  assert(wTool.bevel&&wTool.drawSurface);
  assert(sToolDefault.drawSurface&&sToolDefault.radius==13);
- assert(sToolRail.drawSurface&&sToolRail.accentLine&&sToolRail.accentLineOffsetY==54);
+ assert(sToolRail.drawSurface&&sToolRail.accentLine&&sToolRail.accentLineOffsetY==52&&sToolRail.visualOffsetY==-2&&sToolRail.visualHeight==46);
  assert(!sToolIdle.drawSurface&&!sToolIdle.accentLine);
  const auto wBrand=w.chromeStyle(ThemeChromeRole::HeaderBrand,0,false,ColorToken{1,2,3,255});
  const auto sBrand=s.chromeStyle(ThemeChromeRole::HeaderBrand,0,false,ColorToken{1,2,3,255});

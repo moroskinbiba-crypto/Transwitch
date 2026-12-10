@@ -28,6 +28,8 @@ struct ThemeChromeStyle {
     int accentLineInset{0};
     int accentLineHeight{2};
     int accentLineOffsetY{0};
+    int visualOffsetY{0};
+    int visualHeight{0};
 };
 struct ThemeComponentStyle {
     SurfaceMaterial material{SurfaceMaterial::Glass};

@@ -63,7 +63,8 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
    s.fill=variant==1?ColorToken{17,37,47,180}:ColorToken{17,37,47,130};
    s.edge={0,0,0,0};s.drawSurface=true;s.accentLine=true;
    s.accentLineInset=variant==1?0:18;
-   s.accentLineOffsetY=variant==1?54:50;
+   s.accentLineOffsetY=variant==1?52:48;
+   s.visualOffsetY=-2;s.visualHeight=46;
    s.accentLineHeight=1;s.accent.a=255;
   }
   break;

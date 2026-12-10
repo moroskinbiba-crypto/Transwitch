@@ -5742,7 +5742,10 @@ void drawScreen() {
         const auto toolChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderTool,
             headerStyle,item.active);
         if(toolChrome.drawSurface) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,toolChrome.radius,
+            const int visualHeight=toolChrome.visualHeight>0
+                ?toolChrome.visualHeight:bounds.height;
+            uiButton(bounds.x,bounds.y+toolChrome.visualOffsetY,
+                bounds.width,visualHeight,toolChrome.radius,
                 desknx::ui::ButtonVariant::Glass,
                 Color{toolChrome.fill.r,toolChrome.fill.g,toolChrome.fill.b,toolChrome.fill.a},
                 Color{toolChrome.edge.r,toolChrome.edge.g,toolChrome.edge.b,toolChrome.edge.a},
