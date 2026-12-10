@@ -66,6 +66,6 @@ inline DesignSystem normalizeDesignSystem(DesignSystem system) noexcept {
 // Compatibility factory implemented by the static ThemeRegistry.
 DesignSystem CreateDesignSystem(
     int themeIndex,
-    ColorToken accent = ColorToken{91,177,210,255}) noexcept;
+    ColorToken accent = ColorToken{0,0,0,0}) noexcept;
 
 } // namespace desknx::ui

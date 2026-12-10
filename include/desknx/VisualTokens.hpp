@@ -69,6 +69,12 @@ struct ThemeTokens {
     ColorToken surfaceHighlightEnd{255,255,255,0};
     ColorToken surfaceInnerEdge{225,245,255,18};
     bool glassMaterials{true};
+
+    // Canvas colors are distinct from component surfaces. They let a theme
+    // define its desktop/background without screen-level palette branches.
+    ColorToken canvas{8,15,22,255};
+    ColorToken canvasGradientStart{9,19,28,255};
+    ColorToken canvasGradientEnd{8,15,22,255};
 };
 
 inline int clampToken(int value, int low, int high) noexcept {

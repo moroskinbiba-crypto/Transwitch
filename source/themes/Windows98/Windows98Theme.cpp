@@ -2,7 +2,11 @@
 #include <algorithm>
 namespace desknx::ui { namespace {
 DesignSystem makeDesign(ColorToken accent) noexcept {
- DesignSystem s{}; auto& c=s.colors; c.accent=accent; s.glassSurfaces=false; s.classicChrome=true;
+ DesignSystem s{}; auto& c=s.colors;
+  c.accent=accent.a==0?ColorToken{0,0,128,255}:accent;
+  c.canvas={0,128,128,255};c.canvasGradientStart={0,0,128,255};
+  c.canvasGradientEnd={0,0,128,255};
+  s.glassSurfaces=false; s.classicChrome=true;
  c.focus={0,0,0,255}; c.edge={255,255,255,255}; c.cornerRadius=0;
  c.surface={192,192,192,255}; c.surfaceElevated={223,223,223,255}; c.surfaceInset={128,128,128,255}; c.divider={128,128,128,255};
  c.textPrimary={0,0,0,255}; c.textSecondary={64,64,64,255}; c.textTertiary={96,96,96,255};

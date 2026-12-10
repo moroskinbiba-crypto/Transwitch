@@ -121,3 +121,14 @@ button painter. Screen wrappers no longer inject a theme-specific border color
 or radius. The launcher backdrop's solid-versus-gradient choice is also a
 semantic theme role; the actual background palette and gradient renderer remain
 shared, and no screen-level theme identity branch is needed for that decision.
+
+ 
+## Theme-owned canvas palette
+
+Canvas, gradient endpoints, primary/secondary text, accent and semantic status
+colors now come from the module's DesignSystem. The shared palette adapter only
+maps those tokens into legacy renderer variables; it no longer branches on
+glassChrome or resets the selected theme. A transparent accent request means
+"use this theme's default"; explicit user accents are passed through unchanged.
+Canvas tokens were appended to ThemeTokens to preserve the existing four-field
+aggregate compatibility contract.

@@ -1012,19 +1012,29 @@ void outline(int x,int y,int w,int h,Color c) {
 }
 
 void applyThemePalette() {
-    const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    if(policy.glassChrome) {
-        BG={8,15,22,255}; THEME_TOP={9,19,28,255}; THEME_BOTTOM={8,15,22,255};
-        WHITE={246,248,252,255}; MUTED={151,170,184,255}; BLUE={91,177,210,255};
-        GREEN={112,190,154,255}; RED={221,118,108,255};
-    } else {
-        themeIndex=0;
-        BG={0,128,128,255}; THEME_TOP={0,0,128,255}; THEME_BOTTOM={0,0,128,255};
-        WHITE={0,0,0,255}; MUTED={64,64,64,255}; BLUE={0,0,128,255};
-        GREEN={0,128,0,255}; RED={128,0,0,255};
+    const int themeCount=static_cast<int>(desknx::ui::ThemeRegistry::count());
+    if(themeIndex<0||themeIndex>=themeCount)
+        themeIndex=desknx::ui::ThemeRegistry::legacyIndexFor(
+            desknx::ui::ThemeId::Windows98);
+    desknx::ui::ColorToken requestedAccent{0,0,0,0};
+    if(accentColorIndex>=0&&accentColorIndex<static_cast<int>(COLORS.size())) {
+        const Color selected=COLORS[static_cast<size_t>(accentColorIndex)];
+        requestedAccent={selected.r,selected.g,selected.b,selected.a};
     }
-    if(accentColorIndex>=0 && accentColorIndex<static_cast<int>(COLORS.size()))
-        BLUE=COLORS[static_cast<size_t>(accentColorIndex)];
+    const auto design=desknx::ui::CreateDesignSystem(themeIndex,requestedAccent);
+    const auto& colors=design.colors;
+    BG=Color{colors.canvas.r,colors.canvas.g,colors.canvas.b,colors.canvas.a};
+    THEME_TOP=Color{colors.canvasGradientStart.r,colors.canvasGradientStart.g,
+                    colors.canvasGradientStart.b,colors.canvasGradientStart.a};
+    THEME_BOTTOM=Color{colors.canvasGradientEnd.r,colors.canvasGradientEnd.g,
+                       colors.canvasGradientEnd.b,colors.canvasGradientEnd.a};
+    WHITE=Color{colors.textPrimary.r,colors.textPrimary.g,
+                colors.textPrimary.b,colors.textPrimary.a};
+    MUTED=Color{colors.textSecondary.r,colors.textSecondary.g,
+                colors.textSecondary.b,colors.textSecondary.a};
+    BLUE=Color{colors.accent.r,colors.accent.g,colors.accent.b,colors.accent.a};
+    GREEN=Color{colors.success.r,colors.success.g,colors.success.b,colors.success.a};
+    RED=Color{colors.danger.r,colors.danger.g,colors.danger.b,colors.danger.a};
 }
 
 // A low-amplitude pulse gives current focus a living highlight without

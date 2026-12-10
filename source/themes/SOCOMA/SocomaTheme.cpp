@@ -1,7 +1,11 @@
 #include <desknx/ThemeModule.hpp>
 namespace desknx::ui { namespace {
 DesignSystem makeDesign(ColorToken accent) noexcept {
- DesignSystem s{}; auto& c=s.colors;c.accent=accent;s.glassSurfaces=true;s.classicChrome=false;
+ DesignSystem s{}; auto& c=s.colors;
+  c.accent=accent.a==0?ColorToken{91,177,210,255}:accent;
+  c.canvas={8,15,22,255};c.canvasGradientStart={9,19,28,255};
+  c.canvasGradientEnd={8,15,22,255};
+  s.glassSurfaces=true;s.classicChrome=false;
  c.focus={236,248,255,236};c.edge={157,207,228,82};c.cornerRadius=14;c.surface={12,27,40,164};
  c.surfaceElevated={16,36,52,198};c.surfaceInset={5,17,27,126};c.divider={176,216,232,48};
  c.textPrimary={244,249,252,255};c.textSecondary={185,204,216,255};c.textTertiary={132,157,174,255};
