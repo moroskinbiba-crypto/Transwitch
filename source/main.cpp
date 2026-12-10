@@ -6029,9 +6029,10 @@ void drawScreen() {
         classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
                      false,Color{192,192,192,255});
     } else if(effectiveDockStyle==1) {
-        rect(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{10,20,31,static_cast<Uint8>((static_cast<unsigned int>(surfaceOpacity)*220u)/255u)});
-        rect(dockSurface.x,dockSurface.y,dockSurface.width,2,BLUE);
+        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
+            Color{10,20,31,168},Color{110,170,194,88});
+        rect(dockSurface.x,dockSurface.y,dockSurface.width,2,
+             Color{BLUE.r,BLUE.g,BLUE.b,132});
     } else if(effectiveDockStyle==2) {
         softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
             Color{13,24,36,226},Color{255,255,255,34});
@@ -6045,12 +6046,15 @@ void drawScreen() {
         const auto bounds=desknx::ui::WorkspaceDockLayout::tab(slot,effectiveDockStyle);
         const bool active=index==deskIndex;
         if(effectiveDockStyle==1) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,6,
-                desknx::ui::ButtonVariant::Solid,
-                Color{static_cast<Uint8>(themeIndex==1?27:35),53,static_cast<Uint8>(themeIndex==1?68:78),static_cast<Uint8>(active?255:0)},
-                Color{0,0,0,0},active,false,BLUE);
+            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,8,
+                desknx::ui::ButtonVariant::Glass,
+                Color{static_cast<Uint8>(active?42:16),72,
+                      static_cast<Uint8>(active?96:40),
+                      static_cast<Uint8>(active?178:86)},
+                Color{116,177,200,static_cast<Uint8>(active?138:64)},
+                active,false,BLUE);
             if(active)gUiComponents.divider(bounds.x+12,bounds.y+bounds.height+1,
-                bounds.width-24,SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
+                bounds.width-24,SDL_Color{BLUE.r,BLUE.g,BLUE.b,196});
         } else if(effectiveDockStyle==2) {
             uiButton(bounds.x,bounds.y,bounds.width,bounds.height,22,desknx::ui::ButtonVariant::Glass,
                 active?Color{51,89,112,210}:Color{255,255,255,12},Color{103,184,225,130},active);
