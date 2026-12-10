@@ -281,7 +281,8 @@ private:
     }
 
     int boundedRadius(int radius) const noexcept {
-        return clampToken(radius, 0, tokens_.cornerRadius);
+        return clampToken(radius, 0,
+            design_.classicChrome ? 0 : design_.layout.modalRadius);
     }
 
     bool fillRect(int x, int y, int width, int height, SDL_Color color) {
