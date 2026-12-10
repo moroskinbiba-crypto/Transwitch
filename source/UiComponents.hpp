@@ -209,17 +209,20 @@ public:
         radius = clampToken(radius, 0,
             design_.classicChrome ? 0 : design_.layout.buttonRadius);
         bool ok = true;
+        const bool glassButton =
+            (variant == ButtonVariant::Glass || variant == ButtonVariant::Chip) &&
+            design_.glassSurfaces;
 
         if (paint.drawFill) {
-            if ((variant == ButtonVariant::Glass || variant == ButtonVariant::Chip) &&
-                design_.glassSurfaces) {
+            if (glassButton) {
                 ok = materialSurface(bounds, fill, edge, SurfaceMaterial::Glass,
                                      radius, false, 255) && ok;
             } else {
                 ok = fillRounded(bounds.x, bounds.y, bounds.w, bounds.h, radius, fill) && ok;
             }
         }
-        if (paint.drawEdge)
+        // Glass surfaces already own their outer and inner strokes.
+        if (paint.drawEdge && !glassButton)
             ok = outlineRounded(bounds.x, bounds.y, bounds.w, bounds.h, radius, edge) && ok;
         if (paint.drawAccentRail) {
             const int railHeight = variant == ButtonVariant::Rail ? 3 : 2;
