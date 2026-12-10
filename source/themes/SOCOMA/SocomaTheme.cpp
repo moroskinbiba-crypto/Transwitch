@@ -16,7 +16,7 @@ ThemeVisualPolicy policy() noexcept { return {false,true,false,true,true,false,f
 ThemeComponentStyle component(ThemeComponentRole role,bool active,bool focused) noexcept {
  ThemeComponentStyle s{};s.material=SurfaceMaterial::Glass;s.radius=14;
  switch(role){
- case ThemeComponentRole::Panel:s.radius=16;s.shadow=true;break;
+ case ThemeComponentRole::Panel:s.radius=14;s.shadow=true;break;
  case ThemeComponentRole::Modal:s.material=SurfaceMaterial::ElevatedGlass;s.radius=18;s.shadow=true;break;
  case ThemeComponentRole::SidePanel:s.material=SurfaceMaterial::ElevatedGlass;s.radius=16;s.shadow=true;break;
  case ThemeComponentRole::Button:case ThemeComponentRole::Chip:s.radius=8;s.sunken=active;break;

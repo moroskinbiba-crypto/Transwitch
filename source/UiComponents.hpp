@@ -180,12 +180,7 @@ public:
         const ThemeComponentStyle style = styleFor(
             ThemeComponentRole::Widget, false, focused);
         if (style.bevel) {
-            bool ok = classicSurface(bounds, toSdlColor(tokens_.surface), false);
-            if (focused && bounds.w > 12 && bounds.h > 12)
-                ok = outlineRounded(bounds.x + 3, bounds.y + 3,
-                    bounds.w - 6, bounds.h - 6, 0,
-                    SDL_Color{0,0,0,255}) && ok;
-            return ok;
+            return classicSurface(bounds, toSdlColor(tokens_.surface), style.sunken);
         }
         bool ok = true;
         if (style.focusGlow && focused && engine_ && engine_->ready()) {
@@ -263,13 +258,12 @@ public:
         if (style.bevel) {
             bool ok = true;
             if (paint.drawFill) {
-                const ColorToken& face = style.sunken
-                    ? tokens_.surfaceInset : tokens_.surface;
-                ok = classicSurface(bounds, toSdlColor(face), style.sunken) && ok;
+                ok = classicSurface(bounds, toSdlColor(tokens_.surface),
+                                    style.sunken) && ok;
             }
             if (state.focused && bounds.w > 8 && bounds.h > 8)
-                ok = outlineRounded(bounds.x + 3, bounds.y + 3,
-                    bounds.w - 6, bounds.h - 6, 0,
+                ok = outlineRounded(bounds.x + 4, bounds.y + 4,
+                    bounds.w - 8, bounds.h - 8, 0,
                     SDL_Color{0,0,0,255}) && ok;
             return ok;
         }

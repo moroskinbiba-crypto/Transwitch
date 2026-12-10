@@ -14,8 +14,9 @@ DesignSystem makeDesign(ColorToken accent) noexcept {
 }
 ThemeVisualPolicy policy() noexcept { return {true,false,false,false,false,true,true,0,0}; }
 ThemeComponentStyle component(ThemeComponentRole role,bool active,bool focused) noexcept {
- (void)focused; ThemeComponentStyle s{}; s.material=SurfaceMaterial::Solid;s.radius=0;s.bevel=true;
+ ThemeComponentStyle s{}; s.material=SurfaceMaterial::Solid;s.radius=0;s.bevel=true;
  if(role==ThemeComponentRole::Button||role==ThemeComponentRole::Chip)s.sunken=active;
+ else if(role==ThemeComponentRole::Widget)s.sunken=focused;
  return s;
 }
 const ThemeModule module{ThemeId::Windows98,"windows98","Windows 98",&makeDesign,&policy,&component};

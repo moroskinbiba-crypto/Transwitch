@@ -1698,12 +1698,6 @@ void classicPanel(int x,int y,int w,int h,bool sunken=false,
 
 void softCard(int x,int y,int w,int h,Color fill,Color edge=Color{255,255,255,20}) {
     fill=themeSurfaceTint(fill);edge=themeEdgeTint(edge);
-    const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    if(policy.windowsClassic) {
-        (void)fill;(void)edge;
-        classicPanel(x,y,w,h,false,Color{192,192,192,255});
-        return;
-    }
     const SDL_Rect bounds{x,y,w,h};
     if(gUiComponents.surface(bounds,
         SDL_Color{fill.r,fill.g,fill.b,fill.a},
@@ -1722,10 +1716,6 @@ void modalCard(int x,int y,int w,int h,Color fill,
                Color edge=Color{255,255,255,24},bool dialog=false) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
-        softCard(x,y,w,h,fill,edge);
-        return;
-    }
     const SDL_Rect bounds{x,y,w,h};
     const SDL_Color fillColor{fill.r,fill.g,fill.b,fill.a};
     const SDL_Color edgeColor{edge.r,edge.g,edge.b,edge.a};
@@ -1739,10 +1729,6 @@ void sidePanelCard(int x,int y,int w,int h,Color fill,
                    Color edge=Color{255,255,255,20}) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
-        softCard(x,y,w,h,fill,edge);
-        return;
-    }
     const SDL_Rect bounds{x,y,w,h};
     const bool drawn=gUiComponents.sidePanelSurface(bounds,
         SDL_Color{fill.r,fill.g,fill.b,fill.a},
@@ -1755,12 +1741,6 @@ void uiButton(int x,int y,int w,int h,int radius,
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
     const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    if(policy.windowsClassic) {
-        classicPanel(x,y,w,h,active,Color{192,192,192,255});
-        if(focused&&w>10&&h>10)
-            outline(x+4,y+4,w-8,h-8,Color{0,0,0,255});
-        return;
-    }
     if(policy.glassChrome) {
         radius=std::min(radius,gUiComponents.designSystem().layout.buttonRadius);
         if(!active&&!focused) edge=Color{145,194,214,78};
@@ -4522,8 +4502,6 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             SDL_Color{widgetEdge.r,widgetEdge.g,widgetEdge.b,widgetEdge.a},
             SDL_Color{accent.r,accent.g,accent.b,accent.a},
             selected&&!themePolicy.windowsClassic,surfaceOpacity,tileRadius);
-    } else if(themePolicy.windowsClassic) {
-        classicPanel(r.x,r.y,r.w,r.h,selected,Color{192,192,192,255});
     } else if(!gUiComponents.widgetSurface(r,
         SDL_Color{themeSurfaceTint(widgetFill).r,themeSurfaceTint(widgetFill).g,
                   themeSurfaceTint(widgetFill).b,themeSurfaceTint(widgetFill).a},

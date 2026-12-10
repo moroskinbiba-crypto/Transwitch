@@ -38,3 +38,12 @@ replacement is verified. Theme modules never own storage, networking, app launch
 input, hit testing, screen navigation or widget data. No framebuffer readbacks or
 per-frame blur are permitted. Unknown theme ids/indices safely fall back to
 Windows 98. Physical hardware validation remains required.
+
+
+## Shared component integration
+
+Common cards, modal surfaces, side panels, buttons and workspace-widget shells
+now use `UiComponents` for both themes. Windows 98 no longer bypasses the common
+painter for these components: its module supplies classic raised/sunken bevel
+styles, while SOCOMA supplies glass/elevation and accent-rail rules. Geometry,
+input ownership and screen composition remain shared.
