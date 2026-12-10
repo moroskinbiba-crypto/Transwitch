@@ -5777,8 +5777,8 @@ void drawScreen() {
     else
         drawWallpaper();
 
-    // SOCOMA is a separate layout language, not a palette variation: a
-    // technical top rail, rectangular controls and a visible modular desktop.
+    // SOCOMA is a separate design system, not a palette variation: a
+    // translucent technical rail, layered glass surfaces and a modular desktop.
     if(themePolicy.flatSurfaces) {
         const auto& layout=gUiComponents.designSystem().layout;
         softCard(layout.unit*4,layout.unit*2,SW-layout.unit*8,
@@ -5892,7 +5892,7 @@ void drawScreen() {
         clockBadge.x+146,clockBadge.y+19,1,battery>=20?GREEN:RED,
         clockBadge.x+clockBadge.width-5);
 
-    // SOCOMA keeps a flat framed workspace; Windows 98 renders it as a classic window.
+    // SOCOMA uses a glass workspace frame; Windows 98 keeps its classic window.
     if(themePolicy.flatSurfaces) {
         const auto& layout=gUiComponents.designSystem().layout;
         const SDL_Rect workspaceBounds{layout.pageInset,layout.workspaceTop,
