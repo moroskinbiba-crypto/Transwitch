@@ -5780,9 +5780,12 @@ void drawScreen() {
     // SOCOMA is a separate layout language, not a palette variation: a
     // technical top rail, rectangular controls and a visible modular desktop.
     if(themePolicy.flatSurfaces) {
-        softCard(16,8,SW-32,76,Color{8,20,31,164},
+        const auto& layout=gUiComponents.designSystem().layout;
+        softCard(layout.unit*4,layout.unit*2,SW-layout.unit*8,
+                 layout.headerHeight,Color{8,20,31,164},
                  Color{145,204,226,76});
-        rect(28,82,SW-56,1,Color{BLUE.r,BLUE.g,BLUE.b,118});
+        rect(layout.unit*7,layout.unit*2+layout.headerHeight-2,
+             SW-layout.unit*14,1,Color{BLUE.r,BLUE.g,BLUE.b,118});
     } else if(themePolicy.windowsClassic) {
         classicPanel(8,8,SW-16,76,false,Color{192,192,192,255});
     }
@@ -5891,9 +5894,17 @@ void drawScreen() {
 
     // SOCOMA keeps a flat framed workspace; Windows 98 renders it as a classic window.
     if(themePolicy.flatSurfaces) {
-        softCard(56,96,1168,454,Color{6,14,21,158},
-                 Color{88,148,174,88});
-        rect(56,96,1168,2,Color{BLUE.r,BLUE.g,BLUE.b,136});
+        const auto& layout=gUiComponents.designSystem().layout;
+        const SDL_Rect workspaceBounds{layout.pageInset,layout.workspaceTop,
+            SW-layout.pageInset*2,layout.workspaceHeight};
+        if(!gUiComponents.surface(workspaceBounds,
+            SDL_Color{6,14,21,158},SDL_Color{88,148,174,88},
+            layout.panelRadius,true,surfaceOpacity))
+            softCard(workspaceBounds.x,workspaceBounds.y,
+                workspaceBounds.w,workspaceBounds.h,
+                Color{6,14,21,158},Color{88,148,174,88});
+        rect(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,2,
+             Color{BLUE.r,BLUE.g,BLUE.b,136});
     } else if(themePolicy.windowsClassic) {
         classicPanel(56,96,1168,454,false,Color{192,192,192,255});
         rect(58,98,1164,27,Color{0,0,128,255});
