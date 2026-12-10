@@ -82,6 +82,21 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
   s.fill={34,63,99,100};s.radius=16;s.drawSurface=true;break;
  case ThemeChromeRole::WidgetSurface:
   s.fill={13,29,41,236};s.radius=14;s.drawSurface=true;break;
+ case ThemeChromeRole::LibrarySurface:
+  s.fill={10,20,30,252};s.edge={89,144,169,110};
+  s.radius=18;s.material=SurfaceMaterial::ElevatedGlass;s.drawSurface=true;break;
+ case ThemeChromeRole::LibraryHeader:
+  s.fill={15,32,46,246};s.edge={100,157,181,68};
+  s.radius=14;s.drawSurface=true;s.accent.a=255;break;
+ case ThemeChromeRole::LibraryToolbarChip:
+  s.fill={22,43,56,255};s.edge={145,194,214,78};
+  s.radius=8;s.material=SurfaceMaterial::Glass;s.drawSurface=true;break;
+ case ThemeChromeRole::LibraryListSurface:
+  s.fill={13,19,29,255};s.edge={255,255,255,20};
+  s.radius=14;s.material=SurfaceMaterial::Inset;s.drawSurface=true;break;
+ case ThemeChromeRole::LibraryDetailSurface:
+  s.fill={22,31,45,255};s.edge={255,255,255,18};
+  s.radius=16;s.material=SurfaceMaterial::ElevatedGlass;s.drawSurface=true;break;
  case ThemeChromeRole::DockBackdrop:
   break;
  case ThemeChromeRole::DockSurface:

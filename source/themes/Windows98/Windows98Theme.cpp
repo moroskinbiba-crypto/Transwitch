@@ -64,6 +64,21 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int,bool active,ColorToken accent) 
   s.drawSurface=true;s.bevel=true;break;
  case ThemeChromeRole::WidgetSurface:
   s.fill={22,29,42,255};s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::LibrarySurface:
+  s.fill={192,192,192,255};s.edge={128,128,128,255};
+  s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::LibraryHeader:
+  s.fill={192,192,192,255};s.primaryText={0,0,0,255};
+  s.secondaryText={64,64,64,255};break;
+ case ThemeChromeRole::LibraryToolbarChip:
+  s.fill={192,192,192,255};s.edge={128,128,128,255};
+  s.primaryText={0,0,0,255};s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::LibraryListSurface:
+  s.fill={192,192,192,255};s.edge={128,128,128,255};
+  s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::LibraryDetailSurface:
+  s.fill={192,192,192,255};s.edge={128,128,128,255};
+  s.drawSurface=true;s.bevel=true;break;
  case ThemeChromeRole::DockBackdrop:
   s.fill={192,192,192,255};s.fullBleed=true;s.drawSurface=true;break;
  case ThemeChromeRole::DockSurface:

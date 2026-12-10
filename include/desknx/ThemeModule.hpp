@@ -10,7 +10,8 @@ enum class ThemeComponentRole : std::uint8_t { Panel,Modal,SidePanel,Button,Chip
 enum class ThemeColorRole : std::uint8_t { SurfaceFill, SurfaceEdge };
 enum class ThemeChromeRole : std::uint8_t {
     HeaderBand, HeaderBrand, HeaderTool, HeaderProfile, WorkspaceFrame,
-    WorkspaceTitlebar, WorkspaceGrid, EmptyCell, WidgetSurface, DockBackdrop, DockSurface, DockTab
+    WorkspaceTitlebar, WorkspaceGrid, EmptyCell, WidgetSurface, LibrarySurface, LibraryHeader, LibraryToolbarChip,
+    LibraryListSurface, LibraryDetailSurface, DockBackdrop, DockSurface, DockTab
 };
 struct ThemeChromeStyle {
     ColorToken fill{0,0,0,0};

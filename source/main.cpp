@@ -6088,31 +6088,66 @@ void drawScreen() {
     if(gSurfaceManager.contains(SurfaceId::Library)) {
 
         const int mx=110,my=70,mw=1060,mh=570;
+        const auto librarySurfaceChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibrarySurface);
         modalCard(mx,my,mw,mh,
-            desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?Color{10,20,30,252}:Color{17,24,36,255},
-            desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?Color{89,144,169,110}:Color{255,255,255,25});
-        if(desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome) {
-            softCard(mx+18,my+14,mw-36,88,Color{15,32,46,246},
-                     Color{100,157,181,68});
-            rect(mx+18,my+14,4,88,BLUE);
-            text("SOCOMA  /  APPLICATION CONTROL",mx+36,my+20,1,BLUE,mx+mw-30);
-            text("APP LIBRARY",mx+36,my+39,3,WHITE,mx+mw-24);
+            Color{librarySurfaceChrome.fill.r,librarySurfaceChrome.fill.g,
+                  librarySurfaceChrome.fill.b,librarySurfaceChrome.fill.a},
+            Color{librarySurfaceChrome.edge.r,librarySurfaceChrome.edge.g,
+                  librarySurfaceChrome.edge.b,librarySurfaceChrome.edge.a});
+        const auto libraryHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        if(libraryHeaderChrome.drawSurface) {
+            softCard(mx+18,my+14,mw-36,88,
+                Color{libraryHeaderChrome.fill.r,libraryHeaderChrome.fill.g,
+                      libraryHeaderChrome.fill.b,libraryHeaderChrome.fill.a},
+                Color{libraryHeaderChrome.edge.r,libraryHeaderChrome.edge.g,
+                      libraryHeaderChrome.edge.b,libraryHeaderChrome.edge.a});
+            rect(mx+18,my+14,4,88,
+                Color{libraryHeaderChrome.accent.r,libraryHeaderChrome.accent.g,
+                      libraryHeaderChrome.accent.b,libraryHeaderChrome.accent.a});
+            text("SOCOMA  /  APPLICATION CONTROL",mx+36,my+20,1,
+                Color{libraryHeaderChrome.accent.r,libraryHeaderChrome.accent.g,
+                      libraryHeaderChrome.accent.b,libraryHeaderChrome.accent.a},mx+mw-30);
+            text("APP LIBRARY",mx+36,my+39,3,
+                Color{libraryHeaderChrome.primaryText.r,libraryHeaderChrome.primaryText.g,
+                      libraryHeaderChrome.primaryText.b,libraryHeaderChrome.primaryText.a},
+                mx+mw-24);
         } else {
-            text("APP LIBRARY",mx+28,my+17,3,WHITE,mx+mw-24);
+            text("APP LIBRARY",mx+28,my+17,3,
+                Color{libraryHeaderChrome.primaryText.r,libraryHeaderChrome.primaryText.g,
+                      libraryHeaderChrome.primaryText.b,libraryHeaderChrome.primaryText.a},
+                mx+mw-24);
             text("Installed games, homebrew and system widgets",
-                 mx+30,my+43,1,MUTED,mx+mw-24);
+                 mx+30,my+43,1,
+                 Color{libraryHeaderChrome.secondaryText.r,
+                       libraryHeaderChrome.secondaryText.g,
+                       libraryHeaderChrome.secondaryText.b,
+                       libraryHeaderChrome.secondaryText.a},mx+mw-24);
         }
         const char* chipLabels[]={"Y  SEARCH","X  SORT","L/R  FILTER","-  CLEAR",
             "R STICK RESCAN","B  CLOSE","A  ADD"};
         for(int i=0;i<desknx::ui::LibraryToolbarLayout::ButtonCount;++i) {
             const auto chip=desknx::ui::LibraryToolbarLayout::button(i,themeIndex);
-            uiButton(chip.x,chip.y,chip.width,chip.height,desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?7:9,
-                desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?desknx::ui::ButtonVariant::Chip:
-                              desknx::ui::ButtonVariant::Solid,
-                desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?Color{22,43,56,255}:Color{31,43,61,255},
-                Color{93,143,166,90},false,false,BLUE);
-            text(chipLabels[i],chip.x+7,chip.y+18,1,WHITE,
-                 chip.x+chip.width-5);
+            const auto chipChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+            const Color chipFill=themeSurfaceTint(Color{chipChrome.fill.r,
+                chipChrome.fill.g,chipChrome.fill.b,chipChrome.fill.a});
+            const Color chipEdge=themeEdgeTint(Color{chipChrome.edge.r,
+                chipChrome.edge.g,chipChrome.edge.b,chipChrome.edge.a});
+            (void)gUiComponents.button(
+                SDL_Rect{chip.x,chip.y,chip.width,chip.height},
+                desknx::ui::ButtonVariant::Chip,
+                desknx::ui::ButtonState{},
+                SDL_Color{chipFill.r,chipFill.g,chipFill.b,chipFill.a},
+                SDL_Color{chipEdge.r,chipEdge.g,chipEdge.b,chipEdge.a},
+                chipChrome.radius,
+                SDL_Color{chipChrome.accent.r,chipChrome.accent.g,
+                          chipChrome.accent.b,chipChrome.accent.a});
+            text(chipLabels[i],chip.x+7,chip.y+18,1,
+                Color{chipChrome.primaryText.r,chipChrome.primaryText.g,
+                      chipChrome.primaryText.b,chipChrome.primaryText.a},
+                chip.x+chip.width-5);
         }
         std::string viewLabel=std::string("FILTER: ")+
             desknx::catalog_view::FilterName(catalogueFilter)+"     SORT: "+
@@ -6125,17 +6160,47 @@ void drawScreen() {
                 static_cast<unsigned int>(catalogueNsErrorNow));
             viewLabel+=nsError;
         }
-        text(viewLabel,mx+28,my+(desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?112:100),1,
-             BLUE,mx+mw-22);
-        if(!desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome)
-            text("SELECT AN APP TO SEE DETAILS",mx+28,my+114,1,MUTED,mx+760);
+        const int toolbarBottom=desknx::ui::LibraryToolbarLayout::button(
+            0,themeIndex).y+desknx::ui::LibraryToolbarLayout::ButtonHeight;
+        const int statusY=toolbarBottom+4;
+        const Color libraryAccent{libraryHeaderChrome.accent.r,
+            libraryHeaderChrome.accent.g,libraryHeaderChrome.accent.b,
+            libraryHeaderChrome.accent.a};
+        text(viewLabel,mx+28,statusY,1,libraryAccent,mx+mw-22);
+        if(!libraryHeaderChrome.drawSurface)
+            text("SELECT AN APP TO SEE DETAILS",mx+28,my+114,1,
+                 Color{libraryHeaderChrome.secondaryText.r,
+                       libraryHeaderChrome.secondaryText.g,
+                       libraryHeaderChrome.secondaryText.b,
+                       libraryHeaderChrome.secondaryText.a},mx+760);
         if(available.empty()) { listIndex=0; listOffset=0; }
         else {
             listIndex=std::max(0,std::min(listIndex,static_cast<int>(available.size())-1));
             listOffset=desknx::library_grid::offsetForSelection(
                 listIndex,static_cast<int>(available.size()));
         }
-        roundRect(mx+20,my+122,744,398,16,Color{13,19,29,255});
+        const auto libraryListChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryListSurface);
+        const SDL_Rect libraryListBounds{mx+20,my+122,744,398};
+        if(libraryListChrome.bevel) {
+            classicPanel(libraryListBounds.x,libraryListBounds.y,
+                libraryListBounds.w,libraryListBounds.h,false,
+                Color{libraryListChrome.fill.r,libraryListChrome.fill.g,
+                      libraryListChrome.fill.b,libraryListChrome.fill.a});
+        } else if(libraryListChrome.drawSurface) {
+            if(!gUiComponents.materialSurface(libraryListBounds,
+                SDL_Color{libraryListChrome.fill.r,libraryListChrome.fill.g,
+                          libraryListChrome.fill.b,libraryListChrome.fill.a},
+                SDL_Color{libraryListChrome.edge.r,libraryListChrome.edge.g,
+                          libraryListChrome.edge.b,libraryListChrome.edge.a},
+                libraryListChrome.material,libraryListChrome.radius,true,
+                surfaceOpacity))
+                roundRect(libraryListBounds.x,libraryListBounds.y,
+                    libraryListBounds.w,libraryListBounds.h,
+                    libraryListChrome.radius,
+                    Color{libraryListChrome.fill.r,libraryListChrome.fill.g,
+                          libraryListChrome.fill.b,libraryListChrome.fill.a});
+        }
         if(!catalogCompleteNow&&available.empty()) {
             text("PREPARING YOUR LIBRARY",mx+42,my+150,2,WHITE,mx+720);
             text("The first scan reads installed apps and SD-card homebrew.",
@@ -6271,7 +6336,13 @@ void drawScreen() {
                 }
             }
         }
-        sidePanelCard(mx+780,my+110,252,438,Color{22,31,45,255},Color{255,255,255,18});
+        const auto libraryDetailChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryDetailSurface);
+        sidePanelCard(mx+780,my+110,252,438,
+            Color{libraryDetailChrome.fill.r,libraryDetailChrome.fill.g,
+                  libraryDetailChrome.fill.b,libraryDetailChrome.fill.a},
+            Color{libraryDetailChrome.edge.r,libraryDetailChrome.edge.g,
+                  libraryDetailChrome.edge.b,libraryDetailChrome.edge.a});
         if(!available.empty()) {
             const Candidate& selected=available[static_cast<size_t>(
                 std::max(0,std::min(listIndex,static_cast<int>(available.size())-1)))];

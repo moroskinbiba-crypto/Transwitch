@@ -102,3 +102,13 @@ classic frame/focus behavior and the widget base surface now come from the
 active theme contracts. The theme can change image-tile framing and widget
 surface treatment without changing tile sizing, placement, hit testing, cover
 fit or icon-cache behavior.
+
+ 
+## Theme-owned Library surfaces
+
+The Library's outer modal surface, branded header, toolbar chips, application
+list well and detail side panel now receive their material, edge, radius and
+text/accent colors from the active theme. The existing toolbar layout remains
+the single source for chip hit rectangles; the status baseline is derived from
+that layout rather than a theme-specific magic Y coordinate. Library data,
+filters, sorting, card positions and input routing are unchanged.
