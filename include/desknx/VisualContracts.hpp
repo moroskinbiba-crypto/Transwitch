@@ -12,18 +12,19 @@ namespace desknx::ui {
 enum class TextRole : std::uint8_t { Display, Heading, Subheading, Body, Caption, Metadata };
 struct TypographyStyle { int fontScale; int lineHeight; int maxLines; };
 
-// Keep the legacy pixel scale during semantic migration. New role-specific
-// sizing can be tuned later without changing screen coordinates or cache keys.
+// Semantic type scale for the 1280x720 logical canvas. The font renderer
+// maps these roles to its discrete cached sizes (10, 18, 26, 34 and 42 px).
+// Line heights deliberately leave breathing room around large glyphs.
 constexpr TypographyStyle TypographyFor(TextRole role) noexcept {
     switch(role) {
-        case TextRole::Display: return {5,50,2};
-        case TextRole::Heading: return {3,32,1};
-        case TextRole::Subheading: return {2,24,2};
-        case TextRole::Body: return {1,16,3};
-        case TextRole::Caption: return {1,14,2};
-        case TextRole::Metadata: return {1,12,1};
+        case TextRole::Display: return {5,52,2};
+        case TextRole::Heading: return {4,42,1};
+        case TextRole::Subheading: return {3,34,2};
+        case TextRole::Body: return {2,26,4};
+        case TextRole::Caption: return {1,18,2};
+        case TextRole::Metadata: return {1,16,1};
     }
-    return {1,16,3};
+    return {2,26,4};
 }
 constexpr int TypographyFontPixelSize(TextRole role) noexcept {
     return 10+(TypographyFor(role).fontScale-1)*8;
