@@ -102,6 +102,23 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
  case ThemeChromeRole::LibraryDetailSurface:
   s.fill={22,31,45,255};s.edge={255,255,255,18};
   s.radius=16;s.material=SurfaceMaterial::ElevatedGlass;s.drawSurface=true;break;
+ case ThemeChromeRole::SettingsCategory:
+  s.fill=active?ColorToken{36,65,101,255}:ColorToken{22,32,46,220};
+  s.edge=active?ColorToken{91,157,238,140}:ColorToken{255,255,255,18};
+  s.radius=12;s.material=SurfaceMaterial::Glass;s.drawSurface=true;
+  s.primaryText=active?ColorToken{255,255,255,255}:ColorToken{179,191,207,255};
+  s.secondaryText={151,170,184,255};
+  s.icon=active?ColorToken{255,255,255,255}:ColorToken{151,170,184,255};
+  s.accent=accent;break;
+ case ThemeChromeRole::SettingsRow:
+  s.fill=active?ColorToken{35,61,93,255}:ColorToken{23,33,48,190};
+  s.edge=active?ColorToken{91,157,238,115}:ColorToken{255,255,255,10};
+  s.radius=10;s.material=SurfaceMaterial::Glass;s.drawSurface=true;
+  s.primaryText=active?ColorToken{255,255,255,255}:ColorToken{190,204,220,255};
+  s.secondaryText={151,170,184,255};s.accent=accent;break;
+ case ThemeChromeRole::SettingsBackButton:
+  s.fill={48,59,76,255};s.edge={255,255,255,24};
+  s.radius=11;s.material=SurfaceMaterial::Glass;s.drawSurface=true;break;
  case ThemeChromeRole::LauncherBackdrop:
   s.fullBleed=true;break;
  case ThemeChromeRole::DockBackdrop:

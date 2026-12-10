@@ -132,3 +132,13 @@ glassChrome or resets the selected theme. A transparent accent request means
 "use this theme's default"; explicit user accents are passed through unchanged.
 Canvas tokens were appended to ThemeTokens to preserve the existing four-field
 aggregate compatibility contract.
+
+ 
+## Theme-owned Settings presentation
+
+Settings category cards, selected/unselected rows and the back control now use
+dedicated semantic chrome roles. The same shared chromeSurface primitive
+paints their material or classic bevel, while text/icon/accent tokens are
+resolved from the active module. Destructive status color comes from the
+theme's semantic danger token. Category ordering, RU/EN copy, row geometry,
+carousel hit targets and all settings behavior remain unchanged.

@@ -6964,9 +6964,14 @@ void drawScreen() {
         text(languageRussian?"КАТЕГОРИИ НАСТРОЕК":"SETTINGS CATEGORIES",
             246,112,1,MUTED,890);
         const auto back=SettingsLayout::backButton;
-        roundRect(back.x,back.y,back.width,back.height,11,Color{48,59,76,255});
-        text(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+17,1,WHITE,
-             back.x+back.width-8);
+        const auto backChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},backChrome,surfaceOpacity);
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+17,1,
+            Color{backChrome.primaryText.r,backChrome.primaryText.g,
+                  backChrome.primaryText.b,backChrome.primaryText.a},
+            back.x+back.width-8);
 
         const char* categoryNamesRu[]={"ОФОРМЛЕНИЕ","РАБОЧИЕ СТОЛЫ","БИБЛИОТЕКА","СИСТЕМА"};
         const char* categoryNamesEn[]={"APPEARANCE","WORKSPACES","LIBRARY","SYSTEM"};
@@ -6981,17 +6986,25 @@ void drawScreen() {
         for(int index=0;index<SettingsLayout::CategoryCount;++index) {
             const auto bounds=SettingsLayout::categoryTab(index);
             const bool selected=index==category;
-            softCard(bounds.x,bounds.y,bounds.width,bounds.height,
-                selected?Color{36,65,101,255}:Color{22,32,46,220},
-                selected?Color{91,157,238,140}:Color{255,255,255,18});
-            if(selected)outline(bounds.x+2,bounds.y+2,bounds.width-4,bounds.height-4,BLUE);
+            const auto categoryChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsCategory,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+                categoryChrome,surfaceOpacity);
+            const Color categoryIcon{categoryChrome.icon.r,categoryChrome.icon.g,
+                categoryChrome.icon.b,categoryChrome.icon.a};
+            const Color categoryPrimary{categoryChrome.primaryText.r,
+                categoryChrome.primaryText.g,categoryChrome.primaryText.b,
+                categoryChrome.primaryText.a};
+            const Color categorySecondary{categoryChrome.secondaryText.r,
+                categoryChrome.secondaryText.g,categoryChrome.secondaryText.b,
+                categoryChrome.secondaryText.a};
             drawSystemIcon(categoryIcons[index],bounds.x+12,bounds.y+20,30,
-                selected?Color{255,255,255,255}:MUTED);
+                categoryIcon);
             text(languageRussian?categoryNamesRu[index]:categoryNamesEn[index],
-                bounds.x+52,bounds.y+14,1,
-                selected?Color{255,255,255,255}:MUTED,bounds.x+bounds.width-8);
+                bounds.x+52,bounds.y+14,1,categoryPrimary,bounds.x+bounds.width-8);
             text(languageRussian?categoryHintsRu[index]:categoryHintsEn[index],
-                bounds.x+52,bounds.y+39,1,MUTED,bounds.x+bounds.width-8);
+                bounds.x+52,bounds.y+39,1,categorySecondary,bounds.x+bounds.width-8);
         }
 
         const char* categoryDescriptionsRu[]={
@@ -7095,25 +7108,35 @@ void drawScreen() {
             const bool themeOwned=(setting==14||setting==15||
                 (setting==16&&themePolicy.windowsClassic));
             const bool destructive=setting==10;
-            if(selected)roundRect(bounds.x,bounds.y,bounds.width,bounds.height,10,
-                Color{35,61,93,255});
-            else softCard(bounds.x,bounds.y,bounds.width,bounds.height,
-                Color{23,33,48,190},Color{255,255,255,10});
-            if(destructive) {
-                roundRect(bounds.x+2,bounds.y+2,4,bounds.height-4,2,
-                    Color{220,77,76,255});
-            }
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+                rowChrome,surfaceOpacity);
+            const auto& themeColors=gUiComponents.themeTokens();
+            const Color danger{themeColors.danger.r,themeColors.danger.g,
+                themeColors.danger.b,themeColors.danger.a};
+            const Color rowPrimary{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                rowChrome.primaryText.b,rowChrome.primaryText.a};
+            const Color rowSecondary{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                rowChrome.secondaryText.b,rowChrome.secondaryText.a};
+            const Color rowAccent{rowChrome.accent.r,rowChrome.accent.g,
+                rowChrome.accent.b,rowChrome.accent.a};
+            if(destructive)
+                roundRect(bounds.x+2,bounds.y+2,4,bounds.height-4,2,danger);
             text(languageRussian?actionsRu[setting]:actionsEn[setting],
                 bounds.x+16,bounds.y+14,1,
-                destructive?Color{255,151,145,255}:
-                    (selected?Color{255,255,255,255}:MUTED),bounds.x+284);
+                destructive?danger:rowPrimary,bounds.x+284);
             const std::string value=valueForSetting(setting);
             text(value,bounds.x+302,bounds.y+15,1,
-                destructive?Color{255,151,145,255}:
-                    (themeOwned?MUTED:(selected?BLUE:Color{190,204,220,255})),
+                destructive?danger:(themeOwned?rowSecondary:
+                    (selected?rowAccent:rowPrimary)),
                 SettingsLayout::ValueTextRight);
-            if(setting==19)
-                text(">",1002,bounds.y+13,2,BLUE,1028);
+            if(setting==19) {
+                const auto& accent=rowChrome.accent;
+                text(">",1002,bounds.y+13,2,
+                    Color{accent.r,accent.g,accent.b,accent.a},1028);
+            }
             if(SettingsLayout::hasCarousel(setting,themeIndex)) {
                 const auto previous=SettingsLayout::decrementButton(row);
                 const auto next=SettingsLayout::incrementButton(row);

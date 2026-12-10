@@ -217,6 +217,18 @@ public:
         return ok;
     }
 
+    // Generic renderer for module-owned semantic chrome. The module supplies
+    // style data only; SDL ownership and rendering stay in this shared class.
+    bool chromeSurface(const SDL_Rect& bounds,const ThemeChromeStyle& style,
+                       int opacity=255) {
+        if(!valid(bounds)||!style.drawSurface)return false;
+        const SDL_Color fill{style.fill.r,style.fill.g,style.fill.b,style.fill.a};
+        const SDL_Color edge{style.edge.r,style.edge.g,style.edge.b,style.edge.a};
+        if(style.bevel)return classicSurface(bounds,fill,style.sunken);
+        return materialSurface(bounds,fill,edge,style.material,
+                               style.radius,true,opacity);
+    }
+
     // Shared widget shell. Theme modules decide visual grammar; the core
     // retains identical layout, focus ownership, input and data rendering.
     bool widgetSurface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,
