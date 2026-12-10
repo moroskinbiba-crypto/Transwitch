@@ -100,6 +100,18 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int,bool active,ColorToken accent) 
  case ThemeChromeRole::SettingsBackButton:
   s.fill={192,192,192,255};s.edge={128,128,128,255};
   s.drawSurface=true;s.bevel=true;s.primaryText={0,0,0,255};break;
+ case ThemeChromeRole::ToolsMenuCard:
+  s.fill=active?ColorToken{0,0,128,255}:ColorToken{192,192,192,255};
+  s.edge=active?ColorToken{255,255,255,255}:ColorToken{128,128,128,255};
+  s.drawSurface=true;s.bevel=true;s.sunken=active;
+  s.primaryText=active?ColorToken{255,255,255,255}:ColorToken{0,0,0,255};
+  s.secondaryText={64,64,64,255};s.accent=accent;break;
+ case ThemeChromeRole::ToolsMenuIconBadge:
+  s.fill={192,192,192,255};s.edge={128,128,128,255};
+  s.drawSurface=true;s.bevel=true;s.icon={0,0,128,255};break;
+ case ThemeChromeRole::ToolsMenuBackButton:
+  s.fill={192,192,192,255};s.edge={128,128,128,255};
+  s.drawSurface=true;s.bevel=true;s.primaryText={0,0,0,255};break;
  case ThemeChromeRole::LauncherBackdrop:
   s.fullBleed=true;break;
  case ThemeChromeRole::DockBackdrop:

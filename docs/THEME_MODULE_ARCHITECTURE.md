@@ -142,3 +142,12 @@ paints their material or classic bevel, while text/icon/accent tokens are
 resolved from the active module. Destructive status color comes from the
 theme's semantic danger token. Category ordering, RU/EN copy, row geometry,
 carousel hit targets and all settings behavior remain unchanged.
+
+ 
+## Theme-owned Tools menu
+
+Tools menu cards, icon badges and the back control now resolve through the
+same semantic chrome contract. Windows 98 receives opaque raised/sunken gray
+surfaces and classic selection, while SOCOMA retains the dark glass card system.
+The tool registry, labels, card dimensions, touch hitboxes and action handlers
+remain in the shared application layer.

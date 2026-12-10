@@ -119,6 +119,19 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
  case ThemeChromeRole::SettingsBackButton:
   s.fill={48,59,76,255};s.edge={255,255,255,24};
   s.radius=11;s.material=SurfaceMaterial::Glass;s.drawSurface=true;break;
+ case ThemeChromeRole::ToolsMenuCard:
+  s.fill=active?ColorToken{34,63,98,255}:ColorToken{23,32,46,255};
+  s.edge=active?ColorToken{91,157,238,115}:ColorToken{255,255,255,18};
+  s.radius=14;s.material=SurfaceMaterial::Glass;s.drawSurface=true;
+  s.primaryText={246,248,252,255};s.secondaryText={151,170,184,255};
+  s.accent=accent;break;
+ case ThemeChromeRole::ToolsMenuIconBadge:
+  s.fill=active?ColorToken{54,108,171,255}:ColorToken{38,51,71,255};
+  s.edge={255,255,255,18};s.radius=16;s.material=SurfaceMaterial::Glass;
+  s.drawSurface=true;s.icon={255,255,255,255};break;
+ case ThemeChromeRole::ToolsMenuBackButton:
+  s.fill={54,57,66,255};s.edge={255,255,255,18};
+  s.radius=10;s.material=SurfaceMaterial::Glass;s.drawSurface=true;break;
  case ThemeChromeRole::LauncherBackdrop:
   s.fullBleed=true;break;
  case ThemeChromeRole::DockBackdrop:

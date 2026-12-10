@@ -6930,18 +6930,37 @@ void drawScreen() {
             const auto& item=tools[index];
             const auto bounds=ToolLayout::card(index);
             const bool selected=systemMenuIndex==index;
-            softCard(bounds.x,bounds.y,bounds.width,bounds.height,
-                selected?Color{34,63,98,255}:Color{23,32,46,255},
-                selected?Color{91,157,238,115}:Color{255,255,255,18});
-            roundRect(bounds.x+12,bounds.y+14,54,54,16,
-                selected?Color{54,108,171,255}:Color{38,51,71,255});
-            drawSystemIcon(item.icon,bounds.x+23,bounds.y+25,32,Color{255,255,255,255});
-            text(item.title,bounds.x+76,bounds.y+22,1,WHITE,bounds.x+bounds.width-10);
-            text(item.subtitle,bounds.x+14,bounds.y+90,1,MUTED,bounds.x+bounds.width-10);
+            const auto cardChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuCard,0,selected);
+            const auto badgeChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuIconBadge,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+                cardChrome,surfaceOpacity);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x+12,bounds.y+14,54,54},
+                badgeChrome,surfaceOpacity);
+            drawSystemIcon(item.icon,bounds.x+23,bounds.y+25,32,
+                Color{badgeChrome.icon.r,badgeChrome.icon.g,
+                      badgeChrome.icon.b,badgeChrome.icon.a});
+            text(item.title,bounds.x+76,bounds.y+22,1,
+                Color{cardChrome.primaryText.r,cardChrome.primaryText.g,
+                      cardChrome.primaryText.b,cardChrome.primaryText.a},
+                bounds.x+bounds.width-10);
+            text(item.subtitle,bounds.x+14,bounds.y+90,1,
+                Color{cardChrome.secondaryText.r,cardChrome.secondaryText.g,
+                      cardChrome.secondaryText.b,cardChrome.secondaryText.a},
+                bounds.x+bounds.width-10);
         }
         const auto back=ToolLayout::backButton;
-        roundRect(back.x,back.y,back.width,back.height,10,Color{54,57,66,255});
-        text(languageRussian?"B НАЗАД":"B BACK",back.x+14,back.y+14,1,WHITE,back.x+back.width-6);
+        const auto backChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},backChrome,surfaceOpacity);
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+14,back.y+14,1,
+            Color{backChrome.primaryText.r,backChrome.primaryText.g,
+                  backChrome.primaryText.b,backChrome.primaryText.a},
+            back.x+back.width-6);
         text(languageRussian?"L3 ИНСТРУМЕНТЫ     A ВЫБРАТЬ     КАСАНИЕ — ОТКРЫТЬ":
              "L3 OPEN TOOLS     A SELECT     TOUCH A CARD",
              148,568,1,BLUE,1120);
