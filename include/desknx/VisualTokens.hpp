@@ -62,6 +62,13 @@ struct ThemeTokens {
     int iconLg{32};
     int focusRingWidth{2};
     std::uint8_t glowOpacity{54};
+
+    // Cached sheen colors used by translucent glass materials. Appended to
+    // preserve the stable four-field aggregate initializer used by legacy UI.
+    ColorToken surfaceHighlightStart{255,255,255,34};
+    ColorToken surfaceHighlightEnd{255,255,255,0};
+    ColorToken surfaceInnerEdge{225,245,255,18};
+    bool glassMaterials{true};
 };
 
 inline int clampToken(int value, int low, int high) noexcept {
