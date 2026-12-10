@@ -18,11 +18,11 @@ enum class SurfaceMaterial : std::uint8_t {
 // input hit targets continue to come from the existing layout contracts.
 struct DesignLayoutTokens {
     int unit{4};
-    int pageInset{48};
+    int pageInset{56};
     int headerHeight{76};
     int workspaceTop{96};
     int workspaceHeight{454};
-    int cardGap{16};
+    int cardGap{14};
     int panelPadding{20};
     int rowHeight{48};
     int controlHeight{44};
