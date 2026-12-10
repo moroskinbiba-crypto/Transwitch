@@ -31,6 +31,7 @@ public:
         tokens_ = normalizeThemeTokens(tokens);
         design_.colors = tokens_;
         design_.glassSurfaces = tokens_.glassMaterials;
+        design_.classicChrome = !tokens_.glassMaterials;
     }
 
     const ThemeTokens& themeTokens() const noexcept { return tokens_; }
@@ -211,7 +212,7 @@ public:
         bool ok = true;
         const bool glassButton =
             (variant == ButtonVariant::Glass || variant == ButtonVariant::Chip) &&
-            design_.glassSurfaces;
+            design_.glassSurfaces && tokens_.glassMaterials;
 
         if (paint.drawFill) {
             if (glassButton) {
