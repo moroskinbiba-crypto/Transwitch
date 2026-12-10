@@ -208,9 +208,16 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/tools_modal_list_layout_test.cpp -o /tmp/desknx-tools-modal-list-test
           /tmp/desknx-tools-modal-list-test
 
+      - name: Test centralized design system and independent theme modules
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/design_system_test.cpp source/themes/ThemeRegistry.cpp source/themes/Windows98/Windows98Theme.cpp source/themes/SOCOMA/SocomaTheme.cpp -o /tmp/desknx-design-system-test
+          /tmp/desknx-design-system-test
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/theme_modules_test.cpp source/themes/ThemeRegistry.cpp source/themes/Windows98/Windows98Theme.cpp source/themes/SOCOMA/SocomaTheme.cpp -o /tmp/desknx-theme-modules-test
+          /tmp/desknx-theme-modules-test
+
       - name: Test visual policy separation for Windows 98 and SOCOMA
         run: |
-          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/theme_visual_policy_test.cpp -o /tmp/desknx-theme-policy-test
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/theme_visual_policy_test.cpp source/themes/ThemeRegistry.cpp source/themes/Windows98/Windows98Theme.cpp source/themes/SOCOMA/SocomaTheme.cpp -o /tmp/desknx-theme-policy-test
           /tmp/desknx-theme-policy-test
 
       - name: Test Nextendo presence snapshot and expiry rules
