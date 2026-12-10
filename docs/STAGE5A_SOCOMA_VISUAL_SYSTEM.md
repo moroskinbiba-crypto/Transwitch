@@ -1,29 +1,36 @@
-# Stage 5A — SOCOMA as an independent visual system
+# Stage 5B — SOCOMA glass design system
 
 ## Intent
 
-SOCOMA is a standalone flat modular visual system, not a recolour of Windows 98. Windows 98 replaces the former 0.1 Frosted Glass theme and uses a separate classic desktop visual grammar.
+SOCOMA is the modern translucent design system. It remains separate from Windows 98, which replaces the old 0.1 theme and retains its opaque silver bevelled desktop chrome. This stage establishes one semantic source for materials, colors, spacing, radii, typography and reusable component behavior.
 
 ## SOCOMA visual rules
 
-- **Flat geometry:** cards, workspace panels and modal surfaces use rectangular fills and thin borders instead of translucent rounded-glass surfaces.
-- **Action grid:** all buttons use a consistent compact corner radius (maximum 4 px), solid surface variant and explicit accent border for active/focused state. Inactive actions remain visible as grid cells rather than disappearing.
-- **Technical top rail:** the header has a dark full-width band, accent rule and a compact Transwitch mark. Existing tool positions, input mappings and touch targets are retained.
-- **Workspace frame:** the desktop uses a flat framed surface, a named workspace header and a persistent 6×3 cell grid. Empty cells remain visible without entering edit mode.
-- **Tile language:** widget tiles use flat surfaces, thin outlines and a vertical accent rail. Game and homebrew tiles keep their full-cover artwork and existing title overlay; they do not inherit widget styling.
-- **Command footer and dock:** the existing footer actions, workspace tabs, add/menu/edit controls use the same square button policy, giving the navigation a segmented grid appearance.
-- **System overlays:** SOCOMA modal and side-panel surfaces use the same flat treatment. Windows 98 uses its own silver bevelled surfaces and classic buttons across the launcher chrome.
-- **SVG assets:** existing semantic IconIds, SVG sources, cache and fallback rendering remain unchanged.
+- **Layered glass:** translucent dark-blue surfaces reveal the existing wallpaper/scene. Cards use a subtle top sheen, a thin cool border and restrained depth; modals and side panels use a stronger elevated material.
+- **Consistent geometry:** 14 px card radius, 16 px panel radius, 18 px modal radius and 8 px modern button radius. These are tokens, not independent per-screen guesses.
+- **Readable hierarchy:** Display 42 px, Heading 34 px, Subheading 26 px, Body 18 px, Caption and Metadata 10 px, with role-specific line heights and UTF-8 wrapping.
+- **Technical header:** the technical top rail is translucent rather than an opaque band. Its accent rule, profile, indicators and tool buttons remain within the existing header layout.
+- **Workspace frame:** the named workspace and persistent 6×3 grid sit on a shared glass panel. Existing empty cells remain visible; no grid or tile positions are changed by the visual system.
+- **Widget language:** widget shells use the shared glass surface and a slim vertical accent rail. Focus glow is restrained and cached; dense tile grids avoid repeated multi-layer shadows.
+- **Artwork:** game and Homebrew tiles continue using TileRenderer, full artwork, title scrim, badges, fit modes and their existing selection behavior. Glass UI chrome does not cover the artwork with a generic color tile.
+- **Controls:** Glass and Chip buttons receive translucent material treatment. Solid and minimal actions keep their specific visual semantics. Active, focused, pressed and disabled states remain separate.
+- **Overlays:** modal and side-panel shells use the elevated glass material. Their existing z-order and top-surface input ownership remain unchanged.
+- **Vector icons:** the existing IconIds, SVG sources, cache and fallback rendering remain unchanged.
 
-## Compatibility and non-goals
+## Material boundary
 
-- `themeIndex=0` selects Windows 98: teal desktop, silver bevelled chrome, navy title bars, square artwork frames and classic taskbar.
-- `themeIndex=1` selects SOCOMA: flat dark panels, compact square controls, accent rails and segmented workspace navigation.
-- The accent colour remains independently configurable.
-- The patch does not move interaction targets or change controller/touch action routing.
-- Existing saved workspace positions, artwork, widget configuration and desktop order are not migrated or reset.
-- This is a visual-system implementation increment, not a claim that every settings subpage has been independently art-directed. Dialogs and system panels inherit their selected theme's surface/button rules; detailed per-screen composition can continue in later increments.
+The current SOCOMA effect is translucent tinted compositing plus a cached highlight ramp and a subtle inner stroke. It reveals the background but does not blur it. True Gaussian backdrop blur is deliberately deferred until cached scene capture can be implemented without per-frame readbacks and verified on the actual Switch renderer.
+
+Windows 98 disables all glass materials. Its classic panels, bevels, square artwork frames, navy title bars and taskbar remain a separate paint path.
+
+## Compatibility
+
+- `themeIndex=0`: Windows 98 — teal background, silver bevelled chrome and classic controls.
+- `themeIndex=1`: SOCOMA — dark translucent glass, modern rounded geometry and an accent-led technical rail.
+- Accent color remains independently configurable.
+- Existing saved workspace positions, artwork, widget configuration, desktop order, controller mappings and touch targets are preserved.
+- The six supported tile footprints, 6×3 workspace and up to 12 desktops are not changed.
 
 ## Validation
 
-CI must compile the standalone NRO and HOME applet and run the repository host tests. Physical Switch review is still required for visual balance, font metrics, focus visibility and touch target ergonomics. No hardware validation is claimed by the code change alone.
+Host tests cover theme separation, normalized design tokens, geometry limits and semantic typography. CI must compile both the standalone NRO and HOME applet. Physical Switch review remains required for visual balance, wallpaper contrast, RU/EN text wrapping, focus visibility, transparency settings and frame-time/memory cost. A successful build alone is not a hardware visual acceptance.

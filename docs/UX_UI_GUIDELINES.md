@@ -9,12 +9,14 @@ The 6 × 3 workspace, up to 12 independent desktops, empty cells and current dra
 
 ## Reusable component layer
 
-Use `source/UiComponents.hpp` for repeated surfaces and controls rather than reimplementing their states at each call site. Shared components include layered surfaces, buttons (Glass, Rail, Minimal, Chip and Solid) and dividers. Active, focused and disabled states are resolved independently from input routing.
+Use `include/desknx/DesignSystem.hpp` and `source/UiComponents.hpp` as the single source for semantic materials, colors, radii, spacing, text roles and repeated controls. Shared surfaces use Glass, ElevatedGlass, Inset or Solid materials; buttons use Glass, Rail, Minimal, Chip and Solid variants. Active, focused, pressed and disabled states are resolved independently from input routing.
 
-The active theme supplies accent/focus tokens. The common corner radius remains capped at 10 px to preserve existing launcher geometry. The shared soft-card helper now uses the component surface renderer, so workspace, widget and modal panels share the same shadow, fill and inset-edge treatment. Header controls, desktop tabs, footer action chips and library filter chips use the shared button renderer.
+SOCOMA uses 14 px card, 16 px panel, 18 px modal and 8 px button radii, translucent tint surfaces, a cached sheen ramp, an inner hairline and restrained elevation. Windows 98 keeps opaque classic panels and bevel controls. The 44 px minimum touch target remains separate from the visible control bounds. Header, workspace shell, widget shells and shared modal surfaces now use the design-system contract; remaining direct-drawn Settings, Library and Tools subviews are an explicit migration backlog.
 
 Component adoption must not change layout bounds, touch hit regions, controller mappings, keyboard ownership or game/homebrew launch routing. Keep icon textures and artwork on their existing caches; UI components must not perform file I/O or create textures from worker threads.
 The selection-style setting must be honored by selected game/NRO tiles (outline, accent rail, pulse ring or corner brackets). Motion effects use short, time-based eased transitions and remain optional; the disabled state uses static focus treatment.
+
+See `docs/DESIGN_SYSTEM.md` for the material, typography, spacing, weak-point and validation contract.
 
 ## Widgets
 

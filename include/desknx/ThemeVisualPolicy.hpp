@@ -4,6 +4,7 @@ namespace desknx::ui {
 
 struct ThemeVisualPolicy {
     bool windowsClassic{false};
+    // Legacy selector for the SOCOMA branch; surfaces are now translucent, not flat fills.
     bool flatSurfaces{false};
     bool squareButtons{false};
     bool persistentWorkspaceGrid{false};
@@ -16,7 +17,7 @@ struct ThemeVisualPolicy {
 
 constexpr ThemeVisualPolicy ThemePolicyForIndex(int index) noexcept {
     if (index == 1)
-        return {false, true, true, true, true, false, false, 4, 0};
+        return {false, true, false, true, true, false, false, 8, 18};
     return {true, false, false, false, false, true, true, 0, 0};
 }
 

@@ -2,7 +2,7 @@
 
 #include <SDL2/SDL.h>
 #include <desknx/UiComponentRules.hpp>
-#include <desknx/VisualTokens.hpp>
+#include <desknx/DesignSystem.hpp>
 #include "VisualEngine.hpp"
 
 #include <algorithm>
@@ -18,39 +18,137 @@ public:
         renderer_ = renderer;
     }
 
+    void setDesignSystem(const DesignSystem& system) noexcept {
+        design_ = normalizeDesignSystem(system);
+        tokens_ = design_.colors;
+    }
+
+    const DesignSystem& designSystem() const noexcept { return design_; }
+
+    // Compatibility adapter for older call sites. New code should provide the
+    // complete semantic system once per frame instead of piecemeal colors.
     void setThemeTokens(const ThemeTokens& tokens) noexcept {
         tokens_ = normalizeThemeTokens(tokens);
+        design_.colors = tokens_;
+        design_.glassSurfaces = tokens_.glassMaterials;
+        design_.classicChrome = !tokens_.glassMaterials;
     }
 
     const ThemeTokens& themeTokens() const noexcept { return tokens_; }
 
     bool surface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,
                  int radius, bool shadow = true, int opacity = 255) {
+        return materialSurface(bounds, fill, edge, SurfaceMaterial::Glass,
+                               radius, shadow, opacity);
+    }
+
+    // One painting contract for all translucent panels. Glass is a tinted,
+    // layered SDL material with a cached highlight ramp; it intentionally does
+    // not sample/blur the framebuffer. That expensive effect remains a separate
+    // hardware-validated renderer capability, not a per-frame readback.
+    bool materialSurface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,
+                         SurfaceMaterial material, int radius,
+                         bool shadow = true, int opacity = 255) {
         if (!valid(bounds)) return false;
-        const int alpha = clampToken(opacity, 0, 255);
-        fill.a = scaleAlpha(fill.a, alpha);
-        edge.a = scaleAlpha(edge.a, alpha);
-        if (shadow) {
+
+        const bool glass = design_.glassSurfaces && tokens_.glassMaterials &&
+            material != SurfaceMaterial::Solid;
+        const ColorToken materialColor =
+            material == SurfaceMaterial::ElevatedGlass ? tokens_.surfaceElevated :
+            material == SurfaceMaterial::Inset ? tokens_.surfaceInset : tokens_.surface;
+        const int opacityScale = clampToken(opacity, 0, 255);
+
+        if (glass) {
+            // Blend call-site colors into the theme material instead of
+            // allowing each screen to invent a disconnected surface tint.
+            // Status/accent colors remain visible through the smaller mix.
+            const unsigned int tintAmount =
+                material == SurfaceMaterial::ElevatedGlass ? 48u :
+                material == SurfaceMaterial::Inset ? 72u : 36u;
+            const auto blend = [tintAmount](Uint8 source, Uint8 target) {
+                return static_cast<Uint8>(
+                    (static_cast<unsigned int>(source) * (255u - tintAmount) +
+                     static_cast<unsigned int>(target) * tintAmount + 127u) / 255u);
+            };
+            fill.r = blend(fill.r, materialColor.r);
+            fill.g = blend(fill.g, materialColor.g);
+            fill.b = blend(fill.b, materialColor.b);
+            edge.r = blend(edge.r, tokens_.edge.r);
+            edge.g = blend(edge.g, tokens_.edge.g);
+            edge.b = blend(edge.b, tokens_.edge.b);
+
+            // Material opacity is capped by semantic tokens, while the
+            // user's surface-opacity setting remains an independent multiplier.
+            fill.a = scaleAlpha(scaleAlpha(fill.a, materialColor.a), opacityScale);
+            if (material == SurfaceMaterial::Inset)
+                fill.a = scaleAlpha(fill.a, 210);
+            edge.a = std::max(edge.a, tokens_.edge.a);
+            edge.a = scaleAlpha(edge.a, opacityScale);
+        } else {
+            fill.a = scaleAlpha(fill.a, opacityScale);
+            edge.a = scaleAlpha(edge.a, opacityScale);
+        }
+
+        if (shadow && material != SurfaceMaterial::Inset &&
+            tokens_.shadow.a > 0) {
             SDL_Color shade = toSdlColor(tokens_.shadow);
-            shade.a = scaleAlpha(shade.a, alpha);
+            shade.a = scaleAlpha(shade.a, opacityScale);
             if (engine_ && engine_->ready()) {
-                // Shadows are optional decoration. A failed shadow must not
-                // make the caller redraw an otherwise successful surface.
-                (void)engine_->drawRoundedShadow(bounds, radius, shade, 6);
-            } else {
+                // Optional shadow failure never suppresses the panel itself.
+                (void)engine_->drawRoundedShadow(bounds, radius, shade,
+                    material == SurfaceMaterial::ElevatedGlass ? 8 : 6);
+            } else if (!glass) {
                 shade.a = scaleAlpha(shade.a, 180);
                 (void)fillRounded(bounds.x, bounds.y + 4, bounds.w, bounds.h,
                                   radius, shade);
             }
         }
 
-        const bool fillOk = fillRounded(bounds.x, bounds.y, bounds.w, bounds.h,
-                                        radius, fill);
-        // The edge is a stroke, not a translucent inset fill. This keeps card
-        // content crisp and prevents the border tint from washing the whole card.
-        const bool edgeOk = outlineRounded(
-            bounds.x, bounds.y, bounds.w, bounds.h, radius, edge);
-        return fillOk && edgeOk;
+        bool ok = fillRounded(bounds.x, bounds.y, bounds.w, bounds.h,
+                              radius, fill);
+
+        if (glass && material != SurfaceMaterial::Inset) {
+            // The one-pixel highlight is a cached texture ramp; it is reused
+            // for every glass panel and does not allocate textures per panel.
+            SDL_Color top = toSdlColor(tokens_.surfaceHighlightStart);
+            SDL_Color bottom = toSdlColor(tokens_.surfaceHighlightEnd);
+            top.a = scaleAlpha(top.a, opacityScale);
+            bottom.a = scaleAlpha(bottom.a, opacityScale);
+            if (engine_ && engine_->ready()) {
+                if (!engine_->drawLinearGradient(bounds, top, bottom,
+                        desknx::visual::VisualEngine::GradientAxis::Vertical)) {
+                    const SDL_Rect sheen{bounds.x + 1, bounds.y + 1,
+                        std::max(0, bounds.w - 2), std::min(2, std::max(0, bounds.h - 2))};
+                    if (sheen.w > 0 && sheen.h > 0) {
+                        SDL_Color fallback = top;
+                        ok = fillRect(sheen.x, sheen.y, sheen.w, sheen.h, fallback) && ok;
+                    }
+                }
+            } else {
+                const SDL_Rect sheen{bounds.x + 1, bounds.y + 1,
+                    std::max(0, bounds.w - 2), std::min(2, std::max(0, bounds.h - 2))};
+                if (sheen.w > 0 && sheen.h > 0) {
+                    SDL_Color fallback = top;
+                    ok = fillRect(sheen.x, sheen.y, sheen.w, sheen.h, fallback) && ok;
+                }
+            }
+        }
+
+        // Separate outside stroke and inner hairline produce depth without
+        // tinting the panel interior. Classic Windows panels never enter this
+        // path because their design system disables glass.
+        SDL_Color outerEdge = edge;
+        if (glass && outerEdge.a == 0) outerEdge = toSdlColor(tokens_.edge);
+        ok = outlineRounded(bounds.x, bounds.y, bounds.w, bounds.h,
+                            radius, outerEdge) && ok;
+        if (glass && material != SurfaceMaterial::Inset &&
+            bounds.w > 3 && bounds.h > 3) {
+            SDL_Color inner = toSdlColor(tokens_.surfaceInnerEdge);
+            inner.a = scaleAlpha(inner.a, opacityScale);
+            ok = outlineRounded(bounds.x + 1, bounds.y + 1,
+                bounds.w - 2, bounds.h - 2, std::max(0, radius - 1), inner) && ok;
+        }
+        return ok;
     }
 
     // Shared shell for every workspace widget. Focus glow is drawn before the
@@ -72,14 +170,18 @@ public:
             ok = engine_->drawRadialGlow(glowBounds, glow) && ok;
         }
 
-        ok = surface(bounds, fill, edge, tokens_.cornerRadius, true, opacity) && ok;
+        // Dense widget grids stay cheap: border + selected halo provide
+        // hierarchy; reserve multi-layer shadows for elevated windows.
+        ok = materialSurface(bounds, fill, edge, SurfaceMaterial::Glass,
+                             design_.layout.cardRadius, false, opacity) && ok;
 
         accent.a = scaleAlpha(accent.a, focused ? 232 : 112);
-        const int railWidth = std::min(bounds.w - 2 * tokens_.spaceLg,
-                                       focused ? 44 : 28);
-        if (railWidth > 0 && bounds.h >= 14) {
-            ok = fillRounded(bounds.x + tokens_.spaceLg, bounds.y + tokens_.spaceSm,
-                             railWidth, 3, tokens_.radiusXs, accent) && ok;
+        const int railHeight = std::min(bounds.h - 2 * tokens_.spaceMd,
+                                        focused ? 56 : 36);
+        if (railHeight >= 14 && bounds.w >= 16) {
+            const int railY = bounds.y + (bounds.h - railHeight) / 2;
+            ok = fillRounded(bounds.x + 9, railY, 3, railHeight,
+                             tokens_.radiusXs, accent) && ok;
         }
         return ok;
     }
@@ -96,19 +198,22 @@ public:
     bool modalSurface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,
                       int opacity = 255) {
         if (!valid(bounds)) return false;
-        return surface(bounds, fill, edge, tokens_.radiusLg, true, opacity);
+        return materialSurface(bounds, fill, edge, SurfaceMaterial::ElevatedGlass,
+                               design_.layout.modalRadius, true, opacity);
     }
 
     bool dialogSurface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,
                        int opacity = 255) {
         if (!valid(bounds)) return false;
-        return surface(bounds, fill, edge, tokens_.radiusLg, true, opacity);
+        return materialSurface(bounds, fill, edge, SurfaceMaterial::ElevatedGlass,
+                               design_.layout.modalRadius, true, opacity);
     }
 
     bool sidePanelSurface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,
                           int opacity = 255) {
         if (!valid(bounds)) return false;
-        return surface(bounds, fill, edge, tokens_.radiusLg, true, opacity);
+        return materialSurface(bounds, fill, edge, SurfaceMaterial::ElevatedGlass,
+                               design_.layout.panelRadius, true, opacity);
     }
 
     bool button(const SDL_Rect& bounds, ButtonVariant variant,
@@ -120,11 +225,23 @@ public:
         edge = withScaledAlpha(edge, paint.alphaScale);
         accent = accent.a == 0 ? toSdlColor(tokens_.accent) : accent;
         accent = withScaledAlpha(accent, paint.alphaScale);
+        radius = clampToken(radius, 0,
+            design_.classicChrome ? 0 : design_.layout.buttonRadius);
         bool ok = true;
+        const bool glassButton =
+            (variant == ButtonVariant::Glass || variant == ButtonVariant::Chip) &&
+            design_.glassSurfaces && tokens_.glassMaterials;
 
-        if (paint.drawFill)
-            ok = fillRounded(bounds.x, bounds.y, bounds.w, bounds.h, radius, fill) && ok;
-        if (paint.drawEdge)
+        if (paint.drawFill) {
+            if (glassButton) {
+                ok = materialSurface(bounds, fill, edge, SurfaceMaterial::Glass,
+                                     radius, false, 255) && ok;
+            } else {
+                ok = fillRounded(bounds.x, bounds.y, bounds.w, bounds.h, radius, fill) && ok;
+            }
+        }
+        // Glass surfaces already own their outer and inner strokes.
+        if (paint.drawEdge && !glassButton)
             ok = outlineRounded(bounds.x, bounds.y, bounds.w, bounds.h, radius, edge) && ok;
         if (paint.drawAccentRail) {
             const int railHeight = variant == ButtonVariant::Rail ? 3 : 2;
@@ -186,7 +303,8 @@ private:
     }
 
     int boundedRadius(int radius) const noexcept {
-        return clampToken(radius, 0, tokens_.cornerRadius);
+        return clampToken(radius, 0,
+            design_.classicChrome ? 0 : design_.layout.modalRadius);
     }
 
     bool fillRect(int x, int y, int width, int height, SDL_Color color) {
@@ -277,6 +395,7 @@ private:
     desknx::visual::VisualEngine* engine_{nullptr};
     SDL_Renderer* renderer_{nullptr};
     ThemeTokens tokens_{};
+    DesignSystem design_{};
 };
 
 } // namespace desknx::ui

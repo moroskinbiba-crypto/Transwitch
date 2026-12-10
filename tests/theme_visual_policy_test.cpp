@@ -18,13 +18,13 @@ int main() {
     const auto socoma = desknx::ui::ThemePolicyForIndex(1);
     assert(!socoma.windowsClassic);
     assert(socoma.flatSurfaces);
-    assert(socoma.squareButtons);
+    assert(!socoma.squareButtons);
     assert(socoma.persistentWorkspaceGrid);
     assert(socoma.accentRails);
     assert(!socoma.beveledControls);
     assert(!socoma.classicTaskbar);
-    assert(socoma.maximumButtonRadius == 4);
-    assert(socoma.maximumSurfaceRadius == 0);
+    assert(socoma.maximumButtonRadius == 8);
+    assert(socoma.maximumSurfaceRadius == 18);
 
     const auto unknown = desknx::ui::ThemePolicyForIndex(99);
     assert(unknown.windowsClassic);

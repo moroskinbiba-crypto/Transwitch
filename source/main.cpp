@@ -1704,19 +1704,11 @@ void softCard(int x,int y,int w,int h,Color fill,Color edge=Color{255,255,255,20
         classicPanel(x,y,w,h,false,Color{192,192,192,255});
         return;
     }
-    if(policy.flatSurfaces) {
-        const int opacity=std::max(0,std::min(255,surfaceOpacity));
-        fill.a=static_cast<Uint8>((static_cast<unsigned>(fill.a)*opacity)/255u);
-        edge.a=static_cast<Uint8>((static_cast<unsigned>(edge.a)*opacity)/255u);
-        rect(x,y,w,h,fill);
-        outline(x,y,w,h,edge);
-        return;
-    }
     const SDL_Rect bounds{x,y,w,h};
     if(gUiComponents.surface(bounds,
         SDL_Color{fill.r,fill.g,fill.b,fill.a},
         SDL_Color{edge.r,edge.g,edge.b,edge.a},
-        UiCornerRadius,true,surfaceOpacity)) return;
+        gUiComponents.designSystem().layout.cardRadius,true,surfaceOpacity)) return;
     const int opacity=std::max(0,std::min(255,surfaceOpacity));
     fill.a=static_cast<Uint8>((static_cast<unsigned int>(fill.a)*opacity)/255u);
     edge.a=static_cast<Uint8>((static_cast<unsigned int>(edge.a)*opacity)/255u);
@@ -1730,8 +1722,7 @@ void modalCard(int x,int y,int w,int h,Color fill,
                Color edge=Color{255,255,255,24},bool dialog=false) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces||
-       desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
+    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
         softCard(x,y,w,h,fill,edge);
         return;
     }
@@ -1748,8 +1739,7 @@ void sidePanelCard(int x,int y,int w,int h,Color fill,
                    Color edge=Color{255,255,255,20}) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces||
-       desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
+    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
         softCard(x,y,w,h,fill,edge);
         return;
     }
@@ -1771,11 +1761,9 @@ void uiButton(int x,int y,int w,int h,int radius,
             outline(x+4,y+4,w-8,h-8,Color{0,0,0,255});
         return;
     }
-    if(policy.squareButtons) {
-        radius=std::min(radius,4);
-        variant=desknx::ui::ButtonVariant::Solid;
-        edge=(active||focused)?Color{accent.r,accent.g,accent.b,220}
-                              :Color{61,91,108,190};
+    if(policy.flatSurfaces) {
+        radius=std::min(radius,gUiComponents.designSystem().layout.buttonRadius);
+        if(!active&&!focused) edge=Color{145,194,214,78};
     }
     const SDL_Rect bounds{x,y,w,h};
     (void)gUiComponents.button(bounds,variant,
@@ -4536,14 +4524,6 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             selected&&!themePolicy.windowsClassic,surfaceOpacity,tileRadius);
     } else if(themePolicy.windowsClassic) {
         classicPanel(r.x,r.y,r.w,r.h,selected,Color{192,192,192,255});
-    } else if(themePolicy.flatSurfaces) {
-        const int opacity=std::max(0,std::min(255,surfaceOpacity));
-        Color flatFill=widgetFill,flatEdge=widgetEdge;
-        flatFill.a=static_cast<Uint8>((static_cast<unsigned>(flatFill.a)*opacity)/255u);
-        flatEdge.a=static_cast<Uint8>((static_cast<unsigned>(flatEdge.a)*opacity)/255u);
-        rect(r.x,r.y,r.w,r.h,flatFill);
-        outline(r.x,r.y,r.w,r.h,flatEdge);
-        rect(r.x,r.y,3,r.h,selected?BLUE:accent);
     } else if(!gUiComponents.widgetSurface(r,
         SDL_Color{themeSurfaceTint(widgetFill).r,themeSurfaceTint(widgetFill).g,
                   themeSurfaceTint(widgetFill).b,themeSurfaceTint(widgetFill).a},
@@ -5680,11 +5660,8 @@ void drawScreen() {
     gTileFocusProgress=gMotionController.sample(gTileFocusTransition,motionNow);
     diagnoseAndRestoreRendererFrameState("frame_begin");
     gVisualEngine.beginFrame();
-    gUiComponents.setThemeTokens(desknx::ui::ThemeTokens{
-        SDL_Color{BLUE.r,BLUE.g,BLUE.b,BLUE.a},
-        SDL_Color{WHITE.r,WHITE.g,WHITE.b,220},
-        SDL_Color{255,255,255,28},
-        UiCornerRadius});
+    gUiComponents.setDesignSystem(desknx::ui::CreateDesignSystem(
+        themeIndex,desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a}));
     const std::uint32_t screenState=
         (static_cast<std::uint32_t>(std::max(0,deskIndex))&0x0Fu) |
         (listOpen?1u<<4:0u) | (recentOpen?1u<<5:0u) |
@@ -5800,11 +5777,15 @@ void drawScreen() {
     else
         drawWallpaper();
 
-    // SOCOMA is a separate layout language, not a palette variation: a
-    // technical top rail, rectangular controls and a visible modular desktop.
+    // SOCOMA is a separate design system, not a palette variation: a
+    // translucent technical rail, layered glass surfaces and a modular desktop.
     if(themePolicy.flatSurfaces) {
-        rect(0,0,SW,86,Color{6,12,18,255});
-        rect(0,84,SW,2,BLUE);
+        const auto& layout=gUiComponents.designSystem().layout;
+        softCard(layout.unit*4,layout.unit*2,SW-layout.unit*8,
+                 layout.headerHeight,Color{8,20,31,164},
+                 Color{145,204,226,76});
+        rect(layout.unit*7,layout.unit*2+layout.headerHeight-2,
+             SW-layout.unit*14,1,Color{BLUE.r,BLUE.g,BLUE.b,118});
     } else if(themePolicy.windowsClassic) {
         classicPanel(8,8,SW-16,76,false,Color{192,192,192,255});
     }
@@ -5821,7 +5802,7 @@ void drawScreen() {
         // The outer classic panel is the header chrome; do not stack a second
         // full-width panel over it.
     } else if(themePolicy.flatSurfaces) {
-        // SOCOMA's full-width technical rail is the header surface.
+        // The translucent SOCOMA band was painted above; controls share it.
     } else if(headerStyle==0) {
         softCard(56,16,1168,64,headerSurface,Color{255,255,255,28});
     } else if(headerStyle==1) {
@@ -5829,8 +5810,8 @@ void drawScreen() {
         rect(0,79,SW,2,BLUE);
     }
     if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        rect(10,12,44,56,Color{13,27,38,255});
-        outline(10,12,44,56,Color{68,116,140,210});
+        softCard(10,12,44,56,Color{13,27,38,150},
+                 Color{128,190,214,92});
         text("TX",19,22,2,BLUE,50);
         text("OS",19,47,1,MUTED,50);
     }
@@ -5911,11 +5892,19 @@ void drawScreen() {
         clockBadge.x+146,clockBadge.y+19,1,battery>=20?GREEN:RED,
         clockBadge.x+clockBadge.width-5);
 
-    // SOCOMA keeps a flat framed workspace; Windows 98 renders it as a classic window.
+    // SOCOMA uses a glass workspace frame; Windows 98 keeps its classic window.
     if(themePolicy.flatSurfaces) {
-        rect(56,96,1168,454,Color{6,14,21,174});
-        outline(56,96,1168,454,Color{43,79,96,185});
-        rect(56,96,1168,3,BLUE);
+        const auto& layout=gUiComponents.designSystem().layout;
+        const SDL_Rect workspaceBounds{layout.pageInset,layout.workspaceTop,
+            SW-layout.pageInset*2,layout.workspaceHeight};
+        if(!gUiComponents.surface(workspaceBounds,
+            SDL_Color{6,14,21,158},SDL_Color{88,148,174,88},
+            layout.panelRadius,true,surfaceOpacity))
+            softCard(workspaceBounds.x,workspaceBounds.y,
+                workspaceBounds.w,workspaceBounds.h,
+                Color{6,14,21,158},Color{88,148,174,88});
+        rect(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,2,
+             Color{BLUE.r,BLUE.g,BLUE.b,136});
     } else if(themePolicy.windowsClassic) {
         classicPanel(56,96,1168,454,false,Color{192,192,192,255});
         rect(58,98,1164,27,Color{0,0,128,255});
@@ -6040,9 +6029,10 @@ void drawScreen() {
         classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
                      false,Color{192,192,192,255});
     } else if(effectiveDockStyle==1) {
-        rect(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{10,20,31,static_cast<Uint8>((static_cast<unsigned int>(surfaceOpacity)*220u)/255u)});
-        rect(dockSurface.x,dockSurface.y,dockSurface.width,2,BLUE);
+        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
+            Color{10,20,31,168},Color{110,170,194,88});
+        rect(dockSurface.x,dockSurface.y,dockSurface.width,2,
+             Color{BLUE.r,BLUE.g,BLUE.b,132});
     } else if(effectiveDockStyle==2) {
         softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
             Color{13,24,36,226},Color{255,255,255,34});
@@ -6056,12 +6046,15 @@ void drawScreen() {
         const auto bounds=desknx::ui::WorkspaceDockLayout::tab(slot,effectiveDockStyle);
         const bool active=index==deskIndex;
         if(effectiveDockStyle==1) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,6,
-                desknx::ui::ButtonVariant::Solid,
-                Color{static_cast<Uint8>(themeIndex==1?27:35),53,static_cast<Uint8>(themeIndex==1?68:78),static_cast<Uint8>(active?255:0)},
-                Color{0,0,0,0},active,false,BLUE);
+            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,8,
+                desknx::ui::ButtonVariant::Glass,
+                Color{static_cast<Uint8>(active?42:16),72,
+                      static_cast<Uint8>(active?96:40),
+                      static_cast<Uint8>(active?178:86)},
+                Color{116,177,200,static_cast<Uint8>(active?138:64)},
+                active,false,BLUE);
             if(active)gUiComponents.divider(bounds.x+12,bounds.y+bounds.height+1,
-                bounds.width-24,SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
+                bounds.width-24,SDL_Color{BLUE.r,BLUE.g,BLUE.b,196});
         } else if(effectiveDockStyle==2) {
             uiButton(bounds.x,bounds.y,bounds.width,bounds.height,22,desknx::ui::ButtonVariant::Glass,
                 active?Color{51,89,112,210}:Color{255,255,255,12},Color{103,184,225,130},active);
@@ -10575,11 +10568,8 @@ int main(int,char**) {
         desknx::diag::Write("visual","engine_init_failed","fallback=direct_sdl_primitives");
     gUiComponents.bind(&gVisualEngine,renderer);
     gTileRenderer.bind(&gVisualEngine,&gUiComponents,renderer);
-    gUiComponents.setThemeTokens(desknx::ui::ThemeTokens{
-        SDL_Color{BLUE.r,BLUE.g,BLUE.b,BLUE.a},
-        SDL_Color{WHITE.r,WHITE.g,WHITE.b,220},
-        SDL_Color{255,255,255,28},
-        UiCornerRadius});
+    gUiComponents.setDesignSystem(desknx::ui::CreateDesignSystem(
+        themeIndex,desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a}));
     const auto& visualProfile=gVisualEngine.rendererProfile();
     desknx::diag::Write("visual","renderer_profile",
         "name=%s flags=0x%08X accelerated=%d software=%d vsync=%d target_textures=%d max_texture=%dx%d",

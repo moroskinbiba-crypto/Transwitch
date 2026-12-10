@@ -1,8 +1,8 @@
-# Transwitch Visual Engine 1.0
+# Transwitch Visual Engine 1.1 — shared design system
 
 ## Scope and non-goals
 
-Visual Engine 1.0 is the native 2D rendering and component foundation for DeskNX / Transwitch. It is built on the existing SDL2 renderer and does not introduce Unity, Godot, a browser runtime, WebKit, a second graphics context, or a second renderer.
+Visual Engine 1.1 is the native 2D rendering and component foundation for DeskNX / Transwitch, with a centralized theme/material and layout contract. It is built on the existing SDL2 renderer and does not introduce Unity, Godot, a browser runtime, WebKit, a second graphics context, or a second renderer.
 
 This is a rendering foundation, not a replacement for the launcher application model. Input ownership, hit testing, workspace placement, application discovery, title launching, account selection, IPC, persistence and service polling remain in their existing subsystems. The engine receives bounds and visual state; it does not decide what a control does.
 
@@ -12,8 +12,8 @@ The engine remains shared by two independent visual systems: Windows 98 (which r
 
 1. **SDL backend** — borrows the launcher's existing SDL_Renderer. The app still chooses accelerated + VSync first and SDL software rendering as a fallback.
 2. **VisualEngine** — owns only small, ordinary SDL textures used for cached gradient ramps and a radial-alpha mask. It exposes renderer-neutral operations for fills, strokes, gradients, glows and soft shadows. No effect requires a render-target texture or framebuffer capture.
-3. **Visual tokens** — semantic colors, radii, spacing, icon sizes, focus width and minimum touch target. Theme selection supplies values; components do not hard-code a palette.
-4. **UI components** — surfaces, widget shells, buttons, progress bars and dividers. They consume bounds + tokens + explicit state and remain independent from input handling.
+3. **Design system** — `include/desknx/DesignSystem.hpp` combines semantic color tokens, typography roles, logical layout metrics and the theme's material grammar. `Windows 98` and `SOCOMA` are resolved independently; theme changes never alter input ownership or saved workspace data.
+4. **UI components** — `UiComponents` renders Glass, ElevatedGlass, Inset and Solid materials, widget shells, buttons, progress bars and dividers. Components consume bounds + tokens + explicit state and remain independent from input handling.
 5. **Content renderers** — text, SVG glyphs, game artwork and widget-specific values continue to use their bounded caches. They are progressively routed through the shared component contract without moving I/O into the draw loop.
 
 ## Rendering contract
@@ -23,18 +23,19 @@ The engine remains shared by two independent visual systems: Windows 98 (which r
 - Rounded fills use fixed-capacity geometry spans and one SDL_RenderFillRects batch.
 - Gradients use two lazily-created 256-sample ramps (vertical and horizontal), reused until endpoint colors change.
 - Focus glow uses one lazily-created 96×96 radial alpha mask, tinted at draw time.
-- Soft shadows use three low-alpha rounded silhouettes. This is deliberately not a Gaussian blur; it avoids render-target support, framebuffer copies and expensive per-frame blur passes.
+- Elevated soft shadows use the cached three-layer rounded silhouette treatment. SOCOMA glass also uses a cached vertical highlight ramp, outer stroke and inner hairline; widget grids omit repeated multi-layer shadows to protect frame time.
+- The current glass treatment is translucent tint compositing over the existing scene. It is not Gaussian backdrop blur. There is no per-frame framebuffer readback or per-panel texture creation. Cached backdrop capture/blur remains deferred until renderer capability and physical Switch cost are measured.
 - Modal backdrops stay on the normal logical window target. Modal composition must not switch render targets or modify SDL viewport/scale. It saves and restores draw color, blend mode and clip state around the scrim.
 - All visible modal surfaces draw back-to-front. Only the top input-owning surface receives controller/touch input; lower parent surfaces remain visible under nested windows.
 - Every primitive validates dimensions and tracks failures. Failure in an optional visual effect must not prevent input, state updates, launching or persistence.
 
 ## Tokens
 
-include/desknx/VisualTokens.hpp defines the shared visual contract: semantic surface and text colors, status colors, radius scale, spacing scale, icon sizes, minimum touch target, focus ring width and glow opacity. Normalization clamps values and preserves monotonic scales. The first four token fields remain compatible with the launcher's existing aggregate initializers. Color tokens themselves are SDL-independent; conversion happens only at the rendering boundary.
+`include/desknx/VisualTokens.hpp` defines the semantic surface/text/status colors, radius and spacing scales, icon sizes, minimum touch target, focus ring width, glow opacity and glass highlight colors. `include/desknx/DesignSystem.hpp` resolves those colors into the SOCOMA or Windows 98 material and layout profile. Normalization clamps values and preserves monotonic scales. The first four token fields remain compatible with existing aggregate initializers. Tokens are SDL-independent; conversion happens only at the rendering boundary.
 
 ## UI component contract
 
-- **Surface** — fill, one-pixel stroke and optional three-layer shadow. The stroke is a real rounded outline; it must not tint the entire interior.
+- **Surface** — semantic material (`Glass`, `ElevatedGlass`, `Inset`, `Solid`), fill, real one-pixel stroke, optional inner hairline and elevation. The stroke must not tint the entire interior.
 - **Widget surface** — shared surface plus a restrained accent rail and optional radial focus glow. Widget contents remain data-specific.
 - **Button** — Glass, Rail, Minimal, Chip and Solid variants. Active, hover, focus, pressed and disabled are independent presentation states. The input/controller code owns all actions and hitboxes.
 - **Progress bar** — bounded normalized progress, themed track/fill and rounded ends.
@@ -61,6 +62,9 @@ include/desknx/VisualTokens.hpp defines the shared visual contract: semantic sur
 - [x] Cached radial glow mask.
 - [x] Multi-layer soft shadow without render targets.
 - [x] Unified surface/widget/button/progress/divider component API.
+- [x] Central design-system profiles for SOCOMA glass and Windows 98 classic chrome.
+- [x] Semantic typography scale for Display, Heading, Subheading, Body, Caption and Metadata.
+- [x] Host tests for theme material separation and design-layout normalization.
 - [x] Pure host tests for token normalization and button paint states.
 - [x] Current-branch native standalone NRO build.
 - [ ] Current-branch HOME applet build completion.
@@ -98,4 +102,4 @@ Status: in progress.
 
 ## Explicitly deferred
 
-Gaussian blur, shader effects, OpenGL ES/Vulkan migration, additional theme concepts, wholesale redesign of library/settings, and changes to application/backend behavior are intentionally outside the current VE-2 slice.
+True Gaussian backdrop blur, shader effects, framebuffer capture, OpenGL ES/Vulkan migration, additional theme concepts, wholesale screen-by-screen redesign of Library/Settings and changes to application/backend behavior remain deferred. The new design system provides shared materials and tokens first; the remaining direct-drawn views must be migrated incrementally and validated with screenshots and real-console measurements.
