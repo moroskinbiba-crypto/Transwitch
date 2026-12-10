@@ -24,7 +24,7 @@ int main() {
     assert(!socoma.beveledControls);
     assert(!socoma.classicTaskbar);
     assert(socoma.maximumButtonRadius == 8);
-    assert(socoma.maximumSurfaceRadius == 16);
+    assert(socoma.maximumSurfaceRadius == 18);
 
     const auto unknown = desknx::ui::ThemePolicyForIndex(99);
     assert(unknown.windowsClassic);
