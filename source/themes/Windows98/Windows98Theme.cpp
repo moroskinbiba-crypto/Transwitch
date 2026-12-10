@@ -1,0 +1,23 @@
+#include <desknx/ThemeModule.hpp>
+namespace desknx::ui { namespace {
+DesignSystem makeDesign(ColorToken accent) noexcept {
+ DesignSystem s{}; auto& c=s.colors; c.accent=accent; s.glassSurfaces=false; s.classicChrome=true;
+ c.focus={0,0,0,255}; c.edge={255,255,255,255}; c.cornerRadius=0;
+ c.surface={192,192,192,255}; c.surfaceElevated={223,223,223,255}; c.surfaceInset={128,128,128,255}; c.divider={128,128,128,255};
+ c.textPrimary={0,0,0,255}; c.textSecondary={64,64,64,255}; c.textTertiary={96,96,96,255};
+ c.success={0,128,0,255}; c.warning={128,96,0,255}; c.danger={128,0,0,255}; c.shadow={0,0,0,0}; c.scrim={0,0,0,128};
+ c.surfaceHighlightStart={255,255,255,0}; c.surfaceHighlightEnd={255,255,255,0}; c.surfaceInnerEdge={255,255,255,0}; c.glassMaterials=false;
+ c.radiusXs=0;c.radiusSm=0;c.radiusLg=0;c.radiusXl=0;c.spaceXs=4;c.spaceSm=8;c.spaceMd=12;c.spaceLg=16;c.spaceXl=24;
+ c.minimumTouchTarget=44;c.iconSm=16;c.iconMd=24;c.iconLg=32;c.focusRingWidth=2;c.glowOpacity=0;
+ s.layout.cardRadius=0;s.layout.panelRadius=0;s.layout.modalRadius=0;s.layout.buttonRadius=0;
+ return normalizeDesignSystem(s);
+}
+ThemeVisualPolicy policy() noexcept { return {true,false,false,false,false,true,true,0,0}; }
+ThemeComponentStyle component(ThemeComponentRole role,bool active,bool focused) noexcept {
+ (void)focused; ThemeComponentStyle s{}; s.material=SurfaceMaterial::Solid;s.radius=0;s.bevel=true;
+ if(role==ThemeComponentRole::Button||role==ThemeComponentRole::Chip)s.sunken=active;
+ return s;
+}
+const ThemeModule module{ThemeId::Windows98,"windows98","Windows 98",&makeDesign,&policy,&component};
+} const ThemeModule& Windows98ThemeModule() noexcept { return module; }
+} // namespace desknx::ui

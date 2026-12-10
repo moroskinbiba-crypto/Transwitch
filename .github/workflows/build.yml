@@ -2,10 +2,10 @@ name: Build DeskNX
 
 on:
   push:
-    branches: [ main, master, "preview/**", "ux-stage-*", "stage10/**", "stage11/**", "implementation/**", "fix/**", "design-system/**" ]
+    branches: [ main, master, "preview/**", "ux-stage-*", "stage10/**", "stage11/**", "implementation/**", "fix/**", "design-system/**", "architecture/**" ]
   workflow_dispatch:
   pull_request:
-    branches: [ main, master, "ux-stage-*", "stage10/**", "stage11/**", "implementation/**", "fix/**", "design-system/**" ]
+    branches: [ main, master, "ux-stage-*", "stage10/**", "stage11/**", "implementation/**", "fix/**", "design-system/**", "architecture/**" ]
 
 permissions:
   contents: read
@@ -94,8 +94,13 @@ jobs:
 
       - name: Test centralized design system theme materials and layout tokens
         run: |
-          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/design_system_test.cpp -o /tmp/desknx-design-system-test
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/design_system_test.cpp source/themes/ThemeRegistry.cpp source/themes/Windows98/Windows98Theme.cpp source/themes/SOCOMA/SocomaTheme.cpp -o /tmp/desknx-design-system-test
           /tmp/desknx-design-system-test
+
+      - name: Test independent static theme modules and component contracts
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/theme_modules_test.cpp source/themes/ThemeRegistry.cpp source/themes/Windows98/Windows98Theme.cpp source/themes/SOCOMA/SocomaTheme.cpp -o /tmp/desknx-theme-modules-test
+          /tmp/desknx-theme-modules-test
 
       - name: Test unified typography, UTF-8 layout and workspace chrome contracts
         run: |
@@ -259,7 +264,7 @@ jobs:
 
       - name: Test visual policy separation for Windows 98 and SOCOMA
         run: |
-          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/theme_visual_policy_test.cpp -o /tmp/desknx-theme-policy-test
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/theme_visual_policy_test.cpp source/themes/ThemeRegistry.cpp source/themes/Windows98/Windows98Theme.cpp source/themes/SOCOMA/SocomaTheme.cpp -o /tmp/desknx-theme-policy-test
           /tmp/desknx-theme-policy-test
 
       - name: Test widget configuration persistence and validation

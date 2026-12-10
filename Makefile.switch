@@ -17,7 +17,7 @@ include $(LIBNX)/switch_rules
 
 TARGET      := DeskNX
 BUILD       := build-native
-SOURCES     := source
+SOURCES     := source source/themes source/themes/Windows98 source/themes/SOCOMA
 INCLUDES    := include projects/common/include
 
 APP_TITLE   := DeskNX

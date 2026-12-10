@@ -1,0 +1,40 @@
+# Frontend theme modules
+
+DeskNX uses one frontend core with separately maintained visual themes. Screens,
+widget data, navigation, focus, touch targets, controller routing and SDL resource
+ownership remain in the core. A theme supplies palette, surface materials, radii,
+bevel/elevation, focus glow and accent-rail rules through a semantic component API.
+
+## Module layout
+
+- `include/desknx/ThemeModule.hpp`: stable theme ids, component roles and registry.
+- `source/themes/Windows98`: Windows 98 palette and raised/sunken bevel policy.
+- `source/themes/SOCOMA`: SOCOMA glass palette, elevation and component styling.
+- `source/themes/ThemeRegistry.cpp`: static lookup and legacy indices (Windows 98 = 0,
+  SOCOMA = 1).
+- `UiComponents`: shared SDL painter that resolves semantic component roles.
+
+Both modules are statically linked into the NRO. No dynamic loader, filesystem theme
+discovery, runtime plugin ABI or SDL calls inside theme definitions are introduced.
+
+## Migration plan
+
+1. Extract theme identities, design tokens and component policies into static
+   modules; establish the registry and test the contracts.
+2. Route all shared components through semantic roles, then move remaining
+   screen-specific Windows 98 and SOCOMA drawing branches out of `main.cpp`.
+3. Add per-theme typography roles and asset manifests without changing data
+   ownership or doing texture work outside the render thread.
+4. Add visual baselines at 1280x720 for both themes, RU/EN, every main screen,
+   modal/focus state and all six widget sizes.
+5. Validate frame pacing, memory, alpha behavior, touch and controller parity on
+   physical Switch hardware.
+
+## Constraints and known debt
+
+The current migration intentionally preserves some legacy drawing code in
+`source/main.cpp`; it will be removed screen by screen after common component
+replacement is verified. Theme modules never own storage, networking, app launch,
+input, hit testing, screen navigation or widget data. No framebuffer readbacks or
+per-frame blur are permitted. Unknown theme ids/indices safely fall back to
+Windows 98. Physical hardware validation remains required.

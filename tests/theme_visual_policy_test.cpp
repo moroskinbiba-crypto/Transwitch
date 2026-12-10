@@ -6,7 +6,7 @@
 int main() {
     const auto windows98 = desknx::ui::ThemePolicyForIndex(0);
     assert(windows98.windowsClassic);
-    assert(!windows98.flatSurfaces);
+    assert(!windows98.glassChrome);
     assert(!windows98.squareButtons);
     assert(!windows98.persistentWorkspaceGrid);
     assert(!windows98.accentRails);
@@ -17,7 +17,7 @@ int main() {
 
     const auto socoma = desknx::ui::ThemePolicyForIndex(1);
     assert(!socoma.windowsClassic);
-    assert(socoma.flatSurfaces);
+    assert(socoma.glassChrome);
     assert(!socoma.squareButtons);
     assert(socoma.persistentWorkspaceGrid);
     assert(socoma.accentRails);

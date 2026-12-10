@@ -99,3 +99,8 @@ A control's appearance is derived from explicit active, focused, pressed, disabl
 - Windows 98 remains classically opaque; SOCOMA shows visible translucency and consistent material hierarchy.
 - Every migrated view passes RU/EN, focus, disabled, modal layering, touch and controller review.
 - Hardware acceptance is recorded separately; CI compilation is not treated as proof of visual quality or real-console performance.
+
+
+## Independently compiled theme modules
+
+Windows 98 and SOCOMA profiles are now provided by separate statically linked modules. See [THEME_MODULE_ARCHITECTURE.md](THEME_MODULE_ARCHITECTURE.md) for boundaries, migration stages and remaining legacy draw-call debt.
