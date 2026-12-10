@@ -60,7 +60,7 @@ public:
         if (glass) {
             // Call-site tint is retained, but its alpha is capped by the
             // material token so a caller cannot accidentally make glass opaque.
-            fill.a = scaleAlpha(fill.a, materialColor.a);
+            fill.a = scaleAlpha(scaleAlpha(fill.a, materialColor.a), opacityScale);
             if (material == SurfaceMaterial::Inset)
                 fill.a = scaleAlpha(fill.a, 210);
             edge.a = std::max(edge.a, tokens_.edge.a);
@@ -183,13 +183,15 @@ public:
     bool dialogSurface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,
                        int opacity = 255) {
         if (!valid(bounds)) return false;
-        return surface(bounds, fill, edge, tokens_.radiusLg, true, opacity);
+        return materialSurface(bounds, fill, edge, SurfaceMaterial::ElevatedGlass,
+                               design_.layout.modalRadius, true, opacity);
     }
 
     bool sidePanelSurface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,
                           int opacity = 255) {
         if (!valid(bounds)) return false;
-        return surface(bounds, fill, edge, tokens_.radiusLg, true, opacity);
+        return materialSurface(bounds, fill, edge, SurfaceMaterial::ElevatedGlass,
+                               design_.layout.panelRadius, true, opacity);
     }
 
     bool button(const SDL_Rect& bounds, ButtonVariant variant,
