@@ -151,15 +151,18 @@ public:
             ok = engine_->drawRadialGlow(glowBounds, glow) && ok;
         }
 
+        // Dense widget grids stay cheap: border + selected halo provide
+        // hierarchy; reserve multi-layer shadows for elevated windows.
         ok = materialSurface(bounds, fill, edge, SurfaceMaterial::Glass,
-                             design_.layout.cardRadius, true, opacity) && ok;
+                             design_.layout.cardRadius, false, opacity) && ok;
 
         accent.a = scaleAlpha(accent.a, focused ? 232 : 112);
-        const int railWidth = std::min(bounds.w - 2 * tokens_.spaceLg,
-                                       focused ? 44 : 28);
-        if (railWidth > 0 && bounds.h >= 14) {
-            ok = fillRounded(bounds.x + tokens_.spaceLg, bounds.y + tokens_.spaceSm,
-                             railWidth, 3, tokens_.radiusXs, accent) && ok;
+        const int railHeight = std::min(bounds.h - 2 * tokens_.spaceMd,
+                                        focused ? 56 : 36);
+        if (railHeight >= 14 && bounds.w >= 16) {
+            const int railY = bounds.y + (bounds.h - railHeight) / 2;
+            ok = fillRounded(bounds.x + 9, railY, 3, railHeight,
+                             tokens_.radiusXs, accent) && ok;
         }
         return ok;
     }
@@ -208,9 +211,10 @@ public:
         bool ok = true;
 
         if (paint.drawFill) {
-            if (variant == ButtonVariant::Glass && design_.glassSurfaces) {
+            if ((variant == ButtonVariant::Glass || variant == ButtonVariant::Chip) &&
+                design_.glassSurfaces) {
                 ok = materialSurface(bounds, fill, edge, SurfaceMaterial::Glass,
-                                     radius, false, paint.alphaScale) && ok;
+                                     radius, false, 255) && ok;
             } else {
                 ok = fillRounded(bounds.x, bounds.y, bounds.w, bounds.h, radius, fill) && ok;
             }
