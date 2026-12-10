@@ -79,6 +79,8 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int,bool active,ColorToken accent) 
  case ThemeChromeRole::LibraryDetailSurface:
   s.fill={192,192,192,255};s.edge={128,128,128,255};
   s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::LauncherBackdrop:
+  s.fullBleed=true;break;
  case ThemeChromeRole::DockBackdrop:
   s.fill={192,192,192,255};s.fullBleed=true;s.drawSurface=true;break;
  case ThemeChromeRole::DockSurface:

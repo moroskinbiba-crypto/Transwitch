@@ -11,7 +11,7 @@ enum class ThemeColorRole : std::uint8_t { SurfaceFill, SurfaceEdge };
 enum class ThemeChromeRole : std::uint8_t {
     HeaderBand, HeaderBrand, HeaderTool, HeaderProfile, WorkspaceFrame,
     WorkspaceTitlebar, WorkspaceGrid, EmptyCell, WidgetSurface, LibrarySurface, LibraryHeader, LibraryToolbarChip,
-    LibraryListSurface, LibraryDetailSurface, DockBackdrop, DockSurface, DockTab
+    LibraryListSurface, LibraryDetailSurface, LauncherBackdrop, DockBackdrop, DockSurface, DockTab
 };
 struct ThemeChromeStyle {
     ColorToken fill{0,0,0,0};
@@ -37,6 +37,7 @@ struct ThemeComponentStyle {
     SurfaceMaterial material{SurfaceMaterial::Glass};
     int radius{12};
     bool shadow{false}, bevel{false}, sunken{false}, accentRail{false}, focusGlow{false};
+    ColorToken idleEdge{0,0,0,0};
 };
 struct ThemeModule {
     ThemeId id{ThemeId::Windows98};

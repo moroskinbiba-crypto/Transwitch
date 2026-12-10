@@ -112,3 +112,12 @@ text/accent colors from the active theme. The existing toolbar layout remains
 the single source for chip hit rectangles; the status baseline is derived from
 that layout rather than a theme-specific magic Y coordinate. Library data,
 filters, sorting, card positions and input routing are unchanged.
+
+ 
+## Theme-owned shared button edge and launcher backdrop
+
+The SOCOMA idle button edge is now a component token, applied by the shared
+button painter. Screen wrappers no longer inject a theme-specific border color
+or radius. The launcher backdrop's solid-versus-gradient choice is also a
+semantic theme role; the actual background palette and gradient renderer remain
+shared, and no screen-level theme identity branch is needed for that decision.

@@ -299,6 +299,9 @@ public:
         const ThemeComponentRole role = variant == ButtonVariant::Chip
             ? ThemeComponentRole::Chip : ThemeComponentRole::Button;
         const ThemeComponentStyle style = styleFor(role, state.active, state.focused);
+        if (!state.active && !state.focused && style.idleEdge.a > 0) {
+            edge = toSdlColor(style.idleEdge);
+        }
 
         if (style.bevel) {
             bool ok = true;

@@ -19,7 +19,8 @@ ThemeComponentStyle component(ThemeComponentRole role,bool active,bool focused) 
  case ThemeComponentRole::Panel:s.radius=14;s.shadow=true;break;
  case ThemeComponentRole::Modal:s.material=SurfaceMaterial::ElevatedGlass;s.radius=18;s.shadow=true;break;
  case ThemeComponentRole::SidePanel:s.material=SurfaceMaterial::ElevatedGlass;s.radius=16;s.shadow=true;break;
- case ThemeComponentRole::Button:case ThemeComponentRole::Chip:s.radius=8;s.sunken=active;break;
+ case ThemeComponentRole::Button:case ThemeComponentRole::Chip:
+  s.radius=8;s.sunken=active;s.idleEdge={145,194,214,78};break;
  case ThemeComponentRole::Widget:s.accentRail=true;s.focusGlow=focused;break;
  case ThemeComponentRole::Tile:s.focusGlow=focused;break;
  case ThemeComponentRole::Dock:s.radius=8;break;
@@ -97,6 +98,8 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
  case ThemeChromeRole::LibraryDetailSurface:
   s.fill={22,31,45,255};s.edge={255,255,255,18};
   s.radius=16;s.material=SurfaceMaterial::ElevatedGlass;s.drawSurface=true;break;
+ case ThemeChromeRole::LauncherBackdrop:
+  s.fullBleed=true;break;
  case ThemeChromeRole::DockBackdrop:
   break;
  case ThemeChromeRole::DockSurface:

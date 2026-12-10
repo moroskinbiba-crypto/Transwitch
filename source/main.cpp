@@ -1675,11 +1675,6 @@ void uiButton(int x,int y,int w,int h,int radius,
               bool active=false,bool focused=false,Color accent=BLUE) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    if(policy.glassChrome) {
-        radius=std::min(radius,gUiComponents.designSystem().layout.buttonRadius);
-        if(!active&&!focused) edge=Color{145,194,214,78};
-    }
     const SDL_Rect bounds{x,y,w,h};
     (void)gUiComponents.button(bounds,variant,
         desknx::ui::ButtonState{active,focused,false},
@@ -5690,7 +5685,9 @@ void drawScreen() {
                                 int variant=0,bool active=false) {
         return gUiComponents.chromeStyle(role,variant,active);
     };
-    if(themePolicy.windowsClassic||themePolicy.glassChrome) {
+    const auto backdropChrome=themeChrome(
+        desknx::ui::ThemeChromeRole::LauncherBackdrop);
+    if(backdropChrome.fullBleed) {
         rect(0,0,SW,SH,BG);
     } else if(!gVisualEngine.drawVerticalGradient(gradientTop,gradientBottom)) {
         // Keep a resilient fallback if surface/texture allocation fails.
