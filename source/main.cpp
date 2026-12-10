@@ -5832,12 +5832,12 @@ void drawScreen() {
             false,Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
                         workspaceChrome.fill.b,workspaceChrome.fill.a});
     } else if(workspaceChrome.drawSurface) {
-        if(!gUiComponents.surface(workspaceBounds,
+        if(!gUiComponents.materialSurface(workspaceBounds,
             SDL_Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
                       workspaceChrome.fill.b,workspaceChrome.fill.a},
             SDL_Color{workspaceChrome.edge.r,workspaceChrome.edge.g,
                       workspaceChrome.edge.b,workspaceChrome.edge.a},
-            workspaceChrome.radius,true,surfaceOpacity))
+            workspaceChrome.material,workspaceChrome.radius,true,surfaceOpacity))
             softCard(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
                 Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
                       workspaceChrome.fill.b,workspaceChrome.fill.a},
@@ -5852,6 +5852,19 @@ void drawScreen() {
             workspaceChrome.accentLineHeight,
             Color{workspaceChrome.accent.r,workspaceChrome.accent.g,
                   workspaceChrome.accent.b,workspaceChrome.accent.a});
+    const auto titlebarChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceTitlebar);
+    if(titlebarChrome.drawSurface) {
+        const SDL_Rect titlebarBounds{workspaceBounds.x+2,workspaceBounds.y+2,
+            workspaceBounds.w-4,27};
+        rect(titlebarBounds.x,titlebarBounds.y,titlebarBounds.w,titlebarBounds.h,
+            Color{titlebarChrome.fill.r,titlebarChrome.fill.g,
+                  titlebarChrome.fill.b,titlebarChrome.fill.a});
+        text("DeskNX - "+desks[static_cast<size_t>(deskIndex)].name,
+            titlebarBounds.x+18,titlebarBounds.y+9,2,
+            Color{titlebarChrome.primaryText.r,titlebarChrome.primaryText.g,
+                  titlebarChrome.primaryText.b,titlebarChrome.primaryText.a},
+            titlebarBounds.x+titlebarBounds.w-18);
+    }
     Workspace& d=desks[static_cast<size_t>(deskIndex)];
     const auto gridChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceGrid);
     if(gridChrome.drawSurface) {
@@ -5978,10 +5991,19 @@ void drawScreen() {
     if(dockChrome.bevel)
         classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
             false,Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a});
-    else if(dockChrome.drawSurface)
-        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a},
-            Color{dockChrome.edge.r,dockChrome.edge.g,dockChrome.edge.b,dockChrome.edge.a});
+    else if(dockChrome.drawSurface) {
+        const SDL_Rect dockBounds{dockSurface.x,dockSurface.y,
+                                  dockSurface.width,dockSurface.height};
+        const SDL_Color dockFill{dockChrome.fill.r,dockChrome.fill.g,
+                                 dockChrome.fill.b,dockChrome.fill.a};
+        const SDL_Color dockEdge{dockChrome.edge.r,dockChrome.edge.g,
+                                 dockChrome.edge.b,dockChrome.edge.a};
+        if(!gUiComponents.materialSurface(dockBounds,dockFill,dockEdge,
+            dockChrome.material,dockChrome.radius,true,surfaceOpacity))
+            softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
+                Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a},
+                Color{dockChrome.edge.r,dockChrome.edge.g,dockChrome.edge.b,dockChrome.edge.a});
+    }
     if(dockChrome.accentLine)
         rect(dockSurface.x,dockSurface.y,dockSurface.width,dockChrome.accentLineHeight,
             Color{dockChrome.accent.r,dockChrome.accent.g,

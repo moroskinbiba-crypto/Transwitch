@@ -40,7 +40,7 @@ int main(){using namespace desknx::ui;
  assert(wWorkspace.bevel&&wWorkspace.fill.r==192);
  assert(sWorkspace.drawSurface&&!sWorkspace.bevel&&sWorkspace.radius==16);
  const auto wTab=w.chromeStyle(ThemeChromeRole::DockTab,0,true,ColorToken{1,2,3,255});
- const auto sTab=w.chromeStyle(ThemeChromeRole::DockTab,1,true,ColorToken{1,2,3,255});
+ const auto sTab=s.chromeStyle(ThemeChromeRole::DockTab,1,true,ColorToken{1,2,3,255});
  assert(wTab.bevel&&wTab.sunken);
  assert(!sTab.bevel&&sTab.accentLine&&sTab.fill.a==178);
  const auto wd=w.createDesignSystem(ColorToken{1,2,3,255}),sd=s.createDesignSystem(ColorToken{4,5,6,255});
