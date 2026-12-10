@@ -4430,13 +4430,6 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         ?Color{13,29,41,236}:fill;
     const Color widgetEdge=selected?Color{92,164,255,210}:Color{255,255,255,18};
     const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    const auto themeChrome=[&](desknx::ui::ThemeChromeRole role,
-                                int variant=0,bool active=false) {
-        const auto& module=desknx::ui::ThemeRegistry::fromLegacyIndex(themeIndex);
-        const desknx::ui::ColorToken accent{BLUE.r,BLUE.g,BLUE.b,BLUE.a};
-        return module.chromeStyle?module.chromeStyle(role,variant,active,accent)
-            :desknx::ui::ThemeChromeStyle{};
-    };
     if(artworkTile) {
         const int tileRadius=themePolicy.windowsClassic?0:UiCornerRadius;
         (void)gTileRenderer.artworkFrame(r,
@@ -5677,6 +5670,13 @@ void drawScreen() {
     const SDL_Color gradientBottom{
         THEME_BOTTOM.r,THEME_BOTTOM.g,THEME_BOTTOM.b,THEME_BOTTOM.a};
     const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
+    const auto themeChrome=[&](desknx::ui::ThemeChromeRole role,
+                                int variant=0,bool active=false) {
+        const auto& module=desknx::ui::ThemeRegistry::fromLegacyIndex(themeIndex);
+        const desknx::ui::ColorToken accent{BLUE.r,BLUE.g,BLUE.b,BLUE.a};
+        return module.chromeStyle?module.chromeStyle(role,variant,active,accent)
+            :desknx::ui::ThemeChromeStyle{};
+    };
     if(themePolicy.windowsClassic||themePolicy.glassChrome) {
         rect(0,0,SW,SH,BG);
     } else if(!gVisualEngine.drawVerticalGradient(gradientTop,gradientBottom)) {
