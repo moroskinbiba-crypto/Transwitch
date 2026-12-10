@@ -59,8 +59,26 @@ public:
         const int opacityScale = clampToken(opacity, 0, 255);
 
         if (glass) {
-            // Call-site tint is retained, but its alpha is capped by the
-            // material token so a caller cannot accidentally make glass opaque.
+            // Blend call-site colors into the theme material instead of
+            // allowing each screen to invent a disconnected surface tint.
+            // Status/accent colors remain visible through the smaller mix.
+            const unsigned int tintAmount =
+                material == SurfaceMaterial::ElevatedGlass ? 48u :
+                material == SurfaceMaterial::Inset ? 72u : 36u;
+            const auto blend = [tintAmount](Uint8 source, Uint8 target) {
+                return static_cast<Uint8>(
+                    (static_cast<unsigned int>(source) * (255u - tintAmount) +
+                     static_cast<unsigned int>(target) * tintAmount + 127u) / 255u);
+            };
+            fill.r = blend(fill.r, materialColor.r);
+            fill.g = blend(fill.g, materialColor.g);
+            fill.b = blend(fill.b, materialColor.b);
+            edge.r = blend(edge.r, tokens_.edge.r);
+            edge.g = blend(edge.g, tokens_.edge.g);
+            edge.b = blend(edge.b, tokens_.edge.b);
+
+            // Material opacity is capped by semantic tokens, while the
+            // user's surface-opacity setting remains an independent multiplier.
             fill.a = scaleAlpha(scaleAlpha(fill.a, materialColor.a), opacityScale);
             if (material == SurfaceMaterial::Inset)
                 fill.a = scaleAlpha(fill.a, 210);
