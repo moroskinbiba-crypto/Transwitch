@@ -4244,14 +4244,18 @@ void drawTileIcon(const Tile&t,int x,int y,int size,bool highPriority=false) {
             outline(x,y,size,size,Color{255,255,255,64});return;
         }
     }
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
+    const auto tileStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Tile,false,false);
+    if(tileStyle.bevel) {
         classicPanel(x,y,size,size,false,Color{192,192,192,255});
     } else {
         roundRect(x,y,size,size,std::max(8,size/5),c);
         roundRect(x+1,y+1,size-2,size-2,std::max(7,size/5-1),Color{255,255,255,18});
     }
+    const auto& textToken=gUiComponents.themeTokens().textPrimary;
+    const Color markColor{textToken.r,textToken.g,textToken.b,textToken.a};
     std::string mark=initials(t.title);int s=size>=70?3:2;int w=static_cast<int>(mark.size())*6*s-s;
-    text(mark,x+(size-w)/2,y+(size-7*s)/2,s,WHITE,x+size-2);
+    text(mark,x+(size-w)/2,y+(size-7*s)/2,s,markColor,x+size-2);
 }
 std::string utf8Prefix(const std::string& value,size_t maxChars) {
     size_t pos=0,count=0;
@@ -4351,7 +4355,9 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
     SDL_Texture* texture=gIconCache.get(
         tile,desknx::artwork::tileRenderPriority(selected));
     const auto mode=static_cast<desknx::artwork::FitMode>(workspace.artworkMode);
-    const int tileRadius=desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic?0:UiCornerRadius;
+    const auto tileStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Tile,false,false);
+    const int tileRadius=tileStyle.radius;
     const bool artworkDrawn=texture&&gTileRenderer.artworkImage(
         texture,viewport,mode,
         SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},tileRadius);
@@ -4426,24 +4432,34 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
     const bool artworkTile=t.kind==Kind::Game||t.kind==Kind::Nro;
     const Color fill=artworkTile&&selected
         ?Color{29,48,73,255}:Color{22,29,42,255};
-    const Color widgetFill=desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome&&t.kind!=Kind::Game&&t.kind!=Kind::Nro
-        ?Color{13,29,41,236}:fill;
+    const auto tileStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Tile,selected,selected);
+    const auto widgetStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Widget,selected,selected);
+    const auto widgetChrome=gUiComponents.chromeStyle(
+        desknx::ui::ThemeChromeRole::WidgetSurface,0,selected);
+    const Color widgetFill=artworkTile?fill:Color{widgetChrome.fill.r,
+        widgetChrome.fill.g,widgetChrome.fill.b,widgetChrome.fill.a};
     const Color widgetEdge=selected?Color{92,164,255,210}:Color{255,255,255,18};
-    const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
     if(artworkTile) {
-        const int tileRadius=themePolicy.windowsClassic?0:UiCornerRadius;
+        const int tileRadius=tileStyle.radius;
         (void)gTileRenderer.artworkFrame(r,
             SDL_Color{widgetFill.r,widgetFill.g,widgetFill.b,widgetFill.a},
             SDL_Color{widgetEdge.r,widgetEdge.g,widgetEdge.b,widgetEdge.a},
             SDL_Color{accent.r,accent.g,accent.b,accent.a},
-            selected&&!themePolicy.windowsClassic,surfaceOpacity,tileRadius);
-    } else if(!gUiComponents.widgetSurface(r,
-        SDL_Color{themeSurfaceTint(widgetFill).r,themeSurfaceTint(widgetFill).g,
-                  themeSurfaceTint(widgetFill).b,themeSurfaceTint(widgetFill).a},
-        SDL_Color{themeEdgeTint(widgetEdge).r,themeEdgeTint(widgetEdge).g,
-                  themeEdgeTint(widgetEdge).b,themeEdgeTint(widgetEdge).a},
-        SDL_Color{accent.r,accent.g,accent.b,accent.a},selected,surfaceOpacity)) {
-        softCard(r.x,r.y,r.w,r.h,widgetFill,widgetEdge);
+            tileStyle.focusGlow,surfaceOpacity,tileRadius);
+    } else {
+        const Color tintedWidgetFill=themeSurfaceTint(widgetFill);
+        const Color tintedWidgetEdge=themeEdgeTint(widgetEdge);
+        if(!gUiComponents.widgetSurface(r,
+            SDL_Color{tintedWidgetFill.r,tintedWidgetFill.g,
+                      tintedWidgetFill.b,tintedWidgetFill.a},
+            SDL_Color{tintedWidgetEdge.r,tintedWidgetEdge.g,
+                      tintedWidgetEdge.b,tintedWidgetEdge.a},
+            SDL_Color{accent.r,accent.g,accent.b,accent.a},
+            widgetStyle.focusGlow,surfaceOpacity)) {
+            softCard(r.x,r.y,r.w,r.h,widgetFill,widgetEdge);
+        }
     }
 
     if(artworkTile) {
@@ -5672,10 +5688,7 @@ void drawScreen() {
     const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
     const auto themeChrome=[&](desknx::ui::ThemeChromeRole role,
                                 int variant=0,bool active=false) {
-        const auto& module=desknx::ui::ThemeRegistry::fromLegacyIndex(themeIndex);
-        const desknx::ui::ColorToken accent{BLUE.r,BLUE.g,BLUE.b,BLUE.a};
-        return module.chromeStyle?module.chromeStyle(role,variant,active,accent)
-            :desknx::ui::ThemeChromeStyle{};
+        return gUiComponents.chromeStyle(role,variant,active);
     };
     if(themePolicy.windowsClassic||themePolicy.glassChrome) {
         rect(0,0,SW,SH,BG);

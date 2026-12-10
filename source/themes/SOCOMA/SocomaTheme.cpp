@@ -80,6 +80,8 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
   s.fill={36,61,73,95};s.drawSurface=true;break;
  case ThemeChromeRole::EmptyCell:
   s.fill={34,63,99,100};s.radius=16;s.drawSurface=true;break;
+ case ThemeChromeRole::WidgetSurface:
+  s.fill={13,29,41,236};s.radius=14;s.drawSurface=true;break;
  case ThemeChromeRole::DockBackdrop:
   break;
  case ThemeChromeRole::DockSurface:

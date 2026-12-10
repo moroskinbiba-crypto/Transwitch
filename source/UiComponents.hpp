@@ -55,6 +55,18 @@ public:
             ? theme_->typography(role) : TypographyFor(role);
     }
 
+    ThemeComponentStyle componentStyle(ThemeComponentRole role,
+                                       bool active=false,bool focused=false) const noexcept {
+        return styleFor(role,active,focused);
+    }
+
+    ThemeChromeStyle chromeStyle(ThemeChromeRole role,int variant=0,
+                                 bool active=false) const noexcept {
+        return theme_ && theme_->chromeStyle
+            ? theme_->chromeStyle(role,variant,active,tokens_.accent)
+            : ThemeChromeStyle{};
+    }
+
     // Shared primitive used by the legacy screen composition while it is
     // migrated. Theme modules classify the semantic color/size; this class
     // owns the SDL drawing and preserves the existing low-cost renderer path.

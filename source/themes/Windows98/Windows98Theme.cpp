@@ -62,6 +62,8 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int,bool active,ColorToken accent) 
   break;
  case ThemeChromeRole::EmptyCell:
   s.drawSurface=true;s.bevel=true;break;
+ case ThemeChromeRole::WidgetSurface:
+  s.fill={22,29,42,255};s.drawSurface=true;s.bevel=true;break;
  case ThemeChromeRole::DockBackdrop:
   s.fill={192,192,192,255};s.fullBleed=true;s.drawSurface=true;break;
  case ThemeChromeRole::DockSurface:

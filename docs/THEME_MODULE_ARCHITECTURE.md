@@ -93,3 +93,12 @@ role resolver, currently matching the established metrics so this architectural
 move does not silently resize existing screens. Screen text helpers query the
 active theme; the font renderer, raster cache, UTF-8 wrapping and per-frame
 texture budgets remain shared and unchanged.
+
+ 
+## Theme-owned tile and widget presentation
+
+Tile geometry remains in the workspace model and TileRenderer, but radius,
+classic frame/focus behavior and the widget base surface now come from the
+active theme contracts. The theme can change image-tile framing and widget
+surface treatment without changing tile sizing, placement, hit testing, cover
+fit or icon-cache behavior.
