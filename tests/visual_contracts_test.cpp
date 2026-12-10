@@ -5,11 +5,16 @@
 int main() {
  using namespace desknx::ui;
  assert(TypographyFor(TextRole::Display).fontScale==5);
- assert(TypographyFor(TextRole::Heading).fontScale==3);
- assert(TypographyFor(TextRole::Subheading).fontScale==2);
- assert(TypographyFor(TextRole::Body).fontScale==1);
+ assert(TypographyFor(TextRole::Heading).fontScale==4);
+ assert(TypographyFor(TextRole::Subheading).fontScale==3);
+ assert(TypographyFor(TextRole::Body).fontScale==2);
  assert(TypographyFor(TextRole::Caption).fontScale==1);
  assert(TypographyFor(TextRole::Metadata).fontScale==1);
+ assert(TypographyFontPixelSize(TextRole::Display)==42);
+ assert(TypographyFontPixelSize(TextRole::Heading)==34);
+ assert(TypographyFontPixelSize(TextRole::Subheading)==26);
+ assert(TypographyFontPixelSize(TextRole::Body)==18);
+ assert(TypographyFontPixelSize(TextRole::Caption)==10);
  assert(TypographyFor(TextRole::Metadata).maxLines==1);
  assert(TypographyFor(TextRole::Body).maxLines==3);
 
