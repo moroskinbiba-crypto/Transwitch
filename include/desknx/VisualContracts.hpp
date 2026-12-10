@@ -20,7 +20,7 @@ constexpr TypographyStyle TypographyFor(TextRole role) noexcept {
         case TextRole::Display: return {5,52,2};
         case TextRole::Heading: return {4,42,1};
         case TextRole::Subheading: return {3,34,2};
-        case TextRole::Body: return {2,26,4};
+        case TextRole::Body: return {2,26,3};
         case TextRole::Caption: return {1,18,2};
         case TextRole::Metadata: return {1,16,1};
     }
