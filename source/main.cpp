@@ -1607,53 +1607,10 @@ void applyMediaPickerSelection(int index) {
     mediaPickerOpen=false;
 }
 
-void classicPanel(int x,int y,int w,int h,bool sunken,Color face);
-
 void roundRect(int x,int y,int w,int h,int radius,Color c) {
-    if(w<=0||h<=0) return;
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
-        const int maximum=std::max({static_cast<int>(c.r),static_cast<int>(c.g),
-                                    static_cast<int>(c.b)});
-        const int minimum=std::min({static_cast<int>(c.r),static_cast<int>(c.g),
-                                    static_cast<int>(c.b)});
-        const int luminance=(static_cast<int>(c.r)*3+
-            static_cast<int>(c.g)*6+static_cast<int>(c.b))/10;
-        const bool saturatedAccent=(maximum-minimum>=35)&&
-            ((c.r>c.g*1.25&&c.r>c.b*1.25)||
-             (c.g>c.r*1.25&&c.g>c.b*1.25)||
-             (c.b>c.r*1.25&&c.b>c.g*1.25));
-        if(w>=24&&h>=16&&c.a>=160&&luminance<112&&!saturatedAccent) {
-            classicPanel(x,y,w,h,true,Color{192,192,192,255});
-            return;
-        }
-    }
-    if(gVisualEngine.ready() &&
-       gVisualEngine.fillRoundedRect(
-           x,y,w,h,radius,SDL_Color{c.r,c.g,c.b,c.a}))
-        return;
-    // One consistent 10 px corner radius across cards, tiles, controls and modals.
-    const int r=std::max(0,std::min(UiCornerRadius,std::min(radius,std::min(w,h)/2)));
-    color(c);
-    if(r==0) {
-        SDL_Rect full{x,y,w,h};
-        SDL_RenderFillRect(renderer,&full);
-        return;
-    }
-    // Fill the centre with one SDL call and draw only the rounded corner bands.
-    // The previous implementation emitted one draw call for every row of each
-    // card and tile - hundreds of calls per frame on the home screen.
-    if(h>2*r) {
-        SDL_Rect middle{x,y+r,w,h-2*r};
-        SDL_RenderFillRect(renderer,&middle);
-    }
-    for(int row=0;row<r;++row) {
-        const double dy=static_cast<double>(r-row);
-        const int inset=static_cast<int>(std::ceil(r-std::sqrt(
-            std::max(0.0,static_cast<double>(r*r)-dy*dy))));
-        const int left=x+inset,right=x+w-inset-1;
-        SDL_RenderDrawLine(renderer,left,y+row,right,y+row);
-        SDL_RenderDrawLine(renderer,left,y+h-1-row,right,y+h-1-row);
-    }
+    if(w<=0||h<=0)return;
+    (void)gUiComponents.roundedRect(SDL_Rect{x,y,w,h},radius,
+        SDL_Color{c.r,c.g,c.b,c.a},UiCornerRadius);
 }
 Color themeSurfaceTint(Color source) {
     const auto treated=gUiComponents.applyThemeColor(
@@ -1670,28 +1627,8 @@ Color themeEdgeTint(Color source) {
 void classicPanel(int x,int y,int w,int h,bool sunken=false,
                   Color face=Color{192,192,192,255}) {
     if(w<=0||h<=0)return;
-    const Color outerLight=sunken?Color{128,128,128,255}:Color{255,255,255,255};
-    const Color innerLight=sunken?Color{64,64,64,255}:Color{223,223,223,255};
-    const Color outerDark=sunken?Color{255,255,255,255}:Color{128,128,128,255};
-    const Color innerDark=sunken?Color{223,223,223,255}:Color{64,64,64,255};
-    const auto batch=[](const SDL_Rect* items,std::size_t count,Color color) {
-        if(count==0)return;
-        if(gVisualEngine.ready()&&gVisualEngine.fillRects(items,count,
-                SDL_Color{color.r,color.g,color.b,color.a}))return;
-        for(std::size_t i=0;i<count;++i)
-            rect(items[i].x,items[i].y,items[i].w,items[i].h,color);
-    };
-    rect(x,y,w,h,face);
-    const SDL_Rect outerLightRects[]={{x,y,w,1},{x,y,1,h}};
-    const SDL_Rect outerDarkRects[]={{x+w-1,y,1,h},{x,y+h-1,w,1}};
-    batch(outerLightRects,2,outerLight);
-    batch(outerDarkRects,2,outerDark);
-    if(w>3&&h>3) {
-        const SDL_Rect innerLightRects[]={{x+1,y+1,w-2,1},{x+1,y+1,1,h-2}};
-        const SDL_Rect innerDarkRects[]={{x+w-2,y+1,1,h-2},{x+1,y+h-2,w-2,1}};
-        batch(innerLightRects,2,innerLight);
-        batch(innerDarkRects,2,innerDark);
-    }
+    (void)gUiComponents.beveledSurface(SDL_Rect{x,y,w,h},sunken,
+        SDL_Color{face.r,face.g,face.b,face.a});
 }
 
 void softCard(int x,int y,int w,int h,Color fill,Color edge=Color{255,255,255,20}) {

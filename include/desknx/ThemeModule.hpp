@@ -20,6 +20,7 @@ struct ThemeModule {
     ThemeVisualPolicy (*visualPolicy)() noexcept{nullptr};
     ThemeComponentStyle (*componentStyle)(ThemeComponentRole,bool,bool) noexcept{nullptr};
     ColorToken (*colorTreatment)(ThemeColorRole,ColorToken) noexcept{nullptr};
+    bool (*shouldUseBeveledSurface)(ColorToken,int,int) noexcept{nullptr};
 };
 const ThemeModule& Windows98ThemeModule() noexcept;
 const ThemeModule& SocomaThemeModule() noexcept;

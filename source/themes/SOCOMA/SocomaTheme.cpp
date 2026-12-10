@@ -41,6 +41,7 @@ ColorToken colorTreatment(ThemeColorRole role,ColorToken source) noexcept {
  source.b=mix(source.b,target.b);
  return source;
 }
-const ThemeModule module{ThemeId::SOCOMA,"socoma","SOCOMA",&makeDesign,&policy,&component,&colorTreatment};
+bool shouldUseBeveledSurface(ColorToken,int,int) noexcept { return false; }
+const ThemeModule module{ThemeId::SOCOMA,"socoma","SOCOMA",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface};
 } const ThemeModule& SocomaThemeModule() noexcept { return module; }
 } // namespace desknx::ui

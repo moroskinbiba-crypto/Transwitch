@@ -50,6 +50,29 @@ public:
             ? theme_->colorTreatment(role, source) : source;
     }
 
+    // Shared primitive used by the legacy screen composition while it is
+    // migrated. Theme modules classify the semantic color/size; this class
+    // owns the SDL drawing and preserves the existing low-cost renderer path.
+    bool roundedRect(const SDL_Rect& bounds, int radius, SDL_Color fill,
+                     int fallbackRadiusLimit = 10) {
+        if (!valid(bounds)) return false;
+        const ColorToken color{fill};
+        if (theme_ && theme_->shouldUseBeveledSurface &&
+            theme_->shouldUseBeveledSurface(color, bounds.w, bounds.h)) {
+            return classicSurface(bounds, toSdlColor(tokens_.surface), true);
+        }
+        const int radiusLimit = engine_ && engine_->ready()
+            ? std::min(bounds.w / 2, bounds.h / 2)
+            : clampToken(fallbackRadiusLimit, 0,
+                         std::min(bounds.w / 2, bounds.h / 2));
+        return fillRoundedWithRadius(bounds.x, bounds.y, bounds.w, bounds.h,
+                                     clampToken(radius, 0, radiusLimit), fill);
+    }
+
+    bool beveledSurface(const SDL_Rect& bounds, bool sunken, SDL_Color face) {
+        return classicSurface(bounds, face, sunken);
+    }
+
     bool surface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,
                  int radius, bool shadow = true, int opacity = 255) {
         const ThemeComponentStyle style = styleFor(
@@ -387,17 +410,34 @@ private:
             ? SDL_Color{255,255,255,255} : SDL_Color{128,128,128,255};
         const SDL_Color innerBottom = sunken
             ? SDL_Color{223,223,223,255} : SDL_Color{64,64,64,255};
-        ok = fillRect(bounds.x, bounds.y, bounds.w, 1, outerTop) && ok;
-        ok = fillRect(bounds.x, bounds.y, 1, bounds.h, outerTop) && ok;
-        if (bounds.w > 2 && bounds.h > 2) {
-            ok = fillRect(bounds.x + 1, bounds.y + 1, bounds.w - 2, 1, innerTop) && ok;
-            ok = fillRect(bounds.x + 1, bounds.y + 1, 1, bounds.h - 2, innerTop) && ok;
-        }
-        ok = fillRect(bounds.x + bounds.w - 1, bounds.y, 1, bounds.h, outerBottom) && ok;
-        ok = fillRect(bounds.x, bounds.y + bounds.h - 1, bounds.w, 1, outerBottom) && ok;
+        const auto batch = [this,&ok](const SDL_Rect* items,std::size_t count,
+                                      SDL_Color color) {
+            if (count == 0) return;
+            if (engine_ && engine_->ready() &&
+                engine_->fillRects(items,count,color)) return;
+            for (std::size_t i=0;i<count;++i)
+                ok = fillRect(items[i].x,items[i].y,items[i].w,items[i].h,color) && ok;
+        };
+        const SDL_Rect outerTopRects[] = {
+            {bounds.x,bounds.y,bounds.w,1},{bounds.x,bounds.y,1,bounds.h}
+        };
+        const SDL_Rect outerBottomRects[] = {
+            {bounds.x+bounds.w-1,bounds.y,1,bounds.h},
+            {bounds.x,bounds.y+bounds.h-1,bounds.w,1}
+        };
+        batch(outerTopRects,2,outerTop);
+        batch(outerBottomRects,2,outerBottom);
         if (bounds.w > 3 && bounds.h > 3) {
-            ok = fillRect(bounds.x + bounds.w - 2, bounds.y + 1, 1, bounds.h - 2, innerBottom) && ok;
-            ok = fillRect(bounds.x + 1, bounds.y + bounds.h - 2, bounds.w - 2, 1, innerBottom) && ok;
+            const SDL_Rect innerTopRects[] = {
+                {bounds.x+1,bounds.y+1,bounds.w-2,1},
+                {bounds.x+1,bounds.y+1,1,bounds.h-2}
+            };
+            const SDL_Rect innerBottomRects[] = {
+                {bounds.x+bounds.w-2,bounds.y+1,1,bounds.h-2},
+                {bounds.x+1,bounds.y+bounds.h-2,bounds.w-2,1}
+            };
+            batch(innerTopRects,2,innerTop);
+            batch(innerBottomRects,2,innerBottom);
         }
         return ok;
     }
@@ -439,8 +479,13 @@ private:
 
     bool fillRounded(int x, int y, int width, int height,
                      int radius, SDL_Color color) {
+        return fillRoundedWithRadius(x,y,width,height,boundedRadius(radius),color);
+    }
+
+    bool fillRoundedWithRadius(int x,int y,int width,int height,
+                               int safeRadius,SDL_Color color) {
         if (!renderer_ || width <= 0 || height <= 0) return false;
-        const int safeRadius = boundedRadius(radius);
+        safeRadius = clampToken(safeRadius,0,std::min(width/2,height/2));
         if (engine_ && engine_->ready() &&
             engine_->fillRoundedRect(x, y, width, height, safeRadius, color)) return true;
 

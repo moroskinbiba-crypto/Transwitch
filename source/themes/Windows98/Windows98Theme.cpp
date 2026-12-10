@@ -1,4 +1,5 @@
 #include <desknx/ThemeModule.hpp>
+#include <algorithm>
 namespace desknx::ui { namespace {
 DesignSystem makeDesign(ColorToken accent) noexcept {
  DesignSystem s{}; auto& c=s.colors; c.accent=accent; s.glassSurfaces=false; s.classicChrome=true;
@@ -20,6 +21,24 @@ ThemeComponentStyle component(ThemeComponentRole role,bool active,bool focused) 
  return s;
 }
 ColorToken colorTreatment(ThemeColorRole,ColorToken source) noexcept { return source; }
-const ThemeModule module{ThemeId::Windows98,"windows98","Windows 98",&makeDesign,&policy,&component,&colorTreatment};
+bool shouldUseBeveledSurface(ColorToken fill,int width,int height) noexcept {
+ if(width<24||height<16||fill.a<160)return false;
+ const int maximum=std::max({static_cast<int>(fill.r),static_cast<int>(fill.g),
+                             static_cast<int>(fill.b)});
+ const int minimum=std::min({static_cast<int>(fill.r),static_cast<int>(fill.g),
+                             static_cast<int>(fill.b)});
+ const int luminance=(static_cast<int>(fill.r)*3+
+     static_cast<int>(fill.g)*6+static_cast<int>(fill.b))/10;
+ const bool redDominant=static_cast<int>(fill.r)*4>static_cast<int>(fill.g)*5&&
+     static_cast<int>(fill.r)*4>static_cast<int>(fill.b)*5;
+ const bool greenDominant=static_cast<int>(fill.g)*4>static_cast<int>(fill.r)*5&&
+     static_cast<int>(fill.g)*4>static_cast<int>(fill.b)*5;
+ const bool blueDominant=static_cast<int>(fill.b)*4>static_cast<int>(fill.r)*5&&
+     static_cast<int>(fill.b)*4>static_cast<int>(fill.g)*5;
+ const bool saturatedAccent=(maximum-minimum>=35)&&
+     (redDominant||greenDominant||blueDominant);
+ return luminance<112&&!saturatedAccent;
+}
+const ThemeModule module{ThemeId::Windows98,"windows98","Windows 98",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface};
 } const ThemeModule& Windows98ThemeModule() noexcept { return module; }
 } // namespace desknx::ui

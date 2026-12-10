@@ -57,3 +57,12 @@ module rather than branching on theme identity in screen code. Windows 98 keeps
 the provided colors unchanged; SOCOMA applies its restrained cool tint while
 preserving alpha. Data colors, status meaning and accent selection remain owned
 by the shared UI and are not rewritten by a theme.
+
+ 
+## Theme-owned shape classification
+
+The Windows 98 dark-surface heuristic is now a pure theme-module decision. It
+receives only a color and logical dimensions; the shared UiComponents painter
+still owns all SDL work. The bevel painter uses batched edge rectangles, keeping
+the old low-call-count rendering path. SOCOMA never classifies a rounded surface
+as a Windows-style beveled panel. No hit target or layout geometry is changed.
