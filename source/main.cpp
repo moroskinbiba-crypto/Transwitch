@@ -1013,7 +1013,7 @@ void outline(int x,int y,int w,int h,Color c) {
 
 void applyThemePalette() {
     const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    if(policy.flatSurfaces) {
+    if(policy.glassChrome) {
         BG={8,15,22,255}; THEME_TOP={9,19,28,255}; THEME_BOTTOM={8,15,22,255};
         WHITE={246,248,252,255}; MUTED={151,170,184,255}; BLUE={91,177,210,255};
         GREEN={112,190,154,255}; RED={221,118,108,255};
@@ -1761,7 +1761,7 @@ void uiButton(int x,int y,int w,int h,int radius,
             outline(x+4,y+4,w-8,h-8,Color{0,0,0,255});
         return;
     }
-    if(policy.flatSurfaces) {
+    if(policy.glassChrome) {
         radius=std::min(radius,gUiComponents.designSystem().layout.buttonRadius);
         if(!active&&!focused) edge=Color{145,194,214,78};
     }
@@ -4511,7 +4511,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
     const bool artworkTile=t.kind==Kind::Game||t.kind==Kind::Nro;
     const Color fill=artworkTile&&selected
         ?Color{29,48,73,255}:Color{22,29,42,255};
-    const Color widgetFill=themeIndex==1&&t.kind!=Kind::Game&&t.kind!=Kind::Nro
+    const Color widgetFill=desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome&&t.kind!=Kind::Game&&t.kind!=Kind::Nro
         ?Color{13,29,41,236}:fill;
     const Color widgetEdge=selected?Color{92,164,255,210}:Color{255,255,255,18};
     const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
@@ -5660,8 +5660,8 @@ void drawScreen() {
     gTileFocusProgress=gMotionController.sample(gTileFocusTransition,motionNow);
     diagnoseAndRestoreRendererFrameState("frame_begin");
     gVisualEngine.beginFrame();
-    gUiComponents.setDesignSystem(desknx::ui::CreateDesignSystem(
-        themeIndex,desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a}));
+    gUiComponents.setThemeModule(desknx::ui::ThemeRegistry::fromLegacyIndex(themeIndex),
+        desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a});
     const std::uint32_t screenState=
         (static_cast<std::uint32_t>(std::max(0,deskIndex))&0x0Fu) |
         (listOpen?1u<<4:0u) | (recentOpen?1u<<5:0u) |
@@ -5757,7 +5757,7 @@ void drawScreen() {
     const SDL_Color gradientBottom{
         THEME_BOTTOM.r,THEME_BOTTOM.g,THEME_BOTTOM.b,THEME_BOTTOM.a};
     const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    if(themePolicy.windowsClassic||themePolicy.flatSurfaces) {
+    if(themePolicy.windowsClassic||themePolicy.glassChrome) {
         rect(0,0,SW,SH,BG);
     } else if(!gVisualEngine.drawVerticalGradient(gradientTop,gradientBottom)) {
         // Keep a resilient fallback if surface/texture allocation fails.
@@ -5779,7 +5779,7 @@ void drawScreen() {
 
     // SOCOMA is a separate design system, not a palette variation: a
     // translucent technical rail, layered glass surfaces and a modular desktop.
-    if(themePolicy.flatSurfaces) {
+    if(themePolicy.glassChrome) {
         const auto& layout=gUiComponents.designSystem().layout;
         softCard(layout.unit*4,layout.unit*2,SW-layout.unit*8,
                  layout.headerHeight,Color{8,20,31,164},
@@ -5791,9 +5791,9 @@ void drawScreen() {
     }
     // Theme changes affect paint only; header hit targets and controller
     // mappings remain identical across both visual systems.
-    const Color headerSurface=themeIndex==1
+    const Color headerSurface=desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome
         ?Color{12,24,36,232}:Color{24,32,45,224};
-    const Color headerRailSurface=themeIndex==1
+    const Color headerRailSurface=desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome
         ?Color{12,24,36,static_cast<Uint8>(
             (static_cast<unsigned int>(surfaceOpacity)*232u)/255u)}
         :Color{24,32,45,static_cast<Uint8>(
@@ -5801,7 +5801,7 @@ void drawScreen() {
     if(themePolicy.windowsClassic) {
         // The outer classic panel is the header chrome; do not stack a second
         // full-width panel over it.
-    } else if(themePolicy.flatSurfaces) {
+    } else if(themePolicy.glassChrome) {
         // The translucent SOCOMA band was painted above; controls share it.
     } else if(headerStyle==0) {
         softCard(56,16,1168,64,headerSurface,Color{255,255,255,28});
@@ -5809,7 +5809,7 @@ void drawScreen() {
         rect(0,0,SW,82,headerRailSurface);
         rect(0,79,SW,2,BLUE);
     }
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
+    if(desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome) {
         softCard(10,12,44,56,Color{13,27,38,150},
                  Color{128,190,214,92});
         text("TX",19,22,2,BLUE,50);
@@ -5825,7 +5825,7 @@ void drawScreen() {
         const auto bounds=HeaderLayout::toolButton(i);
         const auto& item=headerTools[i];
         const int x=bounds.x;
-        const Color activeColor=themeIndex==1?Color{35,75,94,255}:Color{48,82,124,255};
+        const Color activeColor=desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?Color{35,75,94,255}:Color{48,82,124,255};
         if(themePolicy.windowsClassic||
            desknx::ui::ThemePolicyForIndex(themeIndex).squareButtons||headerStyle==0) {
             uiButton(bounds.x,bounds.y,bounds.width,bounds.height,13,
@@ -5893,7 +5893,7 @@ void drawScreen() {
         clockBadge.x+clockBadge.width-5);
 
     // SOCOMA uses a glass workspace frame; Windows 98 keeps its classic window.
-    if(themePolicy.flatSurfaces) {
+    if(themePolicy.glassChrome) {
         const auto& layout=gUiComponents.designSystem().layout;
         const SDL_Rect workspaceBounds{layout.pageInset,layout.workspaceTop,
             SW-layout.pageInset*2,layout.workspaceHeight};
@@ -6120,9 +6120,9 @@ void drawScreen() {
 
         const int mx=110,my=70,mw=1060,mh=570;
         modalCard(mx,my,mw,mh,
-            themeIndex==1?Color{10,20,30,252}:Color{17,24,36,255},
-            themeIndex==1?Color{89,144,169,110}:Color{255,255,255,25});
-        if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
+            desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?Color{10,20,30,252}:Color{17,24,36,255},
+            desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?Color{89,144,169,110}:Color{255,255,255,25});
+        if(desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome) {
             softCard(mx+18,my+14,mw-36,88,Color{15,32,46,246},
                      Color{100,157,181,68});
             rect(mx+18,my+14,4,88,BLUE);
@@ -6137,10 +6137,10 @@ void drawScreen() {
             "R STICK RESCAN","B  CLOSE","A  ADD"};
         for(int i=0;i<desknx::ui::LibraryToolbarLayout::ButtonCount;++i) {
             const auto chip=desknx::ui::LibraryToolbarLayout::button(i,themeIndex);
-            uiButton(chip.x,chip.y,chip.width,chip.height,themeIndex==1?7:9,
-                themeIndex==1?desknx::ui::ButtonVariant::Chip:
+            uiButton(chip.x,chip.y,chip.width,chip.height,desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?7:9,
+                desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?desknx::ui::ButtonVariant::Chip:
                               desknx::ui::ButtonVariant::Solid,
-                themeIndex==1?Color{22,43,56,255}:Color{31,43,61,255},
+                desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?Color{22,43,56,255}:Color{31,43,61,255},
                 Color{93,143,166,90},false,false,BLUE);
             text(chipLabels[i],chip.x+7,chip.y+18,1,WHITE,
                  chip.x+chip.width-5);
@@ -6156,9 +6156,9 @@ void drawScreen() {
                 static_cast<unsigned int>(catalogueNsErrorNow));
             viewLabel+=nsError;
         }
-        text(viewLabel,mx+28,my+(themeIndex==1?112:100),1,
+        text(viewLabel,mx+28,my+(desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome?112:100),1,
              BLUE,mx+mw-22);
-        if(themeIndex!=1)
+        if(!desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome)
             text("SELECT AN APP TO SEE DETAILS",mx+28,my+114,1,MUTED,mx+760);
         if(available.empty()) { listIndex=0; listOffset=0; }
         else {
@@ -8547,7 +8547,7 @@ void adjustAppSettingsRow(int action,int direction) {
             setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
             return;
         case 16: {
-            if(themeIndex==0) {
+            if(!desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome) {
                 setStatus(languageRussian
                     ? "В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ"
                     : "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
@@ -8663,7 +8663,7 @@ void activateAppSettings(int action) {
                     setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
                     break;
                 case 16: {
-                    if(themeIndex==0) {
+                    if(!desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome) {
                         setStatus(languageRussian?"В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ":
                             "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
                         break;
@@ -10568,8 +10568,8 @@ int main(int,char**) {
         desknx::diag::Write("visual","engine_init_failed","fallback=direct_sdl_primitives");
     gUiComponents.bind(&gVisualEngine,renderer);
     gTileRenderer.bind(&gVisualEngine,&gUiComponents,renderer);
-    gUiComponents.setDesignSystem(desknx::ui::CreateDesignSystem(
-        themeIndex,desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a}));
+    gUiComponents.setThemeModule(desknx::ui::ThemeRegistry::fromLegacyIndex(themeIndex),
+        desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a});
     const auto& visualProfile=gVisualEngine.rendererProfile();
     desknx::diag::Write("visual","renderer_profile",
         "name=%s flags=0x%08X accelerated=%d software=%d vsync=%d target_textures=%d max_texture=%dx%d",
