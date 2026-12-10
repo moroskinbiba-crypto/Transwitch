@@ -5,7 +5,7 @@ on:
     branches: [ main, master, "preview/**", "ux-stage-*", "stage10/**", "stage11/**", "implementation/**", "fix/**", "design-system/**" ]
   workflow_dispatch:
   pull_request:
-    branches: [ main, master, "ux-stage-*", "stage10/**", "stage11/**", "implementation/**" ]
+    branches: [ main, master, "ux-stage-*", "stage10/**", "stage11/**", "implementation/**", "fix/**", "design-system/**" ]
 
 permissions:
   contents: read
