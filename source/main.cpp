@@ -5972,6 +5972,8 @@ void drawScreen() {
     const auto dockSurface=desknx::ui::WorkspaceDockLayout::surface(effectiveDockStyle);
     const auto dockBackdropChrome=themeChrome(desknx::ui::ThemeChromeRole::DockBackdrop);
     const auto dockChrome=themeChrome(desknx::ui::ThemeChromeRole::DockSurface);
+    const SDL_Rect dockBounds{dockSurface.x,dockSurface.y,
+                              dockSurface.width,dockSurface.height};
     if(dockBackdropChrome.fullBleed) {
         rect(0,620,SW,100,Color{dockBackdropChrome.fill.r,dockBackdropChrome.fill.g,
                                 dockBackdropChrome.fill.b,dockBackdropChrome.fill.a});
@@ -5982,8 +5984,6 @@ void drawScreen() {
         classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
             false,Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a});
     else if(dockChrome.drawSurface) {
-        const SDL_Rect dockBounds{dockSurface.x,dockSurface.y,
-                                  dockSurface.width,dockSurface.height};
         const Color dockFillColor=themeSurfaceTint(Color{dockChrome.fill.r,
             dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a});
         const Color dockEdgeColor=themeEdgeTint(Color{dockChrome.edge.r,
