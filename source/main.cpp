@@ -2345,7 +2345,8 @@ void steamGridDbApplyCurrentCached() {
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
                         bool* nsAvailable=nullptr,std::uint32_t* nsError=nullptr,
-                        size_t* gameCount=nullptr,size_t* nroCount=nullptr);
+                        size_t* gameCount=nullptr,size_t* nroCount=nullptr,
+                        bool* snapshotStale=nullptr);
 
 void pumpSteamGridDbCacheCleanup() {
     if(steamGridDbStartupPruned||!sdMounted||!catalogueMutex)return;
@@ -2506,7 +2507,7 @@ bool publishCatalogue(const desknx::catalog::ScanResult& result,
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
                         bool* nsAvailable,std::uint32_t* nsError,
-                        size_t* gameCount,size_t* nroCount) {
+                        size_t* gameCount,size_t* nroCount,bool* snapshotStale) {
     if(catalogueMutex) SDL_LockMutex(catalogueMutex);
     ready=catalogueReady;
     complete=catalogueScanComplete;
@@ -2515,6 +2516,7 @@ void readCatalogueState(bool& ready,bool& complete,bool& truncated,
     if(nsError)*nsError=catalogueNsError;
     if(gameCount)*gameCount=catalogueGameCount;
     if(nroCount)*nroCount=catalogueNroCount;
+    if(snapshotStale)*snapshotStale=catalogueSnapshotStale;
     if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
 }
 void finishStaleCatalogueScan() {
@@ -7406,10 +7408,11 @@ void drawScreen() {
             SDL_AtomicGet(&nextendoLastSuccessTick));
         const Uint32 networkAge=lastNetworkSuccess==0
             ?0:SDL_GetTicks()-lastNetworkSuccess;
-        bool ready=false,complete=false,truncated=false,nsAvailable=false;
+        bool ready=false,complete=false,truncated=false,nsAvailable=false,catalogueStale=false;
         std::uint32_t nsError=0;
         size_t games=0,nros=0;
-        readCatalogueState(ready,complete,truncated,&nsAvailable,&nsError,&games,&nros);
+        readCatalogueState(ready,complete,truncated,&nsAvailable,&nsError,
+                           &games,&nros,&catalogueStale);
         const int failures=SDL_AtomicGet(&nextendoConsecutiveFailures);
         const bool networkReady=SDL_AtomicGet(&nextendoNetworkReady)!=0;
 
@@ -7474,7 +7477,9 @@ void drawScreen() {
             nsAvailable?"ONLINE":"OFFLINE",static_cast<unsigned int>(nsError),
             truncated?"YES":"NO");
         text(nsText,176,356,1,MUTED,580);
-        text("INCREMENTAL METADATA CACHE ACTIVE",176,382,1,BLUE,580);
+        text(catalogueStale?"LAST GOOD SNAPSHOT RETAINED - RESCAN REQUIRED":
+                             "INCREMENTAL METADATA CACHE ACTIVE",
+             176,382,1,catalogueStale?warnColor:BLUE,580);
 
         softCard(628,278,452,160,Color{23,34,49,255},Color{255,255,255,18});
         text("IMAGE / GPU CACHE",652,298,2,WHITE,1050);
