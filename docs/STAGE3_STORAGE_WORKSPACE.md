@@ -37,7 +37,24 @@ If layout publication fails after the marker has been published, the layout repl
 
 The active-marker-only path remains lightweight: callers that already built a validated marker can write it directly without copying or serializing the complete workspace vector.
 
-### Production integration
+### Runtime SD-loss safety
+
+The launcher probes `sdmc:/` from its existing low-priority storage-stats worker.
+One failed `statvfs` call is retried once after a short delay; two consecutive failures
+latch the current mount unavailable, advance the mount generation, invalidate future
+commit leases and make the UI stop reporting cached capacity as current. The SD presence
+flag is atomic, and control-plane state changes are serialized by the shared commit mutex.
+Diagnostics also receives a one-way availability latch so its background writer does not
+reopen files on a card that may have been replaced.
+
+This stage intentionally does **not** auto-remount the card. Catalogue, artwork/cache,
+font and other SD-backed workers do not yet all carry a mount epoch and cancellation
+contract. Reusing an `sdmc:` path after remount before those workers are quiesced could
+publish stale work onto a different card. After a confirmed loss, the current process
+therefore remains read/write-unavailable until restart. This is a conservative safety
+boundary, not full hot-plug recovery.
+
+## Production integration
 
 The standalone launcher in `source/main.cpp` now routes:
 - synchronous full-layout saves;
@@ -70,6 +87,7 @@ The new test is included in both native build and experimental HOME-backend work
 ## Explicit limitations
 
 - No physical Nintendo Switch / Atmosphère runtime test is claimed here.
+- Automatic SD remount is deliberately disabled until every SD-backed worker has a mount-generation, cancellation and quiescence contract.
 - The experimental HOME prototype is not the production HOME applet entry point; the project Makefile continues to build the root `source/main.cpp` production UI.
 - The legacy JSON `PersistenceStore` schema is not yet migrated to the canonical model. This change removes its use as an alternate workspace source in the prototype, but does not delete or automatically transform any JSON files.
 - Settings, recent history, favorites, calendar notes, catalogue caches, artwork caches and media assets still have their own persistence paths and lifecycle rules.

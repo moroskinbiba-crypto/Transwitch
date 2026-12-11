@@ -59,6 +59,7 @@
 #include "../include/desknx/InputOwnership.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <iterator>
 #include <array>
 #include <cctype>
@@ -147,7 +148,7 @@ std::string wallpaperPath, fontPath, iconPackPath, steamGridDbApiKey;
 std::string nextendoClientId;
 bool launcherSettingsSavePending=false;
 Uint32 launcherSettingsSaveDue=0;
-struct LauncherSettingsSaveJob { std::string contents; };
+struct LauncherSettingsSaveJob { std::string contents; std::uint64_t storageGeneration{0}; };
 enum class LauncherSettingsSaveStatus { Success, SdUnavailable, OpenFailed, WriteFailed, TempCommitFailed, PublishFailed, FinalCommitFailed };
 SDL_Thread* launcherSettingsSaveThread=nullptr;
 std::unique_ptr<LauncherSettingsSaveJob> activeLauncherSettingsSaveJob;
@@ -193,14 +194,20 @@ desknx::nextendo::GameCatalog nextendoGameCatalog;
 bool nextendoCatalogAvailable=false;
 std::string nextendoCatalogStatus="NOT CONFIGURED";
 desknx::nextendo::PopularGames nextendoPopularCache{};
-struct CatalogueScanRequest { bool forceRefresh; bool reinitializeNs; };
-const CatalogueScanRequest catalogueRefreshRequest{true, true};
+struct CatalogueScanRequest {
+    bool forceRefresh{false};
+    bool reinitializeNs{false};
+    std::uint64_t storageGeneration{0};
+};
+CatalogueScanRequest catalogueRefreshRequest{true, true, 0};
+CatalogueScanRequest catalogueInitialRequest{false, false, 0};
 #ifdef DESKNX_SYSTEM_APPLET
 SDL_Thread* heartbeatThread = nullptr;
 SDL_atomic_t heartbeatRunning{};
 SDL_atomic_t heartbeatError{};
 #endif
 bool catalogueReady = false, catalogueScanComplete = false, catalogueTruncated = false;
+bool catalogueSnapshotStale = false;
 bool catalogueNsAvailable = false;
 Uint32 catalogueNsError = 0;
 size_t catalogueGameCount = 0, catalogueNroCount = 0;
@@ -236,6 +243,7 @@ struct LayoutSaveJob {
     bool rewritePrimary{false};
     bool markerOnly{false};
     bool previousMarkerKnown{false};
+    std::uint64_t storageGeneration{0};
 };
 struct LayoutSaveOutcome {
     bool success{false};
@@ -275,6 +283,7 @@ struct AuxiliaryFileSaveJob {
 };
 struct AuxiliarySaveBatch {
     std::array<AuxiliaryFileSaveJob,AuxiliarySaveSlotCount> jobs{};
+    std::uint64_t storageGeneration{0};
     std::array<bool,AuxiliarySaveSlotCount> present{};
 };
 struct AuxiliarySaveOutcome {
@@ -400,6 +409,9 @@ SDL_mutex* storageStatsMutex=nullptr;
 SDL_atomic_t storageStatsStop{};
 uint64_t backgroundSdFreeBytes=0,backgroundSdTotalBytes=0;
 Uint64 backgroundStorageUpdatedAt=0,backgroundStorageMountGeneration=0;
+// The ControlPlane itself stays behind storageCommitMutex. Render code reads
+// this atomic generation mirror without blocking behind fsdevCommitDevice.
+std::atomic<std::uint64_t> storageMountGenerationSnapshot{0};
 bool backgroundStorageStatsAvailable=false;
 
 bool systemPcbTemperatureAvailable=false, systemSocTemperatureAvailable=false;
@@ -494,7 +506,8 @@ Uint32 lastWorkspaceTabTapTick=0;
 // locally through the applet power APIs, which are available to NROs too.
 bool powerMenu=false;
 s32 powerIndex=0;
-bool sdMounted=false, touchDragging=false;
+std::atomic<bool> sdMounted{false};
+bool touchDragging=false;
 std::string statusText="Y ADD   X EDIT   L3 TOOLS", lastLaunched="Nothing launched yet";
 Uint32 statusUntil=0;
 #ifdef DESKNX_SYSTEM_APPLET
@@ -655,33 +668,52 @@ void toggleQuickSetting(int index) {
         setStatus("APPLYING SYSTEM SETTING...",1200);
 }
 
-bool commitSdCard(const char* operation) {
-    if(!sdMounted || !gStorageControlPlane.mounted())return false;
-    // Without the platform mutex, the control plane cannot safely coordinate
-    // commit leases across SDL workers. Fail closed rather than race fsdev.
+bool commitSdCard(const char* operation,
+                  const std::uint64_t* expectedGeneration=nullptr) {
     if(!storageCommitMutex) {
         desknx::diag::Write("storage","commit_rejected",
             "operation=%s reason=commit_mutex_unavailable",
             operation?operation:"unknown");
         return false;
     }
+
     const Uint64 frequency=SDL_GetPerformanceFrequency();
     const Uint64 lockStarted=SDL_GetPerformanceCounter();
-    SDL_LockMutex(storageCommitMutex);
+    if(SDL_LockMutex(storageCommitMutex)!=0)return false;
     const Uint64 lockAcquired=SDL_GetPerformanceCounter();
 
-    const auto begin=gStorageControlPlane.beginCommit(SDL_GetTicks());
+    // Check state only after acquiring the same mutex used by the storage monitor.
+    if(!sdMounted.load(std::memory_order_acquire) ||
+       !gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+
+    const std::uint64_t activeGeneration=gStorageControlPlane.mountGeneration();
+    const auto begin=expectedGeneration
+        ?gStorageControlPlane.beginCommitForGeneration(SDL_GetTicks(),*expectedGeneration)
+        :gStorageControlPlane.beginCommit(SDL_GetTicks());
+    if(begin.status==desknx::storage::CommitBeginStatus::StaleGeneration) {
+        SDL_UnlockMutex(storageCommitMutex);
+        desknx::diag::Write("storage","commit_rejected",
+            "operation=%s reason=stale_generation expected=%llu actual=%llu",
+            operation?operation:"unknown",
+            static_cast<unsigned long long>(*expectedGeneration),
+            static_cast<unsigned long long>(activeGeneration));
+        return false;
+    }
     if(begin.status!=desknx::storage::CommitBeginStatus::Acquired) {
+        const auto failures=gStorageControlPlane.consecutiveFailures();
+        const auto retryAt=gStorageControlPlane.retryAt();
+        const auto generation=gStorageControlPlane.mountGeneration();
         SDL_UnlockMutex(storageCommitMutex);
         const char* reason=begin.status==desknx::storage::CommitBeginStatus::Unavailable
             ?"unavailable":begin.status==desknx::storage::CommitBeginStatus::Busy
             ?"busy":"backoff";
         desknx::diag::Write("storage","commit_deferred",
             "operation=%s reason=%s failures=%u retry_at=%u generation=%llu",
-            operation?operation:"unknown",reason,
-            gStorageControlPlane.consecutiveFailures(),
-            gStorageControlPlane.retryAt(),
-            static_cast<unsigned long long>(gStorageControlPlane.mountGeneration()));
+            operation?operation:"unknown",reason,failures,retryAt,
+            static_cast<unsigned long long>(generation));
         return false;
     }
 
@@ -689,12 +721,19 @@ bool commitSdCard(const char* operation) {
     const Uint64 commitFinished=SDL_GetPerformanceCounter();
     const auto finished=gStorageControlPlane.finishCommit(
         begin.lease,R_SUCCEEDED(rc),SDL_GetTicks());
+    // Copy every diagnostic field while holding the ControlPlane mutex.
+    const auto failures=gStorageControlPlane.consecutiveFailures();
+    const auto retryAt=gStorageControlPlane.retryAt();
+    const auto generation=gStorageControlPlane.mountGeneration();
     SDL_UnlockMutex(storageCommitMutex);
 
-    const double lockWaitMs=frequency>0?static_cast<double>(lockAcquired-lockStarted)*1000.0/static_cast<double>(frequency):0.0;
-    const double commitMs=frequency>0?static_cast<double>(commitFinished-lockAcquired)*1000.0/static_cast<double>(frequency):0.0;
+    const double lockWaitMs=frequency>0
+        ?static_cast<double>(lockAcquired-lockStarted)*1000.0/static_cast<double>(frequency):0.0;
+    const double commitMs=frequency>0
+        ?static_cast<double>(commitFinished-lockAcquired)*1000.0/static_cast<double>(frequency):0.0;
     if(lockWaitMs>=0.5||commitMs>=3.0)
-        desknx::diag::Write("storage","commit_timing","operation=%s mutex_wait_ms=%.3f commit_ms=%.3f",
+        desknx::diag::Write("storage","commit_timing",
+            "operation=%s mutex_wait_ms=%.3f commit_ms=%.3f",
             operation?operation:"unknown",lockWaitMs,commitMs);
 
     if(finished!=desknx::storage::CommitFinishStatus::Accepted) {
@@ -708,21 +747,55 @@ bool commitSdCard(const char* operation) {
     if(R_FAILED(rc)) {
         desknx::diag::Write("storage","commit_failed",
             "operation=%s rc=0x%08X failures=%u retry_delay_ms=%u retry_at=%u",
-            operation?operation:"unknown",static_cast<unsigned int>(rc),
-            gStorageControlPlane.consecutiveFailures(),
-            desknx::storage::ControlPlane::retryDelayMs(
-                gStorageControlPlane.consecutiveFailures()),
-            gStorageControlPlane.retryAt());
+            operation?operation:"unknown",static_cast<unsigned int>(rc),failures,
+            desknx::storage::ControlPlane::retryDelayMs(failures),retryAt);
         return false;
     }
     desknx::diag::Write("storage","commit_ok",
         "operation=%s generation=%llu",operation?operation:"unknown",
-        static_cast<unsigned long long>(gStorageControlPlane.mountGeneration()));
+        static_cast<unsigned long long>(generation));
     return true;
 }
 
 bool commitSdCardForPersistence(void*, const char* operation) {
     return commitSdCard(operation);
+}
+
+bool captureStorageGenerationEpoch(std::uint64_t& generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    generation=gStorageControlPlane.mountGeneration();
+    SDL_UnlockMutex(storageCommitMutex);
+    return true;
+}
+
+bool captureStorageGeneration(std::uint64_t& generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    const bool mounted=sdMounted.load(std::memory_order_acquire) &&
+        gStorageControlPlane.mounted();
+    generation=gStorageControlPlane.mountGeneration();
+    SDL_UnlockMutex(storageCommitMutex);
+    return mounted;
+}
+
+bool storageGenerationMatches(std::uint64_t generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    const bool matches=gStorageControlPlane.matchesGeneration(generation);
+    SDL_UnlockMutex(storageCommitMutex);
+    return matches;
+}
+
+bool storageGenerationIsCurrent(std::uint64_t generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    const bool current=sdMounted.load(std::memory_order_acquire) &&
+        gStorageControlPlane.mounted() &&
+        gStorageControlPlane.mountGeneration()==generation;
+    SDL_UnlockMutex(storageCommitMutex);
+    return current;
+}
+
+bool commitSdCardForGeneration(void* context, const char* operation) {
+    if(!context)return false;
+    return commitSdCard(operation,static_cast<const std::uint64_t*>(context));
 }
 
 const char* auxiliarySaveSlotName(AuxiliarySaveSlot slot) {
@@ -739,6 +812,7 @@ const char* auxiliarySaveSlotName(AuxiliarySaveSlot slot) {
 }
 
 bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
+                                const std::uint64_t* expectedGeneration,
                                 char* errorMessage,std::size_t errorCapacity) {
     auto fail=[&](const char* message) {
         if(errorMessage&&errorCapacity>0)
@@ -747,8 +821,10 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
         return false;
     };
     if(!sdMounted)return fail("SD CARD UNAVAILABLE");
+    if(expectedGeneration && !storageGenerationIsCurrent(*expectedGeneration))
+        return fail("SD CARD CHANGED; SAVE CANCELLED");
     if(job.commitOnly) {
-        if(!commitSdCard(job.publishCommitOperation.c_str()))
+        if(!commitSdCard(job.publishCommitOperation.c_str(),expectedGeneration))
             return fail(job.failureMessage.empty()
                 ?"BACKGROUND SD COMMIT FAILED":job.failureMessage.c_str());
         return true;
@@ -763,7 +839,9 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
     if(!job.copySourceToTemporary && job.obsoletePaths.empty()) {
         const auto status=desknx::persist::writeAtomically(
             job.temporaryPath.c_str(),job.targetPath.c_str(),job.backupPath.c_str(),
-            job.contents,commitSdCardForPersistence,nullptr,
+            job.contents,
+            expectedGeneration?commitSdCardForGeneration:commitSdCardForPersistence,
+            const_cast<std::uint64_t*>(expectedGeneration),
             job.tempCommitOperation.c_str(),job.publishCommitOperation.c_str(),
             true,true);
         if(status!=desknx::persist::WriteStatus::Success) {
@@ -816,10 +894,14 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
         return fail(job.failureMessage.empty()
             ?"BACKGROUND SAVE WRITE FAILED":job.failureMessage.c_str());
     }
-    if(!commitSdCard(job.tempCommitOperation.c_str())) {
+    if(!commitSdCard(job.tempCommitOperation.c_str(),expectedGeneration)) {
         std::remove(job.temporaryPath.c_str());
         return fail(job.failureMessage.empty()
             ?"BACKGROUND SD COMMIT FAILED":job.failureMessage.c_str());
+    }
+    if(expectedGeneration && !storageGenerationIsCurrent(*expectedGeneration)) {
+        std::remove(job.temporaryPath.c_str());
+        return fail("SD CARD CHANGED BEFORE SAVE PUBLISH");
     }
     const auto replaceStatus=desknx::safeio::replaceFilePreservingOnFailure(
         job.temporaryPath.c_str(),job.targetPath.c_str(),
@@ -829,9 +911,11 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
         return fail(job.failureMessage.empty()
             ?"BACKGROUND SAVE PUBLISH FAILED":job.failureMessage.c_str());
     }
+    if(expectedGeneration && !storageGenerationIsCurrent(*expectedGeneration))
+        return fail("SD CARD CHANGED AFTER SAVE PUBLISH; BACKUP KEPT");
     for(const auto& obsolete:job.obsoletePaths)
         if(obsolete!=job.targetPath)std::remove(obsolete.c_str());
-    if(!commitSdCard(job.publishCommitOperation.c_str()))
+    if(!commitSdCard(job.publishCommitOperation.c_str(),expectedGeneration))
         return fail(job.failureMessage.empty()
             ?"BACKGROUND PUBLISH COMMIT FAILED; BACKUP KEPT":job.failureMessage.c_str());
     return true;
@@ -844,7 +928,7 @@ int auxiliarySaveThreadMain(void* context) {
         for(std::size_t i=0;i<AuxiliarySaveSlotCount;++i) {
             if(!batch->present[i])continue;
             outcome.success[i]=writeAuxiliaryFileSnapshot(
-                batch->jobs[i],outcome.messages[i].data(),
+                batch->jobs[i],&batch->storageGeneration,outcome.messages[i].data(),
                 outcome.messages[i].size());
         }
     }
@@ -929,6 +1013,15 @@ void pumpAuxiliarySaves(bool waitForCompletion) {
         }
         if(!any)return;
 
+        if(!captureStorageGeneration(batch->storageGeneration)) {
+            for(std::size_t i=0;i<AuxiliarySaveSlotCount;++i) {
+                if(!batch->present[i]||pendingAuxiliarySaveValid[i])continue;
+                pendingAuxiliarySaveJobs[i]=std::move(batch->jobs[i]);
+                pendingAuxiliarySaveValid[i]=true;
+                pendingAuxiliarySaveDue[i]=SDL_GetTicks()+5000;
+            }
+            return;
+        }
         activeAuxiliarySaveBatch=std::move(batch);
         auxiliarySaveOutcome=AuxiliarySaveOutcome{};
         SDL_AtomicSet(&auxiliarySaveDone,0);
@@ -1012,19 +1105,29 @@ void outline(int x,int y,int w,int h,Color c) {
 }
 
 void applyThemePalette() {
-    const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    if(policy.flatSurfaces) {
-        BG={8,15,22,255}; THEME_TOP={9,19,28,255}; THEME_BOTTOM={8,15,22,255};
-        WHITE={246,248,252,255}; MUTED={151,170,184,255}; BLUE={91,177,210,255};
-        GREEN={112,190,154,255}; RED={221,118,108,255};
-    } else {
-        themeIndex=0;
-        BG={0,128,128,255}; THEME_TOP={0,0,128,255}; THEME_BOTTOM={0,0,128,255};
-        WHITE={0,0,0,255}; MUTED={64,64,64,255}; BLUE={0,0,128,255};
-        GREEN={0,128,0,255}; RED={128,0,0,255};
+    const int themeCount=static_cast<int>(desknx::ui::ThemeRegistry::count());
+    if(themeIndex<0||themeIndex>=themeCount)
+        themeIndex=desknx::ui::ThemeRegistry::legacyIndexFor(
+            desknx::ui::ThemeId::Windows98);
+    desknx::ui::ColorToken requestedAccent{0,0,0,0};
+    if(accentColorIndex>=0&&accentColorIndex<static_cast<int>(COLORS.size())) {
+        const Color selected=COLORS[static_cast<size_t>(accentColorIndex)];
+        requestedAccent={selected.r,selected.g,selected.b,selected.a};
     }
-    if(accentColorIndex>=0 && accentColorIndex<static_cast<int>(COLORS.size()))
-        BLUE=COLORS[static_cast<size_t>(accentColorIndex)];
+    const auto design=desknx::ui::CreateDesignSystem(themeIndex,requestedAccent);
+    const auto& colors=design.colors;
+    BG=Color{colors.canvas.r,colors.canvas.g,colors.canvas.b,colors.canvas.a};
+    THEME_TOP=Color{colors.canvasGradientStart.r,colors.canvasGradientStart.g,
+                    colors.canvasGradientStart.b,colors.canvasGradientStart.a};
+    THEME_BOTTOM=Color{colors.canvasGradientEnd.r,colors.canvasGradientEnd.g,
+                       colors.canvasGradientEnd.b,colors.canvasGradientEnd.a};
+    WHITE=Color{colors.textPrimary.r,colors.textPrimary.g,
+                colors.textPrimary.b,colors.textPrimary.a};
+    MUTED=Color{colors.textSecondary.r,colors.textSecondary.g,
+                colors.textSecondary.b,colors.textSecondary.a};
+    BLUE=Color{colors.accent.r,colors.accent.g,colors.accent.b,colors.accent.a};
+    GREEN=Color{colors.success.r,colors.success.g,colors.success.b,colors.success.a};
+    RED=Color{colors.danger.r,colors.danger.g,colors.danger.b,colors.danger.a};
 }
 
 // A low-amplitude pulse gives current focus a living highlight without
@@ -1087,7 +1190,7 @@ bool validateLauncherSettingsSnapshot(const std::string& contents,void*) {
 }
 
 LauncherSettingsSaveStatus writeLauncherSettingsSnapshot(
-    const std::string& contents);
+    const std::string& contents,const std::uint64_t* expectedGeneration=nullptr);
 
 void loadLauncherSettings() {
     gMotionController.setMode(desknx::ui::MotionMode::Reduced);
@@ -1259,12 +1362,17 @@ std::string serializeLauncherSettingsSnapshot() {
        <<"iconstyle="<<iconStyle<<"\n";
     return out.str();
 }
-LauncherSettingsSaveStatus writeLauncherSettingsSnapshot(const std::string& contents) {
-    if(!sdMounted)return LauncherSettingsSaveStatus::SdUnavailable;
+LauncherSettingsSaveStatus writeLauncherSettingsSnapshot(
+        const std::string& contents,const std::uint64_t* expectedGeneration) {
+    if(!sdMounted || (expectedGeneration &&
+       !storageGenerationIsCurrent(*expectedGeneration)))
+        return LauncherSettingsSaveStatus::SdUnavailable;
     mkdir("sdmc:/switch",0777);mkdir(CFG_DIR,0777);mkdir(MEDIA_ROOT,0777);
     const auto status=desknx::persist::writeAtomically(
         SETTINGS_TMP,SETTINGS_FILE,SETTINGS_BAK,contents,
-        commitSdCardForPersistence,nullptr,"settings-temp","settings-publish",
+        expectedGeneration?commitSdCardForGeneration:commitSdCardForPersistence,
+        const_cast<std::uint64_t*>(expectedGeneration),
+        "settings-temp","settings-publish",
         true,true);
     switch(status) {
         case desknx::persist::WriteStatus::Success:
@@ -1304,7 +1412,8 @@ bool saveLauncherSettings() {
 int launcherSettingsSaveThreadMain(void* context) {
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
     const auto* job=static_cast<const LauncherSettingsSaveJob*>(context);
-    launcherSettingsSaveOutcome=job?writeLauncherSettingsSnapshot(job->contents):LauncherSettingsSaveStatus::WriteFailed;
+    launcherSettingsSaveOutcome=job?writeLauncherSettingsSnapshot(
+        job->contents,&job->storageGeneration):LauncherSettingsSaveStatus::WriteFailed;
     SDL_AtomicSet(&launcherSettingsSaveDone,1);
     return 0;
 }
@@ -1326,8 +1435,16 @@ void pumpLauncherSettingsSave() {
     if(launcherSettingsSaveThread||!launcherSettingsSavePending||
        static_cast<Sint32>(SDL_GetTicks()-launcherSettingsSaveDue)<0)return;
     if(!sdMounted){reportLauncherSettingsSaveFailure(LauncherSettingsSaveStatus::SdUnavailable);launcherSettingsSaveDue=SDL_GetTicks()+5000;return;}
+    std::uint64_t storageGeneration=0;
+    if(!captureStorageGeneration(storageGeneration)) {
+        reportLauncherSettingsSaveFailure(LauncherSettingsSaveStatus::SdUnavailable);
+        launcherSettingsSaveDue=SDL_GetTicks()+5000;
+        return;
+    }
     auto job=std::make_unique<LauncherSettingsSaveJob>();
-    job->contents=serializeLauncherSettingsSnapshot();activeLauncherSettingsSaveJob=std::move(job);
+    job->contents=serializeLauncherSettingsSnapshot();
+    job->storageGeneration=storageGeneration;
+    activeLauncherSettingsSaveJob=std::move(job);
     launcherSettingsSaveOutcome=LauncherSettingsSaveStatus::Success;SDL_AtomicSet(&launcherSettingsSaveDone,0);
     launcherSettingsSavePending=false;
     launcherSettingsSaveThread=SDL_CreateThread(launcherSettingsSaveThreadMain,"DeskNX settings persistence",activeLauncherSettingsSaveJob.get());
@@ -1607,103 +1724,32 @@ void applyMediaPickerSelection(int index) {
     mediaPickerOpen=false;
 }
 
-void classicPanel(int x,int y,int w,int h,bool sunken,Color face);
-
 void roundRect(int x,int y,int w,int h,int radius,Color c) {
-    if(w<=0||h<=0) return;
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
-        const int maximum=std::max({static_cast<int>(c.r),static_cast<int>(c.g),
-                                    static_cast<int>(c.b)});
-        const int minimum=std::min({static_cast<int>(c.r),static_cast<int>(c.g),
-                                    static_cast<int>(c.b)});
-        const int luminance=(static_cast<int>(c.r)*3+
-            static_cast<int>(c.g)*6+static_cast<int>(c.b))/10;
-        const bool saturatedAccent=(maximum-minimum>=35)&&
-            ((c.r>c.g*1.25&&c.r>c.b*1.25)||
-             (c.g>c.r*1.25&&c.g>c.b*1.25)||
-             (c.b>c.r*1.25&&c.b>c.g*1.25));
-        if(w>=24&&h>=16&&c.a>=160&&luminance<112&&!saturatedAccent) {
-            classicPanel(x,y,w,h,true,Color{192,192,192,255});
-            return;
-        }
-    }
-    if(gVisualEngine.ready() &&
-       gVisualEngine.fillRoundedRect(
-           x,y,w,h,radius,SDL_Color{c.r,c.g,c.b,c.a}))
-        return;
-    // One consistent 10 px corner radius across cards, tiles, controls and modals.
-    const int r=std::max(0,std::min(UiCornerRadius,std::min(radius,std::min(w,h)/2)));
-    color(c);
-    if(r==0) {
-        SDL_Rect full{x,y,w,h};
-        SDL_RenderFillRect(renderer,&full);
-        return;
-    }
-    // Fill the centre with one SDL call and draw only the rounded corner bands.
-    // The previous implementation emitted one draw call for every row of each
-    // card and tile - hundreds of calls per frame on the home screen.
-    if(h>2*r) {
-        SDL_Rect middle{x,y+r,w,h-2*r};
-        SDL_RenderFillRect(renderer,&middle);
-    }
-    for(int row=0;row<r;++row) {
-        const double dy=static_cast<double>(r-row);
-        const int inset=static_cast<int>(std::ceil(r-std::sqrt(
-            std::max(0.0,static_cast<double>(r*r)-dy*dy))));
-        const int left=x+inset,right=x+w-inset-1;
-        SDL_RenderDrawLine(renderer,left,y+row,right,y+row);
-        SDL_RenderDrawLine(renderer,left,y+h-1-row,right,y+h-1-row);
-    }
+    if(w<=0||h<=0)return;
+    (void)gUiComponents.roundedRect(SDL_Rect{x,y,w,h},radius,
+        SDL_Color{c.r,c.g,c.b,c.a},UiCornerRadius);
 }
 Color themeSurfaceTint(Color source) {
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic)return source;
-    const Color target=Color{17,37,52,255};
-    const unsigned amount=22u;
-    const auto mix=[&](Uint8 from,Uint8 to){return static_cast<Uint8>((static_cast<unsigned>(from)*(255u-amount)+static_cast<unsigned>(to)*amount+127u)/255u);};
-    source.r=mix(source.r,target.r);source.g=mix(source.g,target.g);source.b=mix(source.b,target.b);return source;
+    const auto treated=gUiComponents.applyThemeColor(
+        desknx::ui::ThemeColorRole::SurfaceFill,
+        desknx::ui::ColorToken{source.r,source.g,source.b,source.a});
+    return Color{treated.r,treated.g,treated.b,treated.a};
 }
 Color themeEdgeTint(Color source) {
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic)return source;
-    const Color target=Color{116,166,194,255};
-    const unsigned amount=42u;
-    const auto mix=[&](Uint8 from,Uint8 to){return static_cast<Uint8>((static_cast<unsigned>(from)*(255u-amount)+static_cast<unsigned>(to)*amount+127u)/255u);};
-    source.r=mix(source.r,target.r);source.g=mix(source.g,target.g);source.b=mix(source.b,target.b);return source;
+    const auto treated=gUiComponents.applyThemeColor(
+        desknx::ui::ThemeColorRole::SurfaceEdge,
+        desknx::ui::ColorToken{source.r,source.g,source.b,source.a});
+    return Color{treated.r,treated.g,treated.b,treated.a};
 }
 void classicPanel(int x,int y,int w,int h,bool sunken=false,
                   Color face=Color{192,192,192,255}) {
     if(w<=0||h<=0)return;
-    const Color outerLight=sunken?Color{128,128,128,255}:Color{255,255,255,255};
-    const Color innerLight=sunken?Color{64,64,64,255}:Color{223,223,223,255};
-    const Color outerDark=sunken?Color{255,255,255,255}:Color{128,128,128,255};
-    const Color innerDark=sunken?Color{223,223,223,255}:Color{64,64,64,255};
-    const auto batch=[](const SDL_Rect* items,std::size_t count,Color color) {
-        if(count==0)return;
-        if(gVisualEngine.ready()&&gVisualEngine.fillRects(items,count,
-                SDL_Color{color.r,color.g,color.b,color.a}))return;
-        for(std::size_t i=0;i<count;++i)
-            rect(items[i].x,items[i].y,items[i].w,items[i].h,color);
-    };
-    rect(x,y,w,h,face);
-    const SDL_Rect outerLightRects[]={{x,y,w,1},{x,y,1,h}};
-    const SDL_Rect outerDarkRects[]={{x+w-1,y,1,h},{x,y+h-1,w,1}};
-    batch(outerLightRects,2,outerLight);
-    batch(outerDarkRects,2,outerDark);
-    if(w>3&&h>3) {
-        const SDL_Rect innerLightRects[]={{x+1,y+1,w-2,1},{x+1,y+1,1,h-2}};
-        const SDL_Rect innerDarkRects[]={{x+w-2,y+1,1,h-2},{x+1,y+h-2,w-2,1}};
-        batch(innerLightRects,2,innerLight);
-        batch(innerDarkRects,2,innerDark);
-    }
+    (void)gUiComponents.beveledSurface(SDL_Rect{x,y,w,h},sunken,
+        SDL_Color{face.r,face.g,face.b,face.a});
 }
 
 void softCard(int x,int y,int w,int h,Color fill,Color edge=Color{255,255,255,20}) {
     fill=themeSurfaceTint(fill);edge=themeEdgeTint(edge);
-    const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    if(policy.windowsClassic) {
-        (void)fill;(void)edge;
-        classicPanel(x,y,w,h,false,Color{192,192,192,255});
-        return;
-    }
     const SDL_Rect bounds{x,y,w,h};
     if(gUiComponents.surface(bounds,
         SDL_Color{fill.r,fill.g,fill.b,fill.a},
@@ -1722,10 +1768,6 @@ void modalCard(int x,int y,int w,int h,Color fill,
                Color edge=Color{255,255,255,24},bool dialog=false) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
-        softCard(x,y,w,h,fill,edge);
-        return;
-    }
     const SDL_Rect bounds{x,y,w,h};
     const SDL_Color fillColor{fill.r,fill.g,fill.b,fill.a};
     const SDL_Color edgeColor{edge.r,edge.g,edge.b,edge.a};
@@ -1739,10 +1781,6 @@ void sidePanelCard(int x,int y,int w,int h,Color fill,
                    Color edge=Color{255,255,255,20}) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
-        softCard(x,y,w,h,fill,edge);
-        return;
-    }
     const SDL_Rect bounds{x,y,w,h};
     const bool drawn=gUiComponents.sidePanelSurface(bounds,
         SDL_Color{fill.r,fill.g,fill.b,fill.a},
@@ -1754,17 +1792,6 @@ void uiButton(int x,int y,int w,int h,int radius,
               bool active=false,bool focused=false,Color accent=BLUE) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    const auto policy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    if(policy.windowsClassic) {
-        classicPanel(x,y,w,h,active,Color{192,192,192,255});
-        if(focused&&w>10&&h>10)
-            outline(x+4,y+4,w-8,h-8,Color{0,0,0,255});
-        return;
-    }
-    if(policy.flatSurfaces) {
-        radius=std::min(radius,gUiComponents.designSystem().layout.buttonRadius);
-        if(!active&&!focused) edge=Color{145,194,214,78};
-    }
     const SDL_Rect bounds{x,y,w,h};
     (void)gUiComponents.button(bounds,variant,
         desknx::ui::ButtonState{active,focused,false},
@@ -1892,15 +1919,15 @@ void textCentered(const std::string& value,int centerX,int y,int scale,
 
 void textRole(const std::string& value,int x,int y,
               desknx::ui::TextRole role,Color tint,int right=1260) {
-    text(value,x,y,desknx::ui::TypographyFor(role).fontScale,tint,right);
+    text(value,x,y,gUiComponents.typography(role).fontScale,tint,right);
 }
 void textCenteredRole(const std::string& value,int centerX,int y,
                       desknx::ui::TextRole role,Color tint,int left,int right) {
-    textCentered(value,centerX,y,desknx::ui::TypographyFor(role).fontScale,tint,left,right);
+    textCentered(value,centerX,y,gUiComponents.typography(role).fontScale,tint,left,right);
 }
 void textBlock(const std::string& value,int x,int y,
                desknx::ui::TextRole role,Color tint,int right=1260) {
-    const auto style=desknx::ui::TypographyFor(role);
+    const auto style=gUiComponents.typography(role);
     const std::string localized=desknx::i18n::translate(value,languageRussian);
     const int width=std::max(0,right-x);
     if(width==0||style.maxLines<=0)return;
@@ -2333,7 +2360,8 @@ void steamGridDbApplyCurrentCached() {
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
                         bool* nsAvailable=nullptr,std::uint32_t* nsError=nullptr,
-                        size_t* gameCount=nullptr,size_t* nroCount=nullptr);
+                        size_t* gameCount=nullptr,size_t* nroCount=nullptr,
+                        bool* snapshotStale=nullptr);
 
 void pumpSteamGridDbCacheCleanup() {
     if(steamGridDbStartupPruned||!sdMounted||!catalogueMutex)return;
@@ -2471,22 +2499,29 @@ void cycleCatalogueSort() {
     listIndex=0;listOffset=0;
     setStatus(std::string("SORT: ")+desknx::catalog_view::SortName(catalogueSort),1800);
 }
-void publishCatalogue(const desknx::catalog::ScanResult& result) {
+bool publishCatalogue(const desknx::catalog::ScanResult& result,
+                      const std::uint64_t* expectedGeneration=nullptr) {
     if(catalogueMutex) SDL_LockMutex(catalogueMutex);
+    if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
+        if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
+        return false;
+    }
     catalogue=result.items;
     ++catalogueRevision;
     catalogueTruncated=result.truncated;
     catalogueReady=!catalogue.empty()||result.complete;
     catalogueScanComplete=result.complete;
+    catalogueSnapshotStale=false;
     catalogueNsAvailable=result.nsAvailable;
     catalogueNsError=result.nsErrorCode;
     catalogueGameCount=result.gameCount;
     catalogueNroCount=result.nroCount;
     if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
+    return true;
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
                         bool* nsAvailable,std::uint32_t* nsError,
-                        size_t* gameCount,size_t* nroCount) {
+                        size_t* gameCount,size_t* nroCount,bool* snapshotStale) {
     if(catalogueMutex) SDL_LockMutex(catalogueMutex);
     ready=catalogueReady;
     complete=catalogueScanComplete;
@@ -2495,10 +2530,19 @@ void readCatalogueState(bool& ready,bool& complete,bool& truncated,
     if(nsError)*nsError=catalogueNsError;
     if(gameCount)*gameCount=catalogueGameCount;
     if(nroCount)*nroCount=catalogueNroCount;
+    if(snapshotStale)*snapshotStale=catalogueSnapshotStale;
     if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
 }
-void catalogueProgress(const desknx::catalog::ScanResult& snapshot, void*) {
-    publishCatalogue(snapshot);
+void finishStaleCatalogueScan() {
+    if(catalogueMutex)SDL_LockMutex(catalogueMutex);
+    catalogueScanComplete=true;
+    catalogueSnapshotStale=true;
+    if(catalogueMutex)SDL_UnlockMutex(catalogueMutex);
+}
+void catalogueProgress(const desknx::catalog::ScanResult& snapshot, void* context) {
+    const auto* request=static_cast<const CatalogueScanRequest*>(context);
+    if(request)(void)publishCatalogue(snapshot,&request->storageGeneration);
+    else (void)publishCatalogue(snapshot);
 }
 bool nextendoCancelRequested(void*) {
     return SDL_AtomicGet(&nextendoStop) != 0;
@@ -2520,8 +2564,13 @@ void publishNextendoCatalog(desknx::nextendo::GameCatalog&& catalog,
 }
 
 bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
-                              std::string& error) {
+                              std::string& error,
+                              const std::uint64_t* expectedGeneration=nullptr) {
     const char* paths[]={NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK};
+    if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
+        error="SD CARD CHANGED BEFORE CACHE LOAD";
+        return false;
+    }
     for(const char* path:paths) {
         struct stat st{};
         if(stat(path,&st)!=0||!S_ISREG(st.st_mode)||st.st_size<=0||
@@ -2531,8 +2580,16 @@ bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
         std::string envelope((std::istreambuf_iterator<char>(input)),
                              std::istreambuf_iterator<char>());
         if(input.bad()||envelope.size()!=static_cast<std::size_t>(st.st_size))continue;
+        if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
+            error="SD CARD CHANGED DURING CACHE READ";
+            return false;
+        }
         if(!desknx::nextendo::parseSignedGameCatalog(envelope,
             static_cast<std::int64_t>(std::time(nullptr)),catalog,error))continue;
+        if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
+            error="SD CARD CHANGED DURING CACHE VALIDATION";
+            return false;
+        }
         if(path!=NEXTENDO_CATALOG_FILE)
             setStatus("NEXTENDO CATALOG RESTORED FROM BACKUP",3000);
         return true;
@@ -2541,27 +2598,17 @@ bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
     return false;
 }
 
-bool saveNextendoCatalogCache(const std::string& envelope) {
-    if(!sdMounted||envelope.empty()||envelope.size()>512u*1024u)return false;
+bool saveNextendoCatalogCache(const std::string& envelope,
+                              std::uint64_t expectedGeneration) {
+    if(envelope.empty()||envelope.size()>512u*1024u||
+       !storageGenerationIsCurrent(expectedGeneration))return false;
     mkdir("sdmc:/switch",0777);
     mkdir(CFG_DIR,0777);
-    std::ofstream output(NEXTENDO_CATALOG_TMP,std::ios::binary|std::ios::trunc);
-    if(!output)return false;
-    output.write(envelope.data(),static_cast<std::streamsize>(envelope.size()));
-    output.flush();
-    const bool good=output.good();
-    output.close();
-    if(!good||!commitSdCard("nextendo-catalog-temp")) {
-        std::remove(NEXTENDO_CATALOG_TMP);
-        return false;
-    }
-    const auto result=desknx::safeio::replaceFilePreservingOnFailure(
-        NEXTENDO_CATALOG_TMP,NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK,true);
-    if(result!=desknx::safeio::ReplaceStatus::Success) {
-        std::remove(NEXTENDO_CATALOG_TMP);
-        return false;
-    }
-    return commitSdCard("nextendo-catalog-publish");
+    const auto status=desknx::persist::writeAtomically(
+        NEXTENDO_CATALOG_TMP,NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK,
+        envelope,commitSdCardForGeneration,&expectedGeneration,
+        "nextendo-catalog-temp","nextendo-catalog-publish",true,true);
+    return status==desknx::persist::WriteStatus::Success;
 }
 
 desknx::nextendo::VersionVerdict nextendoVersionVerdict(
@@ -2595,6 +2642,8 @@ std::string nextendoCatalogStatusText() {
 
 int nextendoThreadMain(void*) {
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    const std::uint64_t initialCacheGeneration=
+        storageMountGenerationSnapshot.load(std::memory_order_acquire);
     bool networkReady = false;
     unsigned int consecutiveFailures = 0;
     SDL_AtomicSet(&nextendoNetworkReady,0);
@@ -2608,9 +2657,12 @@ int nextendoThreadMain(void*) {
             catalogCacheLoaded=true;
             desknx::nextendo::GameCatalog cached;
             std::string cacheError;
-            if(loadNextendoCatalogCache(cached,cacheError)) {
+            if(loadNextendoCatalogCache(cached,cacheError,&initialCacheGeneration)) {
                 const std::int64_t expires=cached.expiresAt;
-                publishNextendoCatalog(std::move(cached),"sd-cache");
+                if(storageGenerationMatches(initialCacheGeneration))
+                    publishNextendoCatalog(std::move(cached),"sd-cache");
+                else
+                    cacheError="SD CARD CHANGED BEFORE CACHE PUBLISH";
                 const std::int64_t remaining=std::max<std::int64_t>(
                     60000,expires-static_cast<std::int64_t>(std::time(nullptr)));
                 nextCatalogAttempt=now+std::min<std::uint64_t>(
@@ -2698,7 +2750,9 @@ int nextendoThreadMain(void*) {
                         static_cast<std::int64_t>(std::time(nullptr)),catalog,parseError)) {
                         const std::int64_t expires=catalog.expiresAt;
                         publishNextendoCatalog(std::move(catalog),"network");
-                        if(!saveNextendoCatalogCache(envelope))
+                        std::uint64_t cacheGeneration=0;
+                        if(!captureStorageGeneration(cacheGeneration)||
+                           !saveNextendoCatalogCache(envelope,cacheGeneration))
                             desknx::diag::Write("nextendo_catalog","cache_save_failed",
                                 "verified_in_memory=1");
                         const std::int64_t remaining=std::max<std::int64_t>(
@@ -2792,7 +2846,18 @@ int catalogueThreadMain(void* context) {
     }
     desknx::diag::Write("catalogue", "thread_begin",
         "background scan started force_refresh=%d", forceRefresh ? 1 : 0);
-    const auto result = desknx::catalog::Scan(catalogueProgress,nullptr,forceRefresh);
+    const auto result = desknx::catalog::Scan(catalogueProgress,
+        const_cast<CatalogueScanRequest*>(request),forceRefresh);
+    const bool generationCurrent=request
+        ?publishCatalogue(result,&request->storageGeneration)
+        :publishCatalogue(result);
+    if(!generationCurrent) {
+        finishStaleCatalogueScan();
+        desknx::diag::Write("catalogue","stale_scan_discarded",
+            "captured_generation=%llu current_generation=%llu retained_previous_snapshot=1",
+            static_cast<unsigned long long>(request?request->storageGeneration:0),
+            static_cast<unsigned long long>(storageMountGenerationSnapshot.load(std::memory_order_acquire)));
+    }
     desknx::diag::Write("catalogue", "thread_end",
         "complete=%d games=%zu nros=%zu items=%zu ns_available=%d ns_error=0x%08X truncated=%d",
         result.complete ? 1 : 0, result.gameCount, result.nroCount, result.items.size(),
@@ -2835,9 +2900,11 @@ void restartCatalogueScan() {
     tileTitleWrapCache.clear();
     listIndex=0;
     listOffset=0;
+    if(!captureStorageGenerationEpoch(catalogueRefreshRequest.storageGeneration))
+        catalogueRefreshRequest.storageGeneration=
+            storageMountGenerationSnapshot.load(std::memory_order_acquire);
     catalogueThread=SDL_CreateThread(catalogueThreadMain,
-        "DeskNX catalogue refresh",
-        const_cast<CatalogueScanRequest*>(&catalogueRefreshRequest));
+        "DeskNX catalogue refresh",&catalogueRefreshRequest);
     if(!catalogueThread) {
         if(catalogueMutex) SDL_LockMutex(catalogueMutex);
         catalogueScanComplete=true;
@@ -3680,7 +3747,8 @@ bool writeActiveWorkspaceSnapshot(const LayoutSaveJob& job) {
     mkdir(CFG_DIR,0777);
     const auto status=desknx::workspace_storage::writeActiveWorkspaceBytes(
         desknx::workspace_storage::Paths{},job.activeWorkspaceState,
-        commitSdCardForPersistence,nullptr,
+        commitSdCardForGeneration,
+        const_cast<std::uint64_t*>(&job.storageGeneration),
         "active-workspace-temp","active-workspace-async-publish",false,true);
     return status==desknx::persist::WriteStatus::Success;
 }
@@ -3693,6 +3761,14 @@ int layoutSaveThreadMain(void* context) {
 
     if(!job) {
         std::snprintf(outcome.message,sizeof(outcome.message),"LAYOUT SAVE JOB MISSING");
+        layoutSaveOutcome=outcome;
+        SDL_AtomicSet(&layoutSaveDone,1);
+        return 0;
+    }
+
+    if(!storageGenerationIsCurrent(job->storageGeneration)) {
+        std::snprintf(outcome.message,sizeof(outcome.message),
+                      "SD CARD CHANGED; LAYOUT SAVE CANCELLED");
         layoutSaveOutcome=outcome;
         SDL_AtomicSet(&layoutSaveDone,1);
         return 0;
@@ -3749,7 +3825,8 @@ int layoutSaveThreadMain(void* context) {
         mkdir(CFG_DIR,0777);
         const auto writeResult=desknx::workspace_storage::writeSnapshotBytes(
             desknx::workspace_storage::Paths{},job->serializedLayout,
-            job->activeWorkspaceState,commitSdCardForPersistence,nullptr,
+            job->activeWorkspaceState,commitSdCardForGeneration,
+            &job->storageGeneration,
             "layout-async-temp","layout-async-publish");
         outcome.primaryWritten=writeResult.layoutPublished;
         outcome.markerWritten=writeResult.activeMarkerPublished;
@@ -3817,6 +3894,7 @@ bool startLayoutSaveSnapshot(bool markerOnly) {
     if(layoutSaveThread||activeLayoutSaveJob)return false;
 
     auto job=std::make_unique<LayoutSaveJob>();
+    if(!captureStorageGeneration(job->storageGeneration))return false;
     job->activeWorkspace=deskIndex;
     job->previousActiveMarker=persistedActiveWorkspaceMarker;
     job->previousMarkerKnown=activeWorkspaceMarkerKnown;
@@ -4104,23 +4182,93 @@ int storageStatsThreadMain(void*) {
     while(!SDL_AtomicGet(&storageStatsStop)) {
         const Uint64 now=SDL_GetTicks64();
         if(now>=nextUpdate) {
-            const Uint64 mountBefore=gStorageControlPlane.mountGeneration();
-            struct statvfs fs{};
-            uint64_t total=0,free=0;
-            bool available=false;
-            if(statvfs("sdmc:/",&fs)==0) {
-                const auto capacity=desknx::widgets::storage::calculateCapacity(
-                    static_cast<std::uint64_t>(fs.f_blocks),
-                    static_cast<std::uint64_t>(fs.f_bavail),
-                    static_cast<std::uint64_t>(fs.f_frsize));
-                available=capacity.available;
-                total=capacity.totalBytes;
-                free=capacity.freeBytes;
+            bool mounted=false;
+            Uint64 mountBefore=0;
+            if(storageCommitMutex && SDL_LockMutex(storageCommitMutex)==0) {
+                mounted=sdMounted.load(std::memory_order_acquire) &&
+                    gStorageControlPlane.mounted();
+                mountBefore=gStorageControlPlane.mountGeneration();
+                SDL_UnlockMutex(storageCommitMutex);
             }
-            const Uint64 mountGeneration=gStorageControlPlane.mountGeneration();
-            // The SD card may have been removed/reinserted while statvfs was
-            // running. Do not tag an old mount's result with the new generation.
-            available=available&&mountBefore==mountGeneration;
+
+            std::uint64_t total=0,free=0;
+            bool probeSucceeded=false;
+            unsigned failedProbes=0;
+            if(mounted) {
+                struct statvfs fs{};
+                if(statvfs("sdmc:/",&fs)==0) {
+                    const auto capacity=desknx::widgets::storage::calculateCapacity(
+                        static_cast<std::uint64_t>(fs.f_blocks),
+                        static_cast<std::uint64_t>(fs.f_bavail),
+                        static_cast<std::uint64_t>(fs.f_frsize));
+                    probeSucceeded=true;
+                    if(capacity.available) {
+                        total=capacity.totalBytes;
+                        free=capacity.freeBytes;
+                    }
+                } else {
+                    ++failedProbes;
+                    // Retry once after a short delay to filter a transient fsdev error.
+                    SDL_Delay(250);
+                    struct statvfs retryFs{};
+                    if(statvfs("sdmc:/",&retryFs)==0) {
+                        const auto capacity=desknx::widgets::storage::calculateCapacity(
+                            static_cast<std::uint64_t>(retryFs.f_blocks),
+                            static_cast<std::uint64_t>(retryFs.f_bavail),
+                            static_cast<std::uint64_t>(retryFs.f_frsize));
+                        probeSucceeded=true;
+                        if(capacity.available) {
+                            total=capacity.totalBytes;
+                            free=capacity.freeBytes;
+                        }
+                    } else {
+                        ++failedProbes;
+                    }
+                }
+            }
+
+            Uint64 mountGeneration=mountBefore;
+            bool stillMounted=false;
+            bool storageLost=false;
+            if(storageCommitMutex && SDL_LockMutex(storageCommitMutex)==0) {
+                const bool sameGeneration=
+                    mountBefore==gStorageControlPlane.mountGeneration();
+                if(mounted && sameGeneration && gStorageControlPlane.mounted()) {
+                    if(probeSucceeded) {
+                        (void)gStorageControlPlane.observeMountProbe(true);
+                    } else {
+                        for(unsigned i=0;i<failedProbes;++i) {
+                            if(gStorageControlPlane.observeMountProbe(false))
+                                storageLost=true;
+                        }
+                    }
+                }
+                mountGeneration=gStorageControlPlane.mountGeneration();
+                stillMounted=sdMounted.load(std::memory_order_acquire) &&
+                    gStorageControlPlane.mounted();
+                if(storageLost) {
+                    sdMounted.store(false,std::memory_order_release);
+                    stillMounted=false;
+                }
+                storageMountGenerationSnapshot.store(
+                    mountGeneration,std::memory_order_release);
+                SDL_UnlockMutex(storageCommitMutex);
+            }
+
+            if(storageLost) {
+                desknx::diag::Write("storage","sd_unavailable",
+                    "reason=two_consecutive_statvfs_failures generation=%llu recovery=restart_required",
+                    static_cast<unsigned long long>(mountGeneration));
+                // No auto-remount: not all SD-backed workers carry mount epochs yet.
+                desknx::diag::MarkStorageUnavailable();
+            }
+
+            const bool available=mounted && probeSucceeded && stillMounted &&
+                mountBefore==mountGeneration && total>0 && free<=total;
+            if(!available) {
+                total=0;
+                free=0;
+            }
             const Uint64 sampledAt=SDL_GetTicks64();
             if(storageStatsMutex)SDL_LockMutex(storageStatsMutex);
             backgroundSdTotalBytes=total;
@@ -4155,7 +4303,9 @@ void refreshStorageStats() {
     if(storageStatsMutex)SDL_UnlockMutex(storageStatsMutex);
 
     const Uint64 now=SDL_GetTicks64();
-    const bool sameMount=mountGeneration==gStorageControlPlane.mountGeneration();
+    const Uint64 currentMountGeneration=storageMountGenerationSnapshot.load(std::memory_order_acquire);
+    const bool sameMount=sdMounted.load(std::memory_order_acquire) &&
+        mountGeneration==currentMountGeneration;
     storageStatsAvailable=available&&sameMount&&sdTotalBytes>0&&sdFreeBytes<=sdTotalBytes;
     storageStatsFresh=storageStatsAvailable&&
         desknx::widgets::storage::freshAt(updatedAt,now,30000);
@@ -4329,14 +4479,18 @@ void drawTileIcon(const Tile&t,int x,int y,int size,bool highPriority=false) {
             outline(x,y,size,size,Color{255,255,255,64});return;
         }
     }
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic) {
+    const auto tileStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Tile,false,false);
+    if(tileStyle.bevel) {
         classicPanel(x,y,size,size,false,Color{192,192,192,255});
     } else {
         roundRect(x,y,size,size,std::max(8,size/5),c);
         roundRect(x+1,y+1,size-2,size-2,std::max(7,size/5-1),Color{255,255,255,18});
     }
+    const auto& textToken=gUiComponents.themeTokens().textPrimary;
+    const Color markColor{textToken.r,textToken.g,textToken.b,textToken.a};
     std::string mark=initials(t.title);int s=size>=70?3:2;int w=static_cast<int>(mark.size())*6*s-s;
-    text(mark,x+(size-w)/2,y+(size-7*s)/2,s,WHITE,x+size-2);
+    text(mark,x+(size-w)/2,y+(size-7*s)/2,s,markColor,x+size-2);
 }
 std::string utf8Prefix(const std::string& value,size_t maxChars) {
     size_t pos=0,count=0;
@@ -4436,7 +4590,9 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
     SDL_Texture* texture=gIconCache.get(
         tile,desknx::artwork::tileRenderPriority(selected));
     const auto mode=static_cast<desknx::artwork::FitMode>(workspace.artworkMode);
-    const int tileRadius=desknx::ui::ThemePolicyForIndex(themeIndex).windowsClassic?0:UiCornerRadius;
+    const auto tileStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Tile,false,false);
+    const int tileRadius=tileStyle.radius;
     const bool artworkDrawn=texture&&gTileRenderer.artworkImage(
         texture,viewport,mode,
         SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},tileRadius);
@@ -4511,26 +4667,34 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
     const bool artworkTile=t.kind==Kind::Game||t.kind==Kind::Nro;
     const Color fill=artworkTile&&selected
         ?Color{29,48,73,255}:Color{22,29,42,255};
-    const Color widgetFill=themeIndex==1&&t.kind!=Kind::Game&&t.kind!=Kind::Nro
-        ?Color{13,29,41,236}:fill;
+    const auto tileStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Tile,selected,selected);
+    const auto widgetStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Widget,selected,selected);
+    const auto widgetChrome=gUiComponents.chromeStyle(
+        desknx::ui::ThemeChromeRole::WidgetSurface,0,selected);
+    const Color widgetFill=artworkTile?fill:Color{widgetChrome.fill.r,
+        widgetChrome.fill.g,widgetChrome.fill.b,widgetChrome.fill.a};
     const Color widgetEdge=selected?Color{92,164,255,210}:Color{255,255,255,18};
-    const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
     if(artworkTile) {
-        const int tileRadius=themePolicy.windowsClassic?0:UiCornerRadius;
+        const int tileRadius=tileStyle.radius;
         (void)gTileRenderer.artworkFrame(r,
             SDL_Color{widgetFill.r,widgetFill.g,widgetFill.b,widgetFill.a},
             SDL_Color{widgetEdge.r,widgetEdge.g,widgetEdge.b,widgetEdge.a},
             SDL_Color{accent.r,accent.g,accent.b,accent.a},
-            selected&&!themePolicy.windowsClassic,surfaceOpacity,tileRadius);
-    } else if(themePolicy.windowsClassic) {
-        classicPanel(r.x,r.y,r.w,r.h,selected,Color{192,192,192,255});
-    } else if(!gUiComponents.widgetSurface(r,
-        SDL_Color{themeSurfaceTint(widgetFill).r,themeSurfaceTint(widgetFill).g,
-                  themeSurfaceTint(widgetFill).b,themeSurfaceTint(widgetFill).a},
-        SDL_Color{themeEdgeTint(widgetEdge).r,themeEdgeTint(widgetEdge).g,
-                  themeEdgeTint(widgetEdge).b,themeEdgeTint(widgetEdge).a},
-        SDL_Color{accent.r,accent.g,accent.b,accent.a},selected,surfaceOpacity)) {
-        softCard(r.x,r.y,r.w,r.h,widgetFill,widgetEdge);
+            tileStyle.focusGlow,surfaceOpacity,tileRadius);
+    } else {
+        const Color tintedWidgetFill=themeSurfaceTint(widgetFill);
+        const Color tintedWidgetEdge=themeEdgeTint(widgetEdge);
+        if(!gUiComponents.widgetSurface(r,
+            SDL_Color{tintedWidgetFill.r,tintedWidgetFill.g,
+                      tintedWidgetFill.b,tintedWidgetFill.a},
+            SDL_Color{tintedWidgetEdge.r,tintedWidgetEdge.g,
+                      tintedWidgetEdge.b,tintedWidgetEdge.a},
+            SDL_Color{accent.r,accent.g,accent.b,accent.a},
+            widgetStyle.focusGlow,surfaceOpacity)) {
+            softCard(r.x,r.y,r.w,r.h,widgetFill,widgetEdge);
+        }
     }
 
     if(artworkTile) {
@@ -5660,8 +5824,8 @@ void drawScreen() {
     gTileFocusProgress=gMotionController.sample(gTileFocusTransition,motionNow);
     diagnoseAndRestoreRendererFrameState("frame_begin");
     gVisualEngine.beginFrame();
-    gUiComponents.setDesignSystem(desknx::ui::CreateDesignSystem(
-        themeIndex,desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a}));
+    gUiComponents.setThemeModule(desknx::ui::ThemeRegistry::fromLegacyIndex(themeIndex),
+        desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a});
     const std::uint32_t screenState=
         (static_cast<std::uint32_t>(std::max(0,deskIndex))&0x0Fu) |
         (listOpen?1u<<4:0u) | (recentOpen?1u<<5:0u) |
@@ -5756,8 +5920,14 @@ void drawScreen() {
         THEME_TOP.r,THEME_TOP.g,THEME_TOP.b,THEME_TOP.a};
     const SDL_Color gradientBottom{
         THEME_BOTTOM.r,THEME_BOTTOM.g,THEME_BOTTOM.b,THEME_BOTTOM.a};
-    const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
-    if(themePolicy.windowsClassic||themePolicy.flatSurfaces) {
+    const auto& themeDesign=gUiComponents.designSystem();
+    const auto themeChrome=[&](desknx::ui::ThemeChromeRole role,
+                                int variant=0,bool active=false) {
+        return gUiComponents.chromeStyle(role,variant,active);
+    };
+    const auto backdropChrome=themeChrome(
+        desknx::ui::ThemeChromeRole::LauncherBackdrop);
+    if(backdropChrome.fullBleed) {
         rect(0,0,SW,SH,BG);
     } else if(!gVisualEngine.drawVerticalGradient(gradientTop,gradientBottom)) {
         // Keep a resilient fallback if surface/texture allocation fails.
@@ -5777,41 +5947,29 @@ void drawScreen() {
     else
         drawWallpaper();
 
-    // SOCOMA is a separate design system, not a palette variation: a
-    // translucent technical rail, layered glass surfaces and a modular desktop.
-    if(themePolicy.flatSurfaces) {
+    // Header geometry stays shared; only the semantic surface comes from the theme.
+    const auto headerChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderBand);
+    if(headerChrome.drawSurface) {
         const auto& layout=gUiComponents.designSystem().layout;
-        softCard(layout.unit*4,layout.unit*2,SW-layout.unit*8,
-                 layout.headerHeight,Color{8,20,31,164},
-                 Color{145,204,226,76});
-        rect(layout.unit*7,layout.unit*2+layout.headerHeight-2,
-             SW-layout.unit*14,1,Color{BLUE.r,BLUE.g,BLUE.b,118});
-    } else if(themePolicy.windowsClassic) {
-        classicPanel(8,8,SW-16,76,false,Color{192,192,192,255});
+        const int hx=headerChrome.bevel?8:layout.unit*4;
+        const int hy=headerChrome.bevel?8:layout.unit*2;
+        const int hw=headerChrome.bevel?SW-16:SW-layout.unit*8;
+        const int hh=headerChrome.bevel?76:layout.headerHeight;
+        if(headerChrome.bevel)
+            classicPanel(hx,hy,hw,hh,false,Color{headerChrome.fill.r,headerChrome.fill.g,
+                headerChrome.fill.b,headerChrome.fill.a});
+        else
+            softCard(hx,hy,hw,hh,
+                Color{headerChrome.fill.r,headerChrome.fill.g,headerChrome.fill.b,headerChrome.fill.a},
+                Color{headerChrome.edge.r,headerChrome.edge.g,headerChrome.edge.b,headerChrome.edge.a});
+        (void)gUiComponents.chromeAccentLine(SDL_Rect{hx,hy,hw,hh},headerChrome);
     }
-    // Theme changes affect paint only; header hit targets and controller
-    // mappings remain identical across both visual systems.
-    const Color headerSurface=themeIndex==1
-        ?Color{12,24,36,232}:Color{24,32,45,224};
-    const Color headerRailSurface=themeIndex==1
-        ?Color{12,24,36,static_cast<Uint8>(
-            (static_cast<unsigned int>(surfaceOpacity)*232u)/255u)}
-        :Color{24,32,45,static_cast<Uint8>(
-            (static_cast<unsigned int>(surfaceOpacity)*224u)/255u)};
-    if(themePolicy.windowsClassic) {
-        // The outer classic panel is the header chrome; do not stack a second
-        // full-width panel over it.
-    } else if(themePolicy.flatSurfaces) {
-        // The translucent SOCOMA band was painted above; controls share it.
-    } else if(headerStyle==0) {
-        softCard(56,16,1168,64,headerSurface,Color{255,255,255,28});
-    } else if(headerStyle==1) {
-        rect(0,0,SW,82,headerRailSurface);
-        rect(0,79,SW,2,BLUE);
-    }
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        softCard(10,12,44,56,Color{13,27,38,150},
-                 Color{128,190,214,92});
+    // Header layout and hit targets remain shared, while badge treatment is theme-owned.
+    const auto brandChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderBrand);
+    if(brandChrome.drawSurface) {
+        softCard(10,12,44,56,
+            Color{brandChrome.fill.r,brandChrome.fill.g,brandChrome.fill.b,brandChrome.fill.a},
+            Color{brandChrome.edge.r,brandChrome.edge.g,brandChrome.edge.b,brandChrome.edge.a});
         text("TX",19,22,2,BLUE,50);
         text("OS",19,47,1,MUTED,50);
     }
@@ -5825,37 +5983,24 @@ void drawScreen() {
         const auto bounds=HeaderLayout::toolButton(i);
         const auto& item=headerTools[i];
         const int x=bounds.x;
-        const Color activeColor=themeIndex==1?Color{35,75,94,255}:Color{48,82,124,255};
-        if(themePolicy.windowsClassic||
-           desknx::ui::ThemePolicyForIndex(themeIndex).squareButtons||headerStyle==0) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,13,
+        const auto toolChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderTool,
+            headerStyle,item.active);
+        if(toolChrome.drawSurface) {
+            const int visualHeight=toolChrome.visualHeight>0
+                ?toolChrome.visualHeight:bounds.height;
+            uiButton(bounds.x,bounds.y+toolChrome.visualOffsetY,
+                bounds.width,visualHeight,toolChrome.radius,
                 desknx::ui::ButtonVariant::Glass,
-                item.active?activeColor:Color{37,47,62,230},
-                Color{120,174,235,150},item.active,false,
-                BLUE);
-        } else if(headerStyle==1) {
-            if(item.active)uiButton(x,22,bounds.width,46,9,
-                desknx::ui::ButtonVariant::Solid,
-                Color{static_cast<Uint8>(activeColor.r/2),
-                      static_cast<Uint8>(activeColor.g/2),
-                      static_cast<Uint8>(activeColor.b/2),180},
-                Color{0,0,0,0},true,false,BLUE);
-            if(item.active)gUiComponents.divider(x,76,bounds.width,
-                SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
-        } else {
-            if(item.active)uiButton(x,22,bounds.width,46,14,
-                desknx::ui::ButtonVariant::Solid,
-                Color{static_cast<Uint8>(activeColor.r/2),
-                      static_cast<Uint8>(activeColor.g/2),
-                      static_cast<Uint8>(activeColor.b/2),130},
-                Color{0,0,0,0},true,false,BLUE);
-            if(item.active)gUiComponents.divider(x+18,72,bounds.width-36,
-                SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
+                Color{toolChrome.fill.r,toolChrome.fill.g,toolChrome.fill.b,toolChrome.fill.a},
+                Color{toolChrome.edge.r,toolChrome.edge.g,toolChrome.edge.b,toolChrome.edge.a},
+                item.active,false,BLUE);
         }
-        const Color toolIconColor=themePolicy.windowsClassic
-            ?Color{64,64,64,255}:(item.active?Color{255,255,255,255}:Color{204,214,228,255});
-        const Color toolTextColor=themePolicy.windowsClassic
-            ?Color{0,0,0,255}:(item.active?Color{255,255,255,255}:Color{179,191,207,255});
+        (void)gUiComponents.chromeAccentLine(
+            SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},toolChrome);
+        const Color toolIconColor{toolChrome.icon.r,toolChrome.icon.g,
+                                  toolChrome.icon.b,toolChrome.icon.a};
+        const Color toolTextColor{toolChrome.primaryText.r,toolChrome.primaryText.g,
+                                  toolChrome.primaryText.b,toolChrome.primaryText.a};
         drawSystemIcon(item.icon,x+12,bounds.y+7,24,toolIconColor);
         const int labelWidth=static_cast<int>(std::string(item.label).size())*6;
         text(item.label,x+std::max(5,(bounds.width-labelWidth)/2),bounds.y+32,1,
@@ -5868,10 +6013,20 @@ void drawScreen() {
         desknx::ui::ButtonVariant::Chip,Color{37,47,62,230},Color{255,255,255,24});
     text("...",overflow.x+11,overflow.y+18,2,WHITE,overflow.x+overflow.width-5);
     const auto profile=HeaderLayout::userProfileButton;
-    softCard(profile.x,profile.y,profile.width,profile.height,
-        Color{32,43,59,235},Color{255,255,255,24});
+    const auto profileChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderProfile);
+    if(profileChrome.bevel)
+        classicPanel(profile.x,profile.y,profile.width,profile.height,false,
+            Color{profileChrome.fill.r,profileChrome.fill.g,
+                  profileChrome.fill.b,profileChrome.fill.a});
+    else if(profileChrome.drawSurface)
+        softCard(profile.x,profile.y,profile.width,profile.height,
+            Color{profileChrome.fill.r,profileChrome.fill.g,
+                  profileChrome.fill.b,profileChrome.fill.a},
+            Color{profileChrome.edge.r,profileChrome.edge.g,
+                  profileChrome.edge.b,profileChrome.edge.a});
     drawSystemIcon(desknx::ui::IconId::User,profile.x+16,profile.y+10,27,
-        themePolicy.windowsClassic?Color{64,64,64,255}:Color{215,228,246,255});
+        Color{profileChrome.icon.r,profileChrome.icon.g,
+              profileChrome.icon.b,profileChrome.icon.a});
     text(selectedUserLabel,profile.x+56,profile.y+17,2,WHITE,profile.x+262);
 #ifdef DESKNX_SYSTEM_APPLET
     text("CHANGE",profile.x+284,profile.y+19,1,BLUE,profile.x+358);
@@ -5892,36 +6047,55 @@ void drawScreen() {
         clockBadge.x+146,clockBadge.y+19,1,battery>=20?GREEN:RED,
         clockBadge.x+clockBadge.width-5);
 
-    // SOCOMA uses a glass workspace frame; Windows 98 keeps its classic window.
-    if(themePolicy.flatSurfaces) {
-        const auto& layout=gUiComponents.designSystem().layout;
-        const SDL_Rect workspaceBounds{layout.pageInset,layout.workspaceTop,
-            SW-layout.pageInset*2,layout.workspaceHeight};
-        if(!gUiComponents.surface(workspaceBounds,
-            SDL_Color{6,14,21,158},SDL_Color{88,148,174,88},
-            layout.panelRadius,true,surfaceOpacity))
-            softCard(workspaceBounds.x,workspaceBounds.y,
-                workspaceBounds.w,workspaceBounds.h,
-                Color{6,14,21,158},Color{88,148,174,88});
-        rect(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,2,
-             Color{BLUE.r,BLUE.g,BLUE.b,136});
-    } else if(themePolicy.windowsClassic) {
-        classicPanel(56,96,1168,454,false,Color{192,192,192,255});
-        rect(58,98,1164,27,Color{0,0,128,255});
-        text("DeskNX - "+desks[static_cast<size_t>(deskIndex)].name,
-            76,107,2,Color{255,255,255,255},1050);
-
+    const auto workspaceChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceFrame);
+    const auto& workspaceLayout=gUiComponents.designSystem().layout;
+    const SDL_Rect workspaceBounds{workspaceLayout.pageInset,workspaceLayout.workspaceTop,
+        SW-workspaceLayout.pageInset*2,workspaceLayout.workspaceHeight};
+    if(workspaceChrome.bevel) {
+        classicPanel(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
+            false,Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
+                        workspaceChrome.fill.b,workspaceChrome.fill.a});
+    } else if(workspaceChrome.drawSurface) {
+        if(!gUiComponents.materialSurface(workspaceBounds,
+            SDL_Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
+                      workspaceChrome.fill.b,workspaceChrome.fill.a},
+            SDL_Color{workspaceChrome.edge.r,workspaceChrome.edge.g,
+                      workspaceChrome.edge.b,workspaceChrome.edge.a},
+            workspaceChrome.material,workspaceChrome.radius,true,surfaceOpacity))
+            softCard(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
+                Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
+                      workspaceChrome.fill.b,workspaceChrome.fill.a},
+                Color{workspaceChrome.edge.r,workspaceChrome.edge.g,
+                      workspaceChrome.edge.b,workspaceChrome.edge.a});
     } else {
-        softCard(56,96,1168,454,Color{25,35,49,186},Color{255,255,255,30});
+        softCard(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
+            Color{25,35,49,186},Color{255,255,255,30});
+    }
+    (void)gUiComponents.chromeAccentLine(workspaceBounds,workspaceChrome);
+    const auto titlebarChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceTitlebar);
+    if(titlebarChrome.drawSurface) {
+        const SDL_Rect titlebarBounds{workspaceBounds.x+2,workspaceBounds.y+2,
+            workspaceBounds.w-4,27};
+        rect(titlebarBounds.x,titlebarBounds.y,titlebarBounds.w,titlebarBounds.h,
+            Color{titlebarChrome.fill.r,titlebarChrome.fill.g,
+                  titlebarChrome.fill.b,titlebarChrome.fill.a});
+        text("DeskNX - "+desks[static_cast<size_t>(deskIndex)].name,
+            titlebarBounds.x+18,titlebarBounds.y+9,2,
+            Color{titlebarChrome.primaryText.r,titlebarChrome.primaryText.g,
+                  titlebarChrome.primaryText.b,titlebarChrome.primaryText.a},
+            titlebarBounds.x+titlebarBounds.w-18);
     }
     Workspace& d=desks[static_cast<size_t>(deskIndex)];
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).persistentWorkspaceGrid) {
+    const auto gridChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceGrid);
+    if(gridChrome.drawSurface) {
         text("WORKSPACE",76,107,1,BLUE,210);
         text(d.name,76,124,2,WHITE,310);
         text(std::to_string(d.tiles.size())+" ITEMS",1060,112,1,MUTED,1208);
+        const Color gridColor{gridChrome.fill.r,gridChrome.fill.g,
+                              gridChrome.fill.b,gridChrome.fill.a};
         for(int gy=0;gy<ROWS;++gy)for(int gx=0;gx<COLS;++gx) {
             const int px=LEFT+gx*(CW+GX),py=TOP+gy*(CH+GY);
-            outline(px+1,py+1,CW-2,CH-2,Color{36,61,73,95});
+            outline(px+1,py+1,CW-2,CH-2,gridColor);
         }
     }
     if(editing) {
@@ -5941,10 +6115,15 @@ void drawScreen() {
         }
         if(selectedX>=0&&selectedX<COLS&&selectedY>=0&&selectedY<ROWS&&itemAt(d,selectedX,selectedY)<0) {
             const int px=LEFT+selectedX*(CW+GX),py=TOP+selectedY*(CH+GY);
-            if(themePolicy.windowsClassic)
-                classicPanel(px+2,py+2,CW-4,CH-4,false,Color{192,192,192,255});
+            const auto emptyCellChrome=themeChrome(desknx::ui::ThemeChromeRole::EmptyCell);
+            if(emptyCellChrome.bevel)
+                classicPanel(px+2,py+2,CW-4,CH-4,false,
+                    Color{emptyCellChrome.fill.r,emptyCellChrome.fill.g,
+                          emptyCellChrome.fill.b,emptyCellChrome.fill.a});
             else
-                roundRect(px+2,py+2,CW-4,CH-4,16,Color{34,63,99,100});
+                roundRect(px+2,py+2,CW-4,CH-4,emptyCellChrome.radius,
+                    Color{emptyCellChrome.fill.r,emptyCellChrome.fill.g,
+                          emptyCellChrome.fill.b,emptyCellChrome.fill.a});
             outline(px+2,py+2,CW-4,CH-4,focusAccent());
             text("+",px+CW/2-4,py+CH/2-10,2,WHITE,px+CW-3);
         }
@@ -6018,52 +6197,57 @@ void drawScreen() {
                 button.x+button.width-6);
         }
     }
-    // Three dock treatments share the same geometry so touch hit targets and
-    // workspace switching never depend on the selected visual style.
+    // Dock shape and colors are theme data; geometry remains the shared hit-target contract.
     const int effectiveDockStyle=desknx::ui::WorkspaceDockStyleForTheme(themeIndex);
     const auto dockSurface=desknx::ui::WorkspaceDockLayout::surface(effectiveDockStyle);
-    if(themePolicy.windowsClassic) {
-        rect(0,620,SW,100,Color{192,192,192,255});
+    const auto dockBackdropChrome=themeChrome(desknx::ui::ThemeChromeRole::DockBackdrop);
+    const auto dockChrome=themeChrome(desknx::ui::ThemeChromeRole::DockSurface);
+    const SDL_Rect dockBounds{dockSurface.x,dockSurface.y,
+                              dockSurface.width,dockSurface.height};
+    if(dockBackdropChrome.fullBleed) {
+        rect(0,620,SW,100,Color{dockBackdropChrome.fill.r,dockBackdropChrome.fill.g,
+                                dockBackdropChrome.fill.b,dockBackdropChrome.fill.a});
         rect(0,620,SW,1,Color{255,255,255,255});
         rect(0,621,SW,2,Color{223,223,223,255});
-        classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-                     false,Color{192,192,192,255});
-    } else if(effectiveDockStyle==1) {
-        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{10,20,31,168},Color{110,170,194,88});
-        rect(dockSurface.x,dockSurface.y,dockSurface.width,2,
-             Color{BLUE.r,BLUE.g,BLUE.b,132});
-    } else if(effectiveDockStyle==2) {
-        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{13,24,36,226},Color{255,255,255,34});
-    } else {
-        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{18,26,39,242},Color{255,255,255,24});
     }
+    if(dockChrome.bevel)
+        classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
+            false,Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a});
+    else if(dockChrome.drawSurface) {
+        const Color dockFillColor=themeSurfaceTint(Color{dockChrome.fill.r,
+            dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a});
+        const Color dockEdgeColor=themeEdgeTint(Color{dockChrome.edge.r,
+            dockChrome.edge.g,dockChrome.edge.b,dockChrome.edge.a});
+        const SDL_Color dockFill{dockFillColor.r,dockFillColor.g,
+                                 dockFillColor.b,dockFillColor.a};
+        const SDL_Color dockEdge{dockEdgeColor.r,dockEdgeColor.g,
+                                 dockEdgeColor.b,dockEdgeColor.a};
+        if(!gUiComponents.materialSurface(dockBounds,dockFill,dockEdge,
+            dockChrome.material,dockChrome.radius,true,surfaceOpacity))
+            softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
+                Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a},
+                Color{dockChrome.edge.r,dockChrome.edge.g,dockChrome.edge.b,dockChrome.edge.a});
+    }
+    (void)gUiComponents.chromeAccentLine(dockBounds,dockChrome);
     const int deskStart=visibleStart();
     for(int slot=0;slot<VisibleDeskTabs&&deskStart+slot<static_cast<int>(desks.size());++slot) {
         const int index=deskStart+slot;
         const auto bounds=desknx::ui::WorkspaceDockLayout::tab(slot,effectiveDockStyle);
         const bool active=index==deskIndex;
-        if(effectiveDockStyle==1) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,8,
-                desknx::ui::ButtonVariant::Glass,
-                Color{static_cast<Uint8>(active?42:16),72,
-                      static_cast<Uint8>(active?96:40),
-                      static_cast<Uint8>(active?178:86)},
-                Color{116,177,200,static_cast<Uint8>(active?138:64)},
-                active,false,BLUE);
-            if(active)gUiComponents.divider(bounds.x+12,bounds.y+bounds.height+1,
-                bounds.width-24,SDL_Color{BLUE.r,BLUE.g,BLUE.b,196});
-        } else if(effectiveDockStyle==2) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,22,desknx::ui::ButtonVariant::Glass,
-                active?Color{51,89,112,210}:Color{255,255,255,12},Color{103,184,225,130},active);
-        } else {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,14,desknx::ui::ButtonVariant::Glass,
-                active?Color{53,91,139,255}:Color{34,43,58,235},Color{144,189,244,110},active);
-        }
+        const auto tabChrome=themeChrome(desknx::ui::ThemeChromeRole::DockTab,
+            effectiveDockStyle,active);
+        uiButton(bounds.x,bounds.y,bounds.width,bounds.height,tabChrome.radius,
+            desknx::ui::ButtonVariant::Glass,
+            Color{tabChrome.fill.r,tabChrome.fill.g,tabChrome.fill.b,tabChrome.fill.a},
+            Color{tabChrome.edge.r,tabChrome.edge.g,tabChrome.edge.b,tabChrome.edge.a},
+            active,false,BLUE);
+        (void)gUiComponents.chromeAccentLine(
+            SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},tabChrome);
         text(desks[static_cast<size_t>(index)].name,bounds.x+12,
-            bounds.y+(effectiveDockStyle==1?16:17),1,active?Color{255,255,255,255}:MUTED,bounds.x+bounds.width-8);
+            bounds.y+(effectiveDockStyle==1?16:17),1,
+            Color{tabChrome.primaryText.r,tabChrome.primaryText.g,
+                  tabChrome.primaryText.b,tabChrome.primaryText.a},
+            bounds.x+bounds.width-8);
     }
     const auto addWorkspace=desknx::ui::WorkspaceDockLayout::addButton;
     const bool canAddWorkspace=desks.size()<static_cast<size_t>(MAX_DESKS);
@@ -6119,31 +6303,66 @@ void drawScreen() {
     if(gSurfaceManager.contains(SurfaceId::Library)) {
 
         const int mx=110,my=70,mw=1060,mh=570;
+        const auto librarySurfaceChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibrarySurface);
         modalCard(mx,my,mw,mh,
-            themeIndex==1?Color{10,20,30,252}:Color{17,24,36,255},
-            themeIndex==1?Color{89,144,169,110}:Color{255,255,255,25});
-        if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-            softCard(mx+18,my+14,mw-36,88,Color{15,32,46,246},
-                     Color{100,157,181,68});
-            rect(mx+18,my+14,4,88,BLUE);
-            text("SOCOMA  /  APPLICATION CONTROL",mx+36,my+20,1,BLUE,mx+mw-30);
-            text("APP LIBRARY",mx+36,my+39,3,WHITE,mx+mw-24);
+            Color{librarySurfaceChrome.fill.r,librarySurfaceChrome.fill.g,
+                  librarySurfaceChrome.fill.b,librarySurfaceChrome.fill.a},
+            Color{librarySurfaceChrome.edge.r,librarySurfaceChrome.edge.g,
+                  librarySurfaceChrome.edge.b,librarySurfaceChrome.edge.a});
+        const auto libraryHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        if(libraryHeaderChrome.drawSurface) {
+            softCard(mx+18,my+14,mw-36,88,
+                Color{libraryHeaderChrome.fill.r,libraryHeaderChrome.fill.g,
+                      libraryHeaderChrome.fill.b,libraryHeaderChrome.fill.a},
+                Color{libraryHeaderChrome.edge.r,libraryHeaderChrome.edge.g,
+                      libraryHeaderChrome.edge.b,libraryHeaderChrome.edge.a});
+            rect(mx+18,my+14,4,88,
+                Color{libraryHeaderChrome.accent.r,libraryHeaderChrome.accent.g,
+                      libraryHeaderChrome.accent.b,libraryHeaderChrome.accent.a});
+            text("SOCOMA  /  APPLICATION CONTROL",mx+36,my+20,1,
+                Color{libraryHeaderChrome.accent.r,libraryHeaderChrome.accent.g,
+                      libraryHeaderChrome.accent.b,libraryHeaderChrome.accent.a},mx+mw-30);
+            text("APP LIBRARY",mx+36,my+39,3,
+                Color{libraryHeaderChrome.primaryText.r,libraryHeaderChrome.primaryText.g,
+                      libraryHeaderChrome.primaryText.b,libraryHeaderChrome.primaryText.a},
+                mx+mw-24);
         } else {
-            text("APP LIBRARY",mx+28,my+17,3,WHITE,mx+mw-24);
+            text("APP LIBRARY",mx+28,my+17,3,
+                Color{libraryHeaderChrome.primaryText.r,libraryHeaderChrome.primaryText.g,
+                      libraryHeaderChrome.primaryText.b,libraryHeaderChrome.primaryText.a},
+                mx+mw-24);
             text("Installed games, homebrew and system widgets",
-                 mx+30,my+43,1,MUTED,mx+mw-24);
+                 mx+30,my+43,1,
+                 Color{libraryHeaderChrome.secondaryText.r,
+                       libraryHeaderChrome.secondaryText.g,
+                       libraryHeaderChrome.secondaryText.b,
+                       libraryHeaderChrome.secondaryText.a},mx+mw-24);
         }
         const char* chipLabels[]={"Y  SEARCH","X  SORT","L/R  FILTER","-  CLEAR",
             "R STICK RESCAN","B  CLOSE","A  ADD"};
         for(int i=0;i<desknx::ui::LibraryToolbarLayout::ButtonCount;++i) {
             const auto chip=desknx::ui::LibraryToolbarLayout::button(i,themeIndex);
-            uiButton(chip.x,chip.y,chip.width,chip.height,themeIndex==1?7:9,
-                themeIndex==1?desknx::ui::ButtonVariant::Chip:
-                              desknx::ui::ButtonVariant::Solid,
-                themeIndex==1?Color{22,43,56,255}:Color{31,43,61,255},
-                Color{93,143,166,90},false,false,BLUE);
-            text(chipLabels[i],chip.x+7,chip.y+18,1,WHITE,
-                 chip.x+chip.width-5);
+            const auto chipChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+            const Color chipFill=themeSurfaceTint(Color{chipChrome.fill.r,
+                chipChrome.fill.g,chipChrome.fill.b,chipChrome.fill.a});
+            const Color chipEdge=themeEdgeTint(Color{chipChrome.edge.r,
+                chipChrome.edge.g,chipChrome.edge.b,chipChrome.edge.a});
+            (void)gUiComponents.button(
+                SDL_Rect{chip.x,chip.y,chip.width,chip.height},
+                desknx::ui::ButtonVariant::Chip,
+                desknx::ui::ButtonState{},
+                SDL_Color{chipFill.r,chipFill.g,chipFill.b,chipFill.a},
+                SDL_Color{chipEdge.r,chipEdge.g,chipEdge.b,chipEdge.a},
+                chipChrome.radius,
+                SDL_Color{chipChrome.accent.r,chipChrome.accent.g,
+                          chipChrome.accent.b,chipChrome.accent.a});
+            text(chipLabels[i],chip.x+7,chip.y+18,1,
+                Color{chipChrome.primaryText.r,chipChrome.primaryText.g,
+                      chipChrome.primaryText.b,chipChrome.primaryText.a},
+                chip.x+chip.width-5);
         }
         std::string viewLabel=std::string("FILTER: ")+
             desknx::catalog_view::FilterName(catalogueFilter)+"     SORT: "+
@@ -6156,17 +6375,47 @@ void drawScreen() {
                 static_cast<unsigned int>(catalogueNsErrorNow));
             viewLabel+=nsError;
         }
-        text(viewLabel,mx+28,my+(themeIndex==1?112:100),1,
-             BLUE,mx+mw-22);
-        if(themeIndex!=1)
-            text("SELECT AN APP TO SEE DETAILS",mx+28,my+114,1,MUTED,mx+760);
+        const int toolbarBottom=desknx::ui::LibraryToolbarLayout::button(
+            0,themeIndex).y+desknx::ui::LibraryToolbarLayout::ButtonHeight;
+        const int statusY=toolbarBottom+4;
+        const Color libraryAccent{libraryHeaderChrome.accent.r,
+            libraryHeaderChrome.accent.g,libraryHeaderChrome.accent.b,
+            libraryHeaderChrome.accent.a};
+        text(viewLabel,mx+28,statusY,1,libraryAccent,mx+mw-22);
+        if(!libraryHeaderChrome.drawSurface)
+            text("SELECT AN APP TO SEE DETAILS",mx+28,my+114,1,
+                 Color{libraryHeaderChrome.secondaryText.r,
+                       libraryHeaderChrome.secondaryText.g,
+                       libraryHeaderChrome.secondaryText.b,
+                       libraryHeaderChrome.secondaryText.a},mx+760);
         if(available.empty()) { listIndex=0; listOffset=0; }
         else {
             listIndex=std::max(0,std::min(listIndex,static_cast<int>(available.size())-1));
             listOffset=desknx::library_grid::offsetForSelection(
                 listIndex,static_cast<int>(available.size()));
         }
-        roundRect(mx+20,my+122,744,398,16,Color{13,19,29,255});
+        const auto libraryListChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryListSurface);
+        const SDL_Rect libraryListBounds{mx+20,my+122,744,398};
+        if(libraryListChrome.bevel) {
+            classicPanel(libraryListBounds.x,libraryListBounds.y,
+                libraryListBounds.w,libraryListBounds.h,false,
+                Color{libraryListChrome.fill.r,libraryListChrome.fill.g,
+                      libraryListChrome.fill.b,libraryListChrome.fill.a});
+        } else if(libraryListChrome.drawSurface) {
+            if(!gUiComponents.materialSurface(libraryListBounds,
+                SDL_Color{libraryListChrome.fill.r,libraryListChrome.fill.g,
+                          libraryListChrome.fill.b,libraryListChrome.fill.a},
+                SDL_Color{libraryListChrome.edge.r,libraryListChrome.edge.g,
+                          libraryListChrome.edge.b,libraryListChrome.edge.a},
+                libraryListChrome.material,libraryListChrome.radius,true,
+                surfaceOpacity))
+                roundRect(libraryListBounds.x,libraryListBounds.y,
+                    libraryListBounds.w,libraryListBounds.h,
+                    libraryListChrome.radius,
+                    Color{libraryListChrome.fill.r,libraryListChrome.fill.g,
+                          libraryListChrome.fill.b,libraryListChrome.fill.a});
+        }
         if(!catalogCompleteNow&&available.empty()) {
             text("PREPARING YOUR LIBRARY",mx+42,my+150,2,WHITE,mx+720);
             text("The first scan reads installed apps and SD-card homebrew.",
@@ -6227,6 +6476,10 @@ void drawScreen() {
                     const bool artworkCandidate=candidate.kind==Kind::Game||
                         candidate.kind==Kind::Nro;
                     if(artworkCandidate) {
+                        const auto cardStyle=gUiComponents.componentStyle(
+                            desknx::ui::ThemeComponentRole::Tile,
+                            selectedCard,selectedCard);
+                        const int cardRadius=cardStyle.radius;
                         const Color accent=COLORS[static_cast<size_t>(candidate.color)%
                             COLORS.size()];
                         const Color cardFill=selectedCard
@@ -6238,7 +6491,7 @@ void drawScreen() {
                             SDL_Color{cardFill.r,cardFill.g,cardFill.b,cardFill.a},
                             SDL_Color{cardEdge.r,cardEdge.g,cardEdge.b,cardEdge.a},
                             SDL_Color{accent.r,accent.g,accent.b,accent.a},
-                            selectedCard,surfaceOpacity,UiCornerRadius);
+                            cardStyle.focusGlow,surfaceOpacity,cardRadius);
                         const SDL_Rect viewport{x+1,y+1,cardW-2,cardH-2};
                         SDL_Texture* cover=gIconCache.get(
                             iconTile,desknx::artwork::tileRenderPriority(selectedCard));
@@ -6247,15 +6500,15 @@ void drawScreen() {
                         const bool coverDrawn=cover&&gTileRenderer.artworkImage(
                             cover,viewport,desknx::artwork::FitMode::Cover,
                             SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},
-                            UiCornerRadius);
+                            cardRadius);
                         if(!coverDrawn)
                             drawTileIcon(iconTile,x+(cardW-58)/2,y+12,58,selectedCard);
 
                         const auto labelMetrics=desknx::ui::TileRenderer::labelLayout(
-                            viewport.w,viewport.h,true,UiCornerRadius);
+                            viewport.w,viewport.h,true,cardRadius);
                         const auto& titleLines=cachedTileTitleLines(candidate.title,
                             static_cast<size_t>(labelMetrics.maxCharacters));
-                        (void)gTileRenderer.labelScrim(viewport,true,224,UiCornerRadius);
+                        (void)gTileRenderer.labelScrim(viewport,true,224,cardRadius);
                         textCentered(titleLines[0],x+cardW/2,
                             y+cardH-labelMetrics.stripHeight+
                                 labelMetrics.firstLineOffset,
@@ -6286,7 +6539,7 @@ void drawScreen() {
                                 x+cardW-30,y+14,16,
                                 favorite?Color{255,207,112,255}:Color{183,197,215,230});
                         }
-                        (void)gTileRenderer.maskRoundedCorners(viewport,UiCornerRadius,
+                        (void)gTileRenderer.maskRoundedCorners(viewport,cardRadius,
                             SDL_Color{cardFill.r,cardFill.g,cardFill.b,cardFill.a});
                         if(selectedCard)drawSelectionFrame(x,y,cardW,cardH,focusAccent());
                     } else {
@@ -6302,7 +6555,13 @@ void drawScreen() {
                 }
             }
         }
-        sidePanelCard(mx+780,my+110,252,438,Color{22,31,45,255},Color{255,255,255,18});
+        const auto libraryDetailChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryDetailSurface);
+        sidePanelCard(mx+780,my+110,252,438,
+            Color{libraryDetailChrome.fill.r,libraryDetailChrome.fill.g,
+                  libraryDetailChrome.fill.b,libraryDetailChrome.fill.a},
+            Color{libraryDetailChrome.edge.r,libraryDetailChrome.edge.g,
+                  libraryDetailChrome.edge.b,libraryDetailChrome.edge.a});
         if(!available.empty()) {
             const Candidate& selected=available[static_cast<size_t>(
                 std::max(0,std::min(listIndex,static_cast<int>(available.size())-1)))];
@@ -6879,18 +7138,37 @@ void drawScreen() {
             const auto& item=tools[index];
             const auto bounds=ToolLayout::card(index);
             const bool selected=systemMenuIndex==index;
-            softCard(bounds.x,bounds.y,bounds.width,bounds.height,
-                selected?Color{34,63,98,255}:Color{23,32,46,255},
-                selected?Color{91,157,238,115}:Color{255,255,255,18});
-            roundRect(bounds.x+12,bounds.y+14,54,54,16,
-                selected?Color{54,108,171,255}:Color{38,51,71,255});
-            drawSystemIcon(item.icon,bounds.x+23,bounds.y+25,32,Color{255,255,255,255});
-            text(item.title,bounds.x+76,bounds.y+22,1,WHITE,bounds.x+bounds.width-10);
-            text(item.subtitle,bounds.x+14,bounds.y+90,1,MUTED,bounds.x+bounds.width-10);
+            const auto cardChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuCard,0,selected);
+            const auto badgeChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuIconBadge,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+                cardChrome,surfaceOpacity);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x+12,bounds.y+14,54,54},
+                badgeChrome,surfaceOpacity);
+            drawSystemIcon(item.icon,bounds.x+23,bounds.y+25,32,
+                Color{badgeChrome.icon.r,badgeChrome.icon.g,
+                      badgeChrome.icon.b,badgeChrome.icon.a});
+            text(item.title,bounds.x+76,bounds.y+22,1,
+                Color{cardChrome.primaryText.r,cardChrome.primaryText.g,
+                      cardChrome.primaryText.b,cardChrome.primaryText.a},
+                bounds.x+bounds.width-10);
+            text(item.subtitle,bounds.x+14,bounds.y+90,1,
+                Color{cardChrome.secondaryText.r,cardChrome.secondaryText.g,
+                      cardChrome.secondaryText.b,cardChrome.secondaryText.a},
+                bounds.x+bounds.width-10);
         }
         const auto back=ToolLayout::backButton;
-        roundRect(back.x,back.y,back.width,back.height,10,Color{54,57,66,255});
-        text(languageRussian?"B НАЗАД":"B BACK",back.x+14,back.y+14,1,WHITE,back.x+back.width-6);
+        const auto backChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},backChrome,surfaceOpacity);
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+14,back.y+14,1,
+            Color{backChrome.primaryText.r,backChrome.primaryText.g,
+                  backChrome.primaryText.b,backChrome.primaryText.a},
+            back.x+back.width-6);
         text(languageRussian?"L3 ИНСТРУМЕНТЫ     A ВЫБРАТЬ     КАСАНИЕ — ОТКРЫТЬ":
              "L3 OPEN TOOLS     A SELECT     TOUCH A CARD",
              148,568,1,BLUE,1120);
@@ -6913,9 +7191,14 @@ void drawScreen() {
         text(languageRussian?"КАТЕГОРИИ НАСТРОЕК":"SETTINGS CATEGORIES",
             246,112,1,MUTED,890);
         const auto back=SettingsLayout::backButton;
-        roundRect(back.x,back.y,back.width,back.height,11,Color{48,59,76,255});
-        text(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+17,1,WHITE,
-             back.x+back.width-8);
+        const auto backChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},backChrome,surfaceOpacity);
+        text(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+17,1,
+            Color{backChrome.primaryText.r,backChrome.primaryText.g,
+                  backChrome.primaryText.b,backChrome.primaryText.a},
+            back.x+back.width-8);
 
         const char* categoryNamesRu[]={"ОФОРМЛЕНИЕ","РАБОЧИЕ СТОЛЫ","БИБЛИОТЕКА","СИСТЕМА"};
         const char* categoryNamesEn[]={"APPEARANCE","WORKSPACES","LIBRARY","SYSTEM"};
@@ -6930,17 +7213,25 @@ void drawScreen() {
         for(int index=0;index<SettingsLayout::CategoryCount;++index) {
             const auto bounds=SettingsLayout::categoryTab(index);
             const bool selected=index==category;
-            softCard(bounds.x,bounds.y,bounds.width,bounds.height,
-                selected?Color{36,65,101,255}:Color{22,32,46,220},
-                selected?Color{91,157,238,140}:Color{255,255,255,18});
-            if(selected)outline(bounds.x+2,bounds.y+2,bounds.width-4,bounds.height-4,BLUE);
+            const auto categoryChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsCategory,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+                categoryChrome,surfaceOpacity);
+            const Color categoryIcon{categoryChrome.icon.r,categoryChrome.icon.g,
+                categoryChrome.icon.b,categoryChrome.icon.a};
+            const Color categoryPrimary{categoryChrome.primaryText.r,
+                categoryChrome.primaryText.g,categoryChrome.primaryText.b,
+                categoryChrome.primaryText.a};
+            const Color categorySecondary{categoryChrome.secondaryText.r,
+                categoryChrome.secondaryText.g,categoryChrome.secondaryText.b,
+                categoryChrome.secondaryText.a};
             drawSystemIcon(categoryIcons[index],bounds.x+12,bounds.y+20,30,
-                selected?Color{255,255,255,255}:MUTED);
+                categoryIcon);
             text(languageRussian?categoryNamesRu[index]:categoryNamesEn[index],
-                bounds.x+52,bounds.y+14,1,
-                selected?Color{255,255,255,255}:MUTED,bounds.x+bounds.width-8);
+                bounds.x+52,bounds.y+14,1,categoryPrimary,bounds.x+bounds.width-8);
             text(languageRussian?categoryHintsRu[index]:categoryHintsEn[index],
-                bounds.x+52,bounds.y+39,1,MUTED,bounds.x+bounds.width-8);
+                bounds.x+52,bounds.y+39,1,categorySecondary,bounds.x+bounds.width-8);
         }
 
         const char* categoryDescriptionsRu[]={
@@ -7014,12 +7305,12 @@ void drawScreen() {
                     :iconStylesEn[static_cast<std::size_t>(iconStyle)];
                 case 13:return languageRussian?"ОТКРЫТЬ":"OPEN";
                 case 14:return languageRussian
-                    ?(themePolicy.windowsClassic?"КЛАССИЧЕСКАЯ":"ТЕХНИЧЕСКАЯ")
-                    :(themePolicy.windowsClassic?"CLASSIC CHROME":"TECHNICAL RAIL");
+                    ?(themeDesign.classicChrome?"КЛАССИЧЕСКАЯ":"ТЕХНИЧЕСКАЯ")
+                    :(themeDesign.classicChrome?"CLASSIC CHROME":"TECHNICAL RAIL");
                 case 15:return languageRussian
-                    ?(themePolicy.windowsClassic?"КЛАССИЧЕСКАЯ":"СЕГМЕНТИРОВАННЫЙ")
-                    :(themePolicy.windowsClassic?"CLASSIC TASKBAR":"SEGMENTED DOCK");
-                case 16:return themePolicy.windowsClassic
+                    ?(themeDesign.classicChrome?"КЛАССИЧЕСКАЯ":"СЕГМЕНТИРОВАННЫЙ")
+                    :(themeDesign.classicChrome?"CLASSIC TASKBAR":"SEGMENTED DOCK");
+                case 16:return themeDesign.classicChrome
                     ?(languageRussian?"ФИКСИРОВАНО":"FIXED")
                     :std::to_string(surfaceOpacity*100/255)+"%";
                 case 17:return selectionStyleName(selectionStyle);
@@ -7042,27 +7333,37 @@ void drawScreen() {
             const auto bounds=SettingsLayout::row(row);
             const bool selected=local==selectedLocal;
             const bool themeOwned=(setting==14||setting==15||
-                (setting==16&&themePolicy.windowsClassic));
+                (setting==16&&themeDesign.classicChrome));
             const bool destructive=setting==10;
-            if(selected)roundRect(bounds.x,bounds.y,bounds.width,bounds.height,10,
-                Color{35,61,93,255});
-            else softCard(bounds.x,bounds.y,bounds.width,bounds.height,
-                Color{23,33,48,190},Color{255,255,255,10});
-            if(destructive) {
-                roundRect(bounds.x+2,bounds.y+2,4,bounds.height-4,2,
-                    Color{220,77,76,255});
-            }
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+                rowChrome,surfaceOpacity);
+            const auto& themeColors=gUiComponents.themeTokens();
+            const Color danger{themeColors.danger.r,themeColors.danger.g,
+                themeColors.danger.b,themeColors.danger.a};
+            const Color rowPrimary{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                rowChrome.primaryText.b,rowChrome.primaryText.a};
+            const Color rowSecondary{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                rowChrome.secondaryText.b,rowChrome.secondaryText.a};
+            const Color rowAccent{rowChrome.accent.r,rowChrome.accent.g,
+                rowChrome.accent.b,rowChrome.accent.a};
+            if(destructive)
+                roundRect(bounds.x+2,bounds.y+2,4,bounds.height-4,2,danger);
             text(languageRussian?actionsRu[setting]:actionsEn[setting],
                 bounds.x+16,bounds.y+14,1,
-                destructive?Color{255,151,145,255}:
-                    (selected?Color{255,255,255,255}:MUTED),bounds.x+284);
+                destructive?danger:rowPrimary,bounds.x+284);
             const std::string value=valueForSetting(setting);
             text(value,bounds.x+302,bounds.y+15,1,
-                destructive?Color{255,151,145,255}:
-                    (themeOwned?MUTED:(selected?BLUE:Color{190,204,220,255})),
+                destructive?danger:(themeOwned?rowSecondary:
+                    (selected?rowAccent:rowPrimary)),
                 SettingsLayout::ValueTextRight);
-            if(setting==19)
-                text(">",1002,bounds.y+13,2,BLUE,1028);
+            if(setting==19) {
+                const auto& accent=rowChrome.accent;
+                text(">",1002,bounds.y+13,2,
+                    Color{accent.r,accent.g,accent.b,accent.a},1028);
+            }
             if(SettingsLayout::hasCarousel(setting,themeIndex)) {
                 const auto previous=SettingsLayout::decrementButton(row);
                 const auto next=SettingsLayout::incrementButton(row);
@@ -7119,10 +7420,11 @@ void drawScreen() {
             SDL_AtomicGet(&nextendoLastSuccessTick));
         const Uint32 networkAge=lastNetworkSuccess==0
             ?0:SDL_GetTicks()-lastNetworkSuccess;
-        bool ready=false,complete=false,truncated=false,nsAvailable=false;
+        bool ready=false,complete=false,truncated=false,nsAvailable=false,catalogueStale=false;
         std::uint32_t nsError=0;
         size_t games=0,nros=0;
-        readCatalogueState(ready,complete,truncated,&nsAvailable,&nsError,&games,&nros);
+        readCatalogueState(ready,complete,truncated,&nsAvailable,&nsError,
+                           &games,&nros,&catalogueStale);
         const int failures=SDL_AtomicGet(&nextendoConsecutiveFailures);
         const bool networkReady=SDL_AtomicGet(&nextendoNetworkReady)!=0;
 
@@ -7187,7 +7489,9 @@ void drawScreen() {
             nsAvailable?"ONLINE":"OFFLINE",static_cast<unsigned int>(nsError),
             truncated?"YES":"NO");
         text(nsText,176,356,1,MUTED,580);
-        text("INCREMENTAL METADATA CACHE ACTIVE",176,382,1,BLUE,580);
+        text(catalogueStale?"LAST GOOD SNAPSHOT RETAINED - RESCAN REQUIRED":
+                             "INCREMENTAL METADATA CACHE ACTIVE",
+             176,382,1,catalogueStale?warnColor:BLUE,580);
 
         softCard(628,278,452,160,Color{23,34,49,255},Color{255,255,255,18});
         text("IMAGE / GPU CACHE",652,298,2,WHITE,1050);
@@ -8547,7 +8851,7 @@ void adjustAppSettingsRow(int action,int direction) {
             setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
             return;
         case 16: {
-            if(themeIndex==0) {
+            if(!gUiComponents.designSystem().glassSurfaces) {
                 setStatus(languageRussian
                     ? "В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ"
                     : "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
@@ -8663,7 +8967,7 @@ void activateAppSettings(int action) {
                     setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
                     break;
                 case 16: {
-                    if(themeIndex==0) {
+                    if(!gUiComponents.designSystem().glassSurfaces) {
                         setStatus(languageRussian?"В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ":
                             "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
                         break;
@@ -10520,8 +10824,10 @@ int main(int,char**) {
             sdMounted = probeSdRoot();
     }
 
-    gStorageControlPlane.setMounted(sdMounted);
-    desknx::diag::Initialize(sdMounted);
+    gStorageControlPlane.setMounted(sdMounted.load(std::memory_order_acquire));
+    storageMountGenerationSnapshot.store(
+        gStorageControlPlane.mountGeneration(),std::memory_order_release);
+    desknx::diag::Initialize(sdMounted.load(std::memory_order_acquire));
 #ifdef DESKNX_SYSTEM_APPLET
     constexpr const char* buildMode = "system-applet";
 #else
@@ -10532,7 +10838,7 @@ int main(int,char**) {
         "mode=%s applet_type=%u application_mode=%d sd_mounted=%d sd_pre_mounted=%d sd_probe_errno=%d sd_mount_rc=0x%08X",
         buildMode, static_cast<unsigned int>(appletType),
         appletType == AppletType_Application ? 1 : 0,
-        sdMounted ? 1 : 0, sdWasAlreadyMounted ? 1 : 0,
+        sdMounted.load(std::memory_order_acquire) ? 1 : 0, sdWasAlreadyMounted ? 1 : 0,
         sdProbeErrno, static_cast<unsigned int>(sdMountRc));
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)!=0){
         desknx::diag::Write("startup", "sdl_init_failed", "error=%s", SDL_GetError());
@@ -10568,8 +10874,8 @@ int main(int,char**) {
         desknx::diag::Write("visual","engine_init_failed","fallback=direct_sdl_primitives");
     gUiComponents.bind(&gVisualEngine,renderer);
     gTileRenderer.bind(&gVisualEngine,&gUiComponents,renderer);
-    gUiComponents.setDesignSystem(desknx::ui::CreateDesignSystem(
-        themeIndex,desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a}));
+    gUiComponents.setThemeModule(desknx::ui::ThemeRegistry::fromLegacyIndex(themeIndex),
+        desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a});
     const auto& visualProfile=gVisualEngine.rendererProfile();
     desknx::diag::Write("visual","renderer_profile",
         "name=%s flags=0x%08X accelerated=%d software=%d vsync=%d target_textures=%d max_texture=%dx%d",
@@ -10772,13 +11078,20 @@ int main(int,char**) {
         storageStatsThread=SDL_CreateThread(storageStatsThreadMain,"DeskNX storage stats",nullptr);
     if(!storageStatsThread)
         desknx::diag::Write("storage","stats_thread_create_failed","storage widget will show unavailable values");
-    catalogueThread=SDL_CreateThread(catalogueThreadMain,"DeskNX catalogue",nullptr);
+    if(!captureStorageGenerationEpoch(catalogueInitialRequest.storageGeneration))
+        catalogueInitialRequest.storageGeneration=
+            storageMountGenerationSnapshot.load(std::memory_order_acquire);
+    catalogueThread=SDL_CreateThread(catalogueThreadMain,
+        "DeskNX catalogue",&catalogueInitialRequest);
     nextendoThread=SDL_CreateThread(nextendoThreadMain,"Nextendo online counts",nullptr);
     if(!nextendoThread)desknx::diag::Write("nextendo","thread_create_failed","online counts disabled");
     if(!catalogueThread){
         desknx::diag::Write("catalogue", "thread_create_failed", "fallback= synchronous_scan");
         setStatus("BACKGROUND SCAN UNAVAILABLE",3000);
-        publishCatalogue(desknx::catalog::Scan());
+        const auto startupCatalogue=desknx::catalog::Scan();
+        if(!publishCatalogue(startupCatalogue,
+            &catalogueInitialRequest.storageGeneration))
+            finishStaleCatalogueScan();
     }
     if(!consoleUsersLoaded) loadConsoleUsers();
     Uint32 previousFrameTick = SDL_GetTicks();
@@ -11079,7 +11392,7 @@ int main(int,char**) {
 
     const bool shouldSaveAtExit =
         desknx::persistence::shouldSaveLayoutOnShutdown(
-            sdMounted,layoutSaveBlocked,!desks.empty(),
+            sdMounted.load(std::memory_order_acquire),layoutSaveBlocked,!desks.empty(),
             layoutLoaded,defaultLayoutPending,layoutUserModified);
     bool finalLayoutSaveOk = true;
     if(shouldSaveAtExit) finalLayoutSaveOk=saveLayout();

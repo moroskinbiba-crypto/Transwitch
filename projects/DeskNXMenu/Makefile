@@ -33,6 +33,7 @@ include $(LIBNX)/switch_rules
 TARGET      := DeskNXMenu
 BUILD       := build
 SOURCES     := ../../source ./source
+THEME_DIRS  := ../../source/themes ../../source/themes/Windows98 ../../source/themes/SOCOMA
 INCLUDES    := ../../include ../../projects/common/include
 APP_TITLE   := DeskNX
 APP_AUTHOR  := DeskNX contributors
@@ -61,15 +62,17 @@ export OUTPUT := $(CURDIR)/$(TARGET)
 export TOPDIR := $(CURDIR)
 export APP_JSON := $(CURDIR)/DeskNXMenu.json
 export OUTDIR := $(CURDIR)/../../SdOut/switch/DeskNX/bin/Menu
-export VPATH := $(foreach dir,$(SOURCES),$(abspath $(CURDIR)/$(dir)))
+export VPATH := $(foreach dir,$(SOURCES),$(abspath $(CURDIR)/$(dir))) \
+                $(foreach dir,$(THEME_DIRS),$(abspath $(CURDIR)/$(dir)))
 export DEPSDIR := $(CURDIR)/$(BUILD)
 MENU_CPPFILES := $(filter-out main.cpp,$(notdir $(wildcard ./source/*.cpp)))
 COMMON_CPPFILES := $(notdir $(wildcard ../../source/*.cpp))
+THEME_CPPFILES := $(foreach dir,$(THEME_DIRS),$(notdir $(wildcard $(dir)/*.cpp)))
 # source/main.cpp is the full HOME UI: it owns MenuReady, heartbeat, IPC,
 # catalogue, input, workspace persistence and game/NRO launch requests.
 # The smaller projects/DeskNXMenu/source/main.cpp is a prototype and must not
 # be linked as a second entry point or used instead of the system UI.
-CPPFILES := $(COMMON_CPPFILES) $(MENU_CPPFILES)
+CPPFILES := $(COMMON_CPPFILES) $(THEME_CPPFILES) $(MENU_CPPFILES)
 CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 SFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
 ifeq ($(strip $(CPPFILES)),)

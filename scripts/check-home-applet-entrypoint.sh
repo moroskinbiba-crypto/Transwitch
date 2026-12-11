@@ -12,8 +12,10 @@ grep -Fq 'MENU_CPPFILES := $(filter-out main.cpp,' "$makefile" ||
   fail "the prototype menu main.cpp must be excluded"
 grep -Fq 'COMMON_CPPFILES := $(notdir $(wildcard ../../source/*.cpp))' "$makefile" ||
   fail "shared production sources must include source/main.cpp"
-grep -Fq 'CPPFILES := $(COMMON_CPPFILES) $(MENU_CPPFILES)' "$makefile" ||
-  fail "production entry point must take precedence in the source list"
+grep -Fq 'THEME_CPPFILES := $(foreach dir,$(THEME_DIRS),$(notdir $(wildcard $(dir)/*.cpp)))' "$makefile" ||
+  fail "statically linked theme modules must be enumerated separately"
+grep -Fq 'CPPFILES := $(COMMON_CPPFILES) $(THEME_CPPFILES) $(MENU_CPPFILES)' "$makefile" ||
+  fail "production entry point must precede theme and prototype sources"
 
 for symbol in 'DESKNX_SYSTEM_APPLET' 'SendMenuReady' 'SendHeartbeat' \
               'SendLaunchTitle' 'SendLaunchHomebrew' 'heartbeatThreadMain' \

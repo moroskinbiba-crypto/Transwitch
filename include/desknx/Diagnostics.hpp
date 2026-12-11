@@ -19,6 +19,7 @@
 namespace desknx::diag {
 namespace detail {
 inline bool gReady = false;
+inline SDL_atomic_t gStorageAvailable{};
 inline bool gAsyncWriterAttempted = false;
 inline bool gStop = false;
 inline SDL_mutex* gQueueMutex = nullptr;
@@ -63,6 +64,7 @@ inline void rotateLog() {
 }
 
 inline bool openWriterFile() {
+    if (SDL_AtomicGet(&gStorageAvailable)==0) return false;
     if (gFile) return true;
     ensureDirectory();
     struct stat st{};
@@ -77,7 +79,7 @@ inline bool openWriterFile() {
 }
 
 inline void writeRecord(const Record& record) {
-    if (!gFile || record.length == 0) return;
+    if (SDL_AtomicGet(&gStorageAvailable)==0 || !gFile || record.length == 0) return;
     if (gCurrentBytes + static_cast<long>(record.length) > MaxLogBytes) {
         rotateLog();
         (void)openWriterFile();
@@ -117,7 +119,7 @@ inline Record makeRecord(const char* area, const char* event,
 
 inline void writeSynchronously(const Record& record) {
     // Used only during the short startup window before SDL's writer is started.
-    if (record.length == 0) return;
+    if (SDL_AtomicGet(&gStorageAvailable)==0 || record.length == 0) return;
     ensureDirectory();
     struct stat st{};
     if (stat(File, &st) == 0 && st.st_size > MaxLogBytes) {
@@ -190,6 +192,7 @@ inline int SDLCALL writerMain(void*) {
 } // namespace detail
 
 inline void Initialize(bool sdMounted) {
+    SDL_AtomicSet(&detail::gStorageAvailable,sdMounted?1:0);
     detail::gReady = sdMounted;
     detail::gAsyncWriterAttempted = false;
     detail::gStop = false;
@@ -215,7 +218,8 @@ inline void Initialize(bool sdMounted) {
 }
 
 inline bool StartAsyncWriter() {
-    if (!detail::gReady || detail::gWriterThread) return false;
+    if (!detail::gReady || SDL_AtomicGet(&detail::gStorageAvailable)==0 ||
+        detail::gWriterThread) return false;
     detail::gAsyncWriterAttempted = true;
     detail::gQueueMutex = SDL_CreateMutex();
     detail::gQueueCondition = SDL_CreateCond();
@@ -241,8 +245,14 @@ inline bool StartAsyncWriter() {
     return true;
 }
 
+inline void MarkStorageUnavailable() noexcept {
+    // One-way latch for this process. Never redirect a writer to a card that
+    // may have been removed and replaced while other workers still hold paths.
+    SDL_AtomicSet(&detail::gStorageAvailable,0);
+}
+
 inline void Write(const char* area, const char* event, const char* format, ...) {
-    if (!detail::gReady) return;
+    if (!detail::gReady || SDL_AtomicGet(&detail::gStorageAvailable)==0) return;
     va_list args;
     va_start(args, format);
     const detail::Record record =
@@ -272,6 +282,7 @@ inline void Write(const char* area, const char* event, const char* format, ...) 
 inline void ShutdownAsyncWriter() {
     if (!detail::gWriterThread) {
         detail::gReady = false;
+        SDL_AtomicSet(&detail::gStorageAvailable,0);
         return;
     }
     SDL_LockMutex(detail::gQueueMutex);
@@ -285,5 +296,6 @@ inline void ShutdownAsyncWriter() {
     detail::gQueueCondition = nullptr;
     detail::gQueueMutex = nullptr;
     detail::gReady = false;
+    SDL_AtomicSet(&detail::gStorageAvailable,0);
 }
 } // namespace desknx::diag
