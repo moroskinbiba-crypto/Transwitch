@@ -2501,12 +2501,28 @@ void cycleCatalogueSort() {
 }
 bool publishCatalogue(const desknx::catalog::ScanResult& result,
                       const std::uint64_t* expectedGeneration=nullptr) {
-    if(catalogueMutex) SDL_LockMutex(catalogueMutex);
-    if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
-        if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
+    if(!catalogueMutex)return false;
+    // Prepare the potentially large vector copy before taking either lock. The
+    // publication critical section then performs only a constant-time swap.
+    std::vector<Candidate> nextCatalogue=result.items;
+    // Lock order is storageCommitMutex -> catalogueMutex. Keep this order for
+    // any future code needing both locks; never acquire storage while holding
+    // catalogueMutex. The mount mutex stays held through the snapshot swap.
+    const bool generationGuarded=expectedGeneration!=nullptr;
+    bool storageLocked=false;
+    if(generationGuarded) {
+        if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+        storageLocked=true;
+        if(!gStorageControlPlane.matchesGeneration(*expectedGeneration)) {
+            SDL_UnlockMutex(storageCommitMutex);
+            return false;
+        }
+    }
+    if(SDL_LockMutex(catalogueMutex)!=0) {
+        if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
         return false;
     }
-    catalogue=result.items;
+    catalogue.swap(nextCatalogue);
     ++catalogueRevision;
     catalogueTruncated=result.truncated;
     catalogueReady=!catalogue.empty()||result.complete;
@@ -2516,7 +2532,8 @@ bool publishCatalogue(const desknx::catalog::ScanResult& result,
     catalogueNsError=result.nsErrorCode;
     catalogueGameCount=result.gameCount;
     catalogueNroCount=result.nroCount;
-    if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
+    SDL_UnlockMutex(catalogueMutex);
+    if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
     return true;
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
@@ -2548,19 +2565,39 @@ bool nextendoCancelRequested(void*) {
     return SDL_AtomicGet(&nextendoStop) != 0;
 }
 
-void publishNextendoCatalog(desknx::nextendo::GameCatalog&& catalog,
-                            const char* source) {
+bool publishNextendoCatalog(desknx::nextendo::GameCatalog&& catalog,
+                            const char* source,
+                            const std::uint64_t* expectedGeneration=nullptr) {
     const std::uint64_t revision=catalog.revision;
     const std::size_t count=catalog.games.size();
-    if(!nextendoMutex)return;
-    SDL_LockMutex(nextendoMutex);
+    if(!nextendoMutex)return false;
+
+    // Cache snapshots are SD-owned: validate and publish while holding the
+    // mount lock so a remount cannot slip between the final check and swap.
+    // Lock order is storageCommitMutex -> nextendoMutex.
+    const bool generationGuarded=expectedGeneration!=nullptr;
+    bool storageLocked=false;
+    if(generationGuarded) {
+        if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+        storageLocked=true;
+        if(!gStorageControlPlane.matchesGeneration(*expectedGeneration)) {
+            SDL_UnlockMutex(storageCommitMutex);
+            return false;
+        }
+    }
+    if(SDL_LockMutex(nextendoMutex)!=0) {
+        if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
     nextendoGameCatalog=std::move(catalog);
     nextendoCatalogAvailable=true;
     nextendoCatalogStatus="VERIFIED";
     SDL_UnlockMutex(nextendoMutex);
+    if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
     desknx::diag::Write("nextendo_catalog","verified",
         "source=%s revision=%llu titles=%zu",source,
         static_cast<unsigned long long>(revision),count);
+    return true;
 }
 
 bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
@@ -2659,9 +2696,8 @@ int nextendoThreadMain(void*) {
             std::string cacheError;
             if(loadNextendoCatalogCache(cached,cacheError,&initialCacheGeneration)) {
                 const std::int64_t expires=cached.expiresAt;
-                if(storageGenerationMatches(initialCacheGeneration))
-                    publishNextendoCatalog(std::move(cached),"sd-cache");
-                else
+                if(!publishNextendoCatalog(std::move(cached),"sd-cache",
+                    &initialCacheGeneration))
                     cacheError="SD CARD CHANGED BEFORE CACHE PUBLISH";
                 const std::int64_t remaining=std::max<std::int64_t>(
                     60000,expires-static_cast<std::int64_t>(std::time(nullptr)));
