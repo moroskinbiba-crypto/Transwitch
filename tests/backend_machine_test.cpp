@@ -454,6 +454,14 @@ int main() {
         assert(r.feed(Event::MenuClosed, 500) == 1);
         assert(r.has(ActionKind::LaunchDeferredHb));
     }
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(0);
+        r.m.OnMenuReady(100);
+        const char rootNro[] = "sdmc:/.nro";
+        r.m.RequestLaunchHomebrew(rootNro, sizeof(rootNro) - 1);
+        assert(r.m.hasDeferredHb());
+    }
 
     // --- A newer Return/Close intent cancels an older deferred game/homebrew launch.
     {
