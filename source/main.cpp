@@ -148,7 +148,7 @@ std::string wallpaperPath, fontPath, iconPackPath, steamGridDbApiKey;
 std::string nextendoClientId;
 bool launcherSettingsSavePending=false;
 Uint32 launcherSettingsSaveDue=0;
-struct LauncherSettingsSaveJob { std::string contents; };
+struct LauncherSettingsSaveJob { std::string contents; std::uint64_t storageGeneration{0}; };
 enum class LauncherSettingsSaveStatus { Success, SdUnavailable, OpenFailed, WriteFailed, TempCommitFailed, PublishFailed, FinalCommitFailed };
 SDL_Thread* launcherSettingsSaveThread=nullptr;
 std::unique_ptr<LauncherSettingsSaveJob> activeLauncherSettingsSaveJob;
@@ -237,6 +237,7 @@ struct LayoutSaveJob {
     bool rewritePrimary{false};
     bool markerOnly{false};
     bool previousMarkerKnown{false};
+    std::uint64_t storageGeneration{0};
 };
 struct LayoutSaveOutcome {
     bool success{false};
@@ -276,6 +277,7 @@ struct AuxiliaryFileSaveJob {
 };
 struct AuxiliarySaveBatch {
     std::array<AuxiliaryFileSaveJob,AuxiliarySaveSlotCount> jobs{};
+    std::uint64_t storageGeneration{0};
     std::array<bool,AuxiliarySaveSlotCount> present{};
 };
 struct AuxiliarySaveOutcome {
@@ -660,7 +662,8 @@ void toggleQuickSetting(int index) {
         setStatus("APPLYING SYSTEM SETTING...",1200);
 }
 
-bool commitSdCard(const char* operation) {
+bool commitSdCard(const char* operation,
+                  const std::uint64_t* expectedGeneration=nullptr) {
     if(!storageCommitMutex) {
         desknx::diag::Write("storage","commit_rejected",
             "operation=%s reason=commit_mutex_unavailable",
@@ -677,6 +680,17 @@ bool commitSdCard(const char* operation) {
     if(!sdMounted.load(std::memory_order_acquire) ||
        !gStorageControlPlane.mounted()) {
         SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+
+    const std::uint64_t activeGeneration=gStorageControlPlane.mountGeneration();
+    if(expectedGeneration && *expectedGeneration!=activeGeneration) {
+        SDL_UnlockMutex(storageCommitMutex);
+        desknx::diag::Write("storage","commit_rejected",
+            "operation=%s reason=stale_generation expected=%llu actual=%llu",
+            operation?operation:"unknown",
+            static_cast<unsigned long long>(*expectedGeneration),
+            static_cast<unsigned long long>(activeGeneration));
         return false;
     }
 
@@ -740,6 +754,29 @@ bool commitSdCardForPersistence(void*, const char* operation) {
     return commitSdCard(operation);
 }
 
+bool captureStorageGeneration(std::uint64_t& generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    const bool mounted=sdMounted.load(std::memory_order_acquire) &&
+        gStorageControlPlane.mounted();
+    generation=gStorageControlPlane.mountGeneration();
+    SDL_UnlockMutex(storageCommitMutex);
+    return mounted;
+}
+
+bool storageGenerationIsCurrent(std::uint64_t generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    const bool current=sdMounted.load(std::memory_order_acquire) &&
+        gStorageControlPlane.mounted() &&
+        gStorageControlPlane.mountGeneration()==generation;
+    SDL_UnlockMutex(storageCommitMutex);
+    return current;
+}
+
+bool commitSdCardForGeneration(void* context, const char* operation) {
+    if(!context)return false;
+    return commitSdCard(operation,static_cast<const std::uint64_t*>(context));
+}
+
 const char* auxiliarySaveSlotName(AuxiliarySaveSlot slot) {
     switch(slot) {
         case AuxiliarySaveSlot::Favorites:return "favorites";
@@ -754,6 +791,7 @@ const char* auxiliarySaveSlotName(AuxiliarySaveSlot slot) {
 }
 
 bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
+                                const std::uint64_t* expectedGeneration,
                                 char* errorMessage,std::size_t errorCapacity) {
     auto fail=[&](const char* message) {
         if(errorMessage&&errorCapacity>0)
@@ -762,8 +800,10 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
         return false;
     };
     if(!sdMounted)return fail("SD CARD UNAVAILABLE");
+    if(expectedGeneration && !storageGenerationIsCurrent(*expectedGeneration))
+        return fail("SD CARD CHANGED; SAVE CANCELLED");
     if(job.commitOnly) {
-        if(!commitSdCard(job.publishCommitOperation.c_str()))
+        if(!commitSdCard(job.publishCommitOperation.c_str(),expectedGeneration))
             return fail(job.failureMessage.empty()
                 ?"BACKGROUND SD COMMIT FAILED":job.failureMessage.c_str());
         return true;
@@ -778,7 +818,9 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
     if(!job.copySourceToTemporary && job.obsoletePaths.empty()) {
         const auto status=desknx::persist::writeAtomically(
             job.temporaryPath.c_str(),job.targetPath.c_str(),job.backupPath.c_str(),
-            job.contents,commitSdCardForPersistence,nullptr,
+            job.contents,
+            expectedGeneration?commitSdCardForGeneration:commitSdCardForPersistence,
+            const_cast<std::uint64_t*>(expectedGeneration),
             job.tempCommitOperation.c_str(),job.publishCommitOperation.c_str(),
             true,true);
         if(status!=desknx::persist::WriteStatus::Success) {
@@ -831,7 +873,7 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
         return fail(job.failureMessage.empty()
             ?"BACKGROUND SAVE WRITE FAILED":job.failureMessage.c_str());
     }
-    if(!commitSdCard(job.tempCommitOperation.c_str())) {
+    if(!commitSdCard(job.tempCommitOperation.c_str(),expectedGeneration)) {
         std::remove(job.temporaryPath.c_str());
         return fail(job.failureMessage.empty()
             ?"BACKGROUND SD COMMIT FAILED":job.failureMessage.c_str());
@@ -846,7 +888,7 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
     }
     for(const auto& obsolete:job.obsoletePaths)
         if(obsolete!=job.targetPath)std::remove(obsolete.c_str());
-    if(!commitSdCard(job.publishCommitOperation.c_str()))
+    if(!commitSdCard(job.publishCommitOperation.c_str(),expectedGeneration))
         return fail(job.failureMessage.empty()
             ?"BACKGROUND PUBLISH COMMIT FAILED; BACKUP KEPT":job.failureMessage.c_str());
     return true;
@@ -859,7 +901,7 @@ int auxiliarySaveThreadMain(void* context) {
         for(std::size_t i=0;i<AuxiliarySaveSlotCount;++i) {
             if(!batch->present[i])continue;
             outcome.success[i]=writeAuxiliaryFileSnapshot(
-                batch->jobs[i],outcome.messages[i].data(),
+                batch->jobs[i],&batch->storageGeneration,outcome.messages[i].data(),
                 outcome.messages[i].size());
         }
     }
@@ -944,6 +986,15 @@ void pumpAuxiliarySaves(bool waitForCompletion) {
         }
         if(!any)return;
 
+        if(!captureStorageGeneration(batch->storageGeneration)) {
+            for(std::size_t i=0;i<AuxiliarySaveSlotCount;++i) {
+                if(!batch->present[i]||pendingAuxiliarySaveValid[i])continue;
+                pendingAuxiliarySaveJobs[i]=std::move(batch->jobs[i]);
+                pendingAuxiliarySaveValid[i]=true;
+                pendingAuxiliarySaveDue[i]=SDL_GetTicks()+5000;
+            }
+            return;
+        }
         activeAuxiliarySaveBatch=std::move(batch);
         auxiliarySaveOutcome=AuxiliarySaveOutcome{};
         SDL_AtomicSet(&auxiliarySaveDone,0);
@@ -1284,12 +1335,17 @@ std::string serializeLauncherSettingsSnapshot() {
        <<"iconstyle="<<iconStyle<<"\n";
     return out.str();
 }
-LauncherSettingsSaveStatus writeLauncherSettingsSnapshot(const std::string& contents) {
-    if(!sdMounted)return LauncherSettingsSaveStatus::SdUnavailable;
+LauncherSettingsSaveStatus writeLauncherSettingsSnapshot(
+        const std::string& contents,const std::uint64_t* expectedGeneration=nullptr) {
+    if(!sdMounted || (expectedGeneration &&
+       !storageGenerationIsCurrent(*expectedGeneration)))
+        return LauncherSettingsSaveStatus::SdUnavailable;
     mkdir("sdmc:/switch",0777);mkdir(CFG_DIR,0777);mkdir(MEDIA_ROOT,0777);
     const auto status=desknx::persist::writeAtomically(
         SETTINGS_TMP,SETTINGS_FILE,SETTINGS_BAK,contents,
-        commitSdCardForPersistence,nullptr,"settings-temp","settings-publish",
+        expectedGeneration?commitSdCardForGeneration:commitSdCardForPersistence,
+        const_cast<std::uint64_t*>(expectedGeneration),
+        "settings-temp","settings-publish",
         true,true);
     switch(status) {
         case desknx::persist::WriteStatus::Success:
@@ -1329,7 +1385,8 @@ bool saveLauncherSettings() {
 int launcherSettingsSaveThreadMain(void* context) {
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
     const auto* job=static_cast<const LauncherSettingsSaveJob*>(context);
-    launcherSettingsSaveOutcome=job?writeLauncherSettingsSnapshot(job->contents):LauncherSettingsSaveStatus::WriteFailed;
+    launcherSettingsSaveOutcome=job?writeLauncherSettingsSnapshot(
+        job->contents,&job->storageGeneration):LauncherSettingsSaveStatus::WriteFailed;
     SDL_AtomicSet(&launcherSettingsSaveDone,1);
     return 0;
 }
@@ -1351,8 +1408,16 @@ void pumpLauncherSettingsSave() {
     if(launcherSettingsSaveThread||!launcherSettingsSavePending||
        static_cast<Sint32>(SDL_GetTicks()-launcherSettingsSaveDue)<0)return;
     if(!sdMounted){reportLauncherSettingsSaveFailure(LauncherSettingsSaveStatus::SdUnavailable);launcherSettingsSaveDue=SDL_GetTicks()+5000;return;}
+    std::uint64_t storageGeneration=0;
+    if(!captureStorageGeneration(storageGeneration)) {
+        reportLauncherSettingsSaveFailure(LauncherSettingsSaveStatus::SdUnavailable);
+        launcherSettingsSaveDue=SDL_GetTicks()+5000;
+        return;
+    }
     auto job=std::make_unique<LauncherSettingsSaveJob>();
-    job->contents=serializeLauncherSettingsSnapshot();activeLauncherSettingsSaveJob=std::move(job);
+    job->contents=serializeLauncherSettingsSnapshot();
+    job->storageGeneration=storageGeneration;
+    activeLauncherSettingsSaveJob=std::move(job);
     launcherSettingsSaveOutcome=LauncherSettingsSaveStatus::Success;SDL_AtomicSet(&launcherSettingsSaveDone,0);
     launcherSettingsSavePending=false;
     launcherSettingsSaveThread=SDL_CreateThread(launcherSettingsSaveThreadMain,"DeskNX settings persistence",activeLauncherSettingsSaveJob.get());
@@ -3615,7 +3680,8 @@ bool writeActiveWorkspaceSnapshot(const LayoutSaveJob& job) {
     mkdir(CFG_DIR,0777);
     const auto status=desknx::workspace_storage::writeActiveWorkspaceBytes(
         desknx::workspace_storage::Paths{},job.activeWorkspaceState,
-        commitSdCardForPersistence,nullptr,
+        commitSdCardForGeneration,
+        const_cast<std::uint64_t*>(&job.storageGeneration),
         "active-workspace-temp","active-workspace-async-publish",false,true);
     return status==desknx::persist::WriteStatus::Success;
 }
@@ -3628,6 +3694,14 @@ int layoutSaveThreadMain(void* context) {
 
     if(!job) {
         std::snprintf(outcome.message,sizeof(outcome.message),"LAYOUT SAVE JOB MISSING");
+        layoutSaveOutcome=outcome;
+        SDL_AtomicSet(&layoutSaveDone,1);
+        return 0;
+    }
+
+    if(!storageGenerationIsCurrent(job->storageGeneration)) {
+        std::snprintf(outcome.message,sizeof(outcome.message),
+                      "SD CARD CHANGED; LAYOUT SAVE CANCELLED");
         layoutSaveOutcome=outcome;
         SDL_AtomicSet(&layoutSaveDone,1);
         return 0;
@@ -3684,7 +3758,8 @@ int layoutSaveThreadMain(void* context) {
         mkdir(CFG_DIR,0777);
         const auto writeResult=desknx::workspace_storage::writeSnapshotBytes(
             desknx::workspace_storage::Paths{},job->serializedLayout,
-            job->activeWorkspaceState,commitSdCardForPersistence,nullptr,
+            job->activeWorkspaceState,commitSdCardForGeneration,
+            &job->storageGeneration,
             "layout-async-temp","layout-async-publish");
         outcome.primaryWritten=writeResult.layoutPublished;
         outcome.markerWritten=writeResult.activeMarkerPublished;
@@ -3752,6 +3827,7 @@ bool startLayoutSaveSnapshot(bool markerOnly) {
     if(layoutSaveThread||activeLayoutSaveJob)return false;
 
     auto job=std::make_unique<LayoutSaveJob>();
+    if(!captureStorageGeneration(job->storageGeneration))return false;
     job->activeWorkspace=deskIndex;
     job->previousActiveMarker=persistedActiveWorkspaceMarker;
     job->previousMarkerKnown=activeWorkspaceMarkerKnown;
