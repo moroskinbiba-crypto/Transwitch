@@ -21,6 +21,10 @@ void Machine::Reset() {
 }
 
 void Machine::NoteMenuLaunching(std::uint64_t now_ms) {
+    if (menu_ != MenuState::None) {
+        ++dropped_;
+        return;
+    }
     menu_ = MenuState::Starting;
     ready_seen_ = false;
     quick_exit_ = false;
@@ -31,6 +35,10 @@ void Machine::NoteMenuLaunching(std::uint64_t now_ms) {
 }
 
 void Machine::NoteHbLaunched(std::uint64_t now_ms) {
+    if (menu_ != MenuState::None) {
+        ++dropped_;
+        return;
+    }
     menu_ = MenuState::Hb;
     hb_start_ms_ = now_ms;
     hb_running_ = false;
@@ -38,26 +46,36 @@ void Machine::NoteHbLaunched(std::uint64_t now_ms) {
 }
 
 void Machine::NoteHbRunning() {
-    if (menu_ == MenuState::Hb) {
-        hb_running_ = true;
+    if (menu_ != MenuState::Hb || hb_running_) {
+        ++dropped_;
+        return;
     }
+    hb_running_ = true;
 }
 
 void Machine::NoteAppCreated(std::uint64_t now_ms) {
+    if (app_ != AppState::None) {
+        ++dropped_;
+        return;
+    }
     app_ = AppState::Starting;
     app_launch_ms_ = now_ms;
 }
 
 void Machine::NoteAppForeground() {
-    if (app_ == AppState::Starting) {
+    if (app_ == AppState::Starting || app_ == AppState::Suspended) {
         app_ = AppState::Foreground;
+        return;
     }
+    ++dropped_;
 }
 
 void Machine::NoteAppSuspended() {
     if (app_ == AppState::Foreground || app_ == AppState::Starting) {
         app_ = AppState::Suspended;
+        return;
     }
+    ++dropped_;
 }
 
 void Machine::OnMenuReady(std::uint64_t now_ms) {
