@@ -136,8 +136,6 @@ class Machine {
     enum class Deferred : std::uint8_t { None, Title, Hb, Return, Close };
 
     std::size_t emit(ActionKind kind, std::uint64_t value, Action* out, std::size_t capacity) const;
-    void clearDeferredLaunches();
-    void clearDeferredIntent();
 
     Config config_{};
     std::uint32_t selected_slot_{0};
