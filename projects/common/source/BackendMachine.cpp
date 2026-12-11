@@ -99,7 +99,7 @@ void Machine::OnBusyEnd() {
 }
 
 void Machine::RequestLaunchTitle(std::uint64_t title_id) {
-    if (title_id == 0) {
+    if (menu_ != MenuState::Visible || title_id == 0) {
         ++dropped_;
         return;
     }
@@ -110,7 +110,8 @@ void Machine::RequestLaunchTitle(std::uint64_t title_id) {
 }
 
 void Machine::RequestLaunchHomebrew(const char* path, std::size_t length) {
-    if (path == nullptr || length < 11 || length >= sizeof(deferred_hb_path_) ||
+    if (menu_ != MenuState::Visible || path == nullptr || length < 11 ||
+        length >= sizeof(deferred_hb_path_) ||
         std::memchr(path, '\0', length) != nullptr ||
         std::memcmp(path, "sdmc:/", 6) != 0) {
         ++dropped_;
@@ -146,7 +147,7 @@ void Machine::RequestLaunchHomebrew(const char* path, std::size_t length) {
 }
 
 void Machine::RequestReturnToGame() {
-    if (app_ == AppState::None) {
+    if (menu_ != MenuState::Visible || app_ == AppState::None) {
         ++dropped_;
         return;
     }
@@ -157,7 +158,7 @@ void Machine::RequestReturnToGame() {
 }
 
 void Machine::RequestCloseApp() {
-    if (app_ == AppState::None) {
+    if (menu_ != MenuState::Visible || app_ == AppState::None) {
         ++dropped_;
         return;
     }
@@ -245,7 +246,7 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         break;
     }
     case Event::MenuClosed: {
-        if (menu_ == MenuState::None) {
+        if (input.menu_alive || menu_ == MenuState::None) {
             ++dropped_;
             break;
         }
@@ -321,11 +322,10 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         break;
     }
     case Event::SdRemoved: {
-        if (pending_intent_ == Deferred::Hb) {
+        if (pending_intent_ == Deferred::Hb)
             pending_intent_ = Deferred::None;
-            deferred_hb_ = false;
-            deferred_hb_path_[0] = '\0';
-        }
+        deferred_hb_ = false;
+        deferred_hb_path_[0] = '\0';
         if (menu_ == MenuState::Hb) {
             // Homebrew lives on the SD: stop it and its ECS registration.
             push(ActionKind::StopMenu, 0);
@@ -367,7 +367,7 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         break;
     }
     case Event::HeartbeatTimeout: {
-        if (menu_ != MenuState::Visible) {
+        if (menu_ != MenuState::Visible || busy_active_) {
             ++dropped_;
             break;
         }
