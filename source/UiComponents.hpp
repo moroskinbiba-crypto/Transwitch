@@ -238,12 +238,12 @@ public:
         const int width=bounds.w-inset*2;
         if(width<=0)return false;
         int y=bounds.y;
-        if(style.accentLineOffsetY==-1)
-            y+=bounds.h-style.accentLineHeight;
-        else if(style.accentLineOffsetY==-2)
-            y+=bounds.h+1;
-        else
-            y+=style.accentLineOffsetY;
+        switch(style.accentLinePlacement) {
+        case ThemeAccentLinePlacement::Top: break;
+        case ThemeAccentLinePlacement::Bottom: y+=bounds.h-style.accentLineHeight; break;
+        case ThemeAccentLinePlacement::OutsideBottom: y+=bounds.h+1; break;
+        case ThemeAccentLinePlacement::Offset: y+=style.accentLineOffsetY; break;
+        }
         const SDL_Color accent{style.accent.r,style.accent.g,style.accent.b,style.accent.a};
         return fillRect(bounds.x+inset,y,width,style.accentLineHeight,accent);
     }

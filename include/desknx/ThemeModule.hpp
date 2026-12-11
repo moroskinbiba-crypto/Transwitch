@@ -8,6 +8,7 @@ namespace desknx::ui {
 enum class ThemeId : std::uint8_t { Windows98=0, SOCOMA=1 };
 enum class ThemeComponentRole : std::uint8_t { Panel,Modal,SidePanel,Button,Chip,Widget,Tile,Dock };
 enum class ThemeColorRole : std::uint8_t { SurfaceFill, SurfaceEdge };
+enum class ThemeAccentLinePlacement : std::uint8_t { Top, Bottom, OutsideBottom, Offset };
 enum class ThemeChromeRole : std::uint8_t {
     HeaderBand, HeaderBrand, HeaderTool, HeaderProfile, WorkspaceFrame,
     WorkspaceTitlebar, WorkspaceGrid, EmptyCell, WidgetSurface, LibrarySurface, LibraryHeader, LibraryToolbarChip,
@@ -31,6 +32,7 @@ struct ThemeChromeStyle {
     bool accentLine{false};
     int accentLineInset{0};
     int accentLineHeight{2};
+    ThemeAccentLinePlacement accentLinePlacement{ThemeAccentLinePlacement::Top};
     int accentLineOffsetY{0};
     int visualOffsetY{0};
     int visualHeight{0};
