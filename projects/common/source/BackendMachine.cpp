@@ -329,10 +329,6 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
             push(ActionKind::StopMenu, 0);
             push(ActionKind::UnregisterEcs, 0);
             menu_ = MenuState::None;
-            deferred_hb_ = false;
-            if (pending_intent_ == Deferred::Hb) {
-                pending_intent_ = Deferred::None;
-            }
             degraded_ = true;
             push(ActionKind::LaunchMenu, 0);
             break;
