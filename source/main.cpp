@@ -194,14 +194,19 @@ desknx::nextendo::GameCatalog nextendoGameCatalog;
 bool nextendoCatalogAvailable=false;
 std::string nextendoCatalogStatus="NOT CONFIGURED";
 desknx::nextendo::PopularGames nextendoPopularCache{};
-struct CatalogueScanRequest { bool forceRefresh; bool reinitializeNs; };
-const CatalogueScanRequest catalogueRefreshRequest{true, true};
+struct CatalogueScanRequest {
+    bool forceRefresh{false};
+    bool reinitializeNs{false};
+    std::uint64_t storageGeneration{0};
+};
+CatalogueScanRequest catalogueRefreshRequest{true, true, 0};
 #ifdef DESKNX_SYSTEM_APPLET
 SDL_Thread* heartbeatThread = nullptr;
 SDL_atomic_t heartbeatRunning{};
 SDL_atomic_t heartbeatError{};
 #endif
 bool catalogueReady = false, catalogueScanComplete = false, catalogueTruncated = false;
+bool catalogueSnapshotStale = false;
 bool catalogueNsAvailable = false;
 Uint32 catalogueNsError = 0;
 size_t catalogueGameCount = 0, catalogueNroCount = 0;
@@ -2484,6 +2489,7 @@ void publishCatalogue(const desknx::catalog::ScanResult& result) {
     catalogueTruncated=result.truncated;
     catalogueReady=!catalogue.empty()||result.complete;
     catalogueScanComplete=result.complete;
+    catalogueSnapshotStale=false;
     catalogueNsAvailable=result.nsAvailable;
     catalogueNsError=result.nsErrorCode;
     catalogueGameCount=result.gameCount;
@@ -2503,7 +2509,19 @@ void readCatalogueState(bool& ready,bool& complete,bool& truncated,
     if(nroCount)*nroCount=catalogueNroCount;
     if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
 }
-void catalogueProgress(const desknx::catalog::ScanResult& snapshot, void*) {
+bool catalogueGenerationMatches(const CatalogueScanRequest* request) {
+    return !request || request->storageGeneration==
+        storageMountGenerationSnapshot.load(std::memory_order_acquire);
+}
+void finishStaleCatalogueScan() {
+    if(catalogueMutex)SDL_LockMutex(catalogueMutex);
+    catalogueScanComplete=true;
+    catalogueSnapshotStale=true;
+    if(catalogueMutex)SDL_UnlockMutex(catalogueMutex);
+}
+void catalogueProgress(const desknx::catalog::ScanResult& snapshot, void* context) {
+    const auto* request=static_cast<const CatalogueScanRequest*>(context);
+    if(!catalogueGenerationMatches(request))return;
     publishCatalogue(snapshot);
 }
 bool nextendoCancelRequested(void*) {
@@ -2798,7 +2816,18 @@ int catalogueThreadMain(void* context) {
     }
     desknx::diag::Write("catalogue", "thread_begin",
         "background scan started force_refresh=%d", forceRefresh ? 1 : 0);
-    const auto result = desknx::catalog::Scan(catalogueProgress,nullptr,forceRefresh);
+    const auto result = desknx::catalog::Scan(catalogueProgress,
+        const_cast<CatalogueScanRequest*>(request),forceRefresh);
+    const bool generationCurrent=catalogueGenerationMatches(request);
+    if(generationCurrent) {
+        publishCatalogue(result);
+    } else {
+        finishStaleCatalogueScan();
+        desknx::diag::Write("catalogue","stale_scan_discarded",
+            "captured_generation=%llu current_generation=%llu retained_previous_snapshot=1",
+            static_cast<unsigned long long>(request?request->storageGeneration:0),
+            static_cast<unsigned long long>(storageMountGenerationSnapshot.load(std::memory_order_acquire)));
+    }
     desknx::diag::Write("catalogue", "thread_end",
         "complete=%d games=%zu nros=%zu items=%zu ns_available=%d ns_error=0x%08X truncated=%d",
         result.complete ? 1 : 0, result.gameCount, result.nroCount, result.items.size(),
@@ -2841,9 +2870,10 @@ void restartCatalogueScan() {
     tileTitleWrapCache.clear();
     listIndex=0;
     listOffset=0;
+    catalogueRefreshRequest.storageGeneration=
+        storageMountGenerationSnapshot.load(std::memory_order_acquire);
     catalogueThread=SDL_CreateThread(catalogueThreadMain,
-        "DeskNX catalogue refresh",
-        const_cast<CatalogueScanRequest*>(&catalogueRefreshRequest));
+        "DeskNX catalogue refresh",&catalogueRefreshRequest);
     if(!catalogueThread) {
         if(catalogueMutex) SDL_LockMutex(catalogueMutex);
         catalogueScanComplete=true;
@@ -11014,13 +11044,20 @@ int main(int,char**) {
         storageStatsThread=SDL_CreateThread(storageStatsThreadMain,"DeskNX storage stats",nullptr);
     if(!storageStatsThread)
         desknx::diag::Write("storage","stats_thread_create_failed","storage widget will show unavailable values");
-    catalogueThread=SDL_CreateThread(catalogueThreadMain,"DeskNX catalogue",nullptr);
+    catalogueRefreshRequest.storageGeneration=
+        storageMountGenerationSnapshot.load(std::memory_order_acquire);
+    catalogueThread=SDL_CreateThread(catalogueThreadMain,
+        "DeskNX catalogue",&catalogueRefreshRequest);
     nextendoThread=SDL_CreateThread(nextendoThreadMain,"Nextendo online counts",nullptr);
     if(!nextendoThread)desknx::diag::Write("nextendo","thread_create_failed","online counts disabled");
     if(!catalogueThread){
         desknx::diag::Write("catalogue", "thread_create_failed", "fallback= synchronous_scan");
         setStatus("BACKGROUND SCAN UNAVAILABLE",3000);
-        publishCatalogue(desknx::catalog::Scan());
+        const auto startupCatalogue=desknx::catalog::Scan();
+        if(catalogueGenerationMatches(&catalogueRefreshRequest))
+            publishCatalogue(startupCatalogue);
+        else
+            finishStaleCatalogueScan();
     }
     if(!consoleUsersLoaded) loadConsoleUsers();
     Uint32 previousFrameTick = SDL_GetTicks();
