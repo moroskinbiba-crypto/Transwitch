@@ -489,6 +489,48 @@ int main() {
         assert(!r.has(ActionKind::LaunchDeferredHb));
     }
 
+
+    // --- A queued close notification cannot close a still-live replacement menu.
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(100);
+        Input in;
+        in.menu_alive = true;
+        in.now_ms = 700;
+        Action out[MaxActionsPerEvent]{};
+        const auto before = r.m.droppedEvents();
+        assert(r.m.OnEvent(Event::MenuClosed, in, out, MaxActionsPerEvent) == 0);
+        assert(r.m.menu() == MenuState::Starting);
+        assert(r.m.droppedEvents() == before + 1);
+        in.menu_alive = false;
+        assert(r.m.OnEvent(Event::MenuClosed, in, out, MaxActionsPerEvent) == 1);
+        assert(out[0].kind == ActionKind::NextSlot);
+    }
+
+    // --- A heartbeat timeout already queued before Busy must not kill the menu.
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(0);
+        r.m.OnMenuReady(1000);
+        r.m.OnBusyStart(9000);
+        const auto before = r.m.droppedEvents();
+        assert(r.feed(Event::HeartbeatTimeout, 20000) == 0);
+        assert(r.m.menu() == MenuState::Visible);
+        assert(r.m.droppedEvents() == before + 1);
+    }
+
+    // --- Commands received outside the visible HOME menu cannot arm deferred work.
+    {
+        Runner r;
+        const auto before = r.m.droppedEvents();
+        r.m.RequestLaunchTitle(0x0100ABCDULL);
+        const char path[] = "sdmc:/switch/payload.nro";
+        r.m.RequestLaunchHomebrew(path, sizeof(path) - 1);
+        assert(!r.m.hasDeferredTitle());
+        assert(!r.m.hasDeferredHb());
+        assert(r.m.droppedEvents() == before + 2);
+    }
+
     std::puts("backend_machine_test: all assertions passed");
     return 0;
 }
