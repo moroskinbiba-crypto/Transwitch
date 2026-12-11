@@ -358,6 +358,135 @@ int main() {
         assert(r.m.appStateCode() == 3);
     }
 
+
+    // --- Duplicate and out-of-order lifecycle notifications are idempotent.
+    {
+        Runner r;
+        const auto before = r.m.droppedEvents();
+        assert(r.feed(Event::MenuClosed, 1000) == 0);
+        assert(r.m.droppedEvents() == before + 1);
+        assert(r.feed(Event::AppExited, 1000) == 0);
+        assert(!r.has(ActionKind::LaunchMenu));
+        assert(r.m.droppedEvents() == before + 2);
+        assert(r.feed(Event::SleepFinished, 1000) == 0);
+        assert(!r.m.sleeping());
+        assert(!r.has(ActionKind::LaunchMenu));
+        assert(r.m.droppedEvents() == before + 3);
+    }
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(100);
+        assert(r.feed(Event::MenuClosed, 700) == 1);
+        assert(r.has(ActionKind::NextSlot));
+        const auto before = r.m.droppedEvents();
+        assert(r.feed(Event::MenuClosed, 800) == 0);
+        assert(r.m.droppedEvents() == before + 1);
+        assert(r.m.menu() == MenuState::None);
+    }
+    {
+        Runner r;
+        r.m.NoteHbLaunched(100);
+        const auto before = r.m.droppedEvents();
+        assert(r.feed(Event::MenuClosed, 500) == 0);
+        assert(!r.has(ActionKind::NextSlot)); // HB applet close is not a bad HOME slot.
+        assert(r.m.droppedEvents() == before);
+        assert(r.m.menu() == MenuState::None);
+    }
+
+    // --- Duplicate BusyEnded cannot extend the heartbeat deadline.
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(0);
+        r.m.OnMenuReady(1000);
+        const auto originalDeadline = r.m.heartbeatDeadlineMs();
+        const auto before = r.m.droppedEvents();
+        assert(r.feed(Event::BusyEnded, 9000) == 0);
+        assert(r.m.heartbeatDeadlineMs() == originalDeadline);
+        assert(r.m.droppedEvents() == before + 1);
+        r.m.OnBusyStart(9000);
+        assert(!r.m.needsHeartbeatTimer());
+        const auto afterStart = r.m.droppedEvents();
+        r.m.OnBusyStart(12000);
+        assert(r.m.droppedEvents() == afterStart + 1);
+        r.m.OnBusyEnd();
+        const auto afterEnd = r.m.heartbeatDeadlineMs();
+        r.m.OnBusyEnd();
+        assert(r.m.heartbeatDeadlineMs() == afterEnd);
+        assert(r.m.droppedEvents() == afterStart + 2);
+    }
+
+    // --- Invalid launch intents never overwrite an already queued valid intent.
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(0);
+        r.m.OnMenuReady(100);
+        r.m.RequestLaunchTitle(0x0100ABCDULL);
+        const auto before = r.m.droppedEvents();
+        r.m.RequestLaunchTitle(0);
+        assert(r.m.hasDeferredTitle());
+        assert(r.m.deferredTitleId() == 0x0100ABCDULL);
+        assert(r.m.droppedEvents() == before + 1);
+        assert(r.feed(Event::MenuClosed, 500) == 1);
+        assert(r.has(ActionKind::LaunchDeferredTitle));
+        assert(r.actions[0].value == 0x0100ABCDULL);
+    }
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(0);
+        r.m.OnMenuReady(100);
+        const char embeddedNul[] = {'s','d','m','c',':','/','a','\0','b','.','n','r','o'};
+        const auto before = r.m.droppedEvents();
+        r.m.RequestLaunchHomebrew(embeddedNul, sizeof(embeddedNul));
+        assert(!r.m.hasDeferredHb());
+        assert(r.m.droppedEvents() == before + 1);
+        const char traversal[] = "sdmc:/switch/../payload.nro";
+        r.m.RequestLaunchHomebrew(traversal, sizeof(traversal) - 1);
+        assert(!r.m.hasDeferredHb());
+        const char wrongExtension[] = "sdmc:/switch/payload.rom";
+        r.m.RequestLaunchHomebrew(wrongExtension, sizeof(wrongExtension) - 1);
+        assert(!r.m.hasDeferredHb());
+        const char valid[] = "sdmc:/switch/payload.NRO";
+        r.m.RequestLaunchHomebrew(valid, sizeof(valid) - 1);
+        assert(r.m.hasDeferredHb());
+        assert(r.feed(Event::MenuClosed, 500) == 1);
+        assert(r.has(ActionKind::LaunchDeferredHb));
+    }
+
+    // --- A newer Return/Close intent cancels an older deferred game/homebrew launch.
+    {
+        Runner r;
+        r.m.NoteAppCreated(0);
+        r.m.NoteAppForeground();
+        r.m.NoteMenuLaunching(1000);
+        r.m.OnMenuReady(1100);
+        const char path[] = "sdmc:/switch/payload.nro";
+        r.m.RequestLaunchHomebrew(path, sizeof(path) - 1);
+        assert(r.m.hasDeferredHb());
+        r.m.RequestReturnToGame();
+        assert(!r.m.hasDeferredHb());
+        assert(r.feed(Event::MenuClosed, 1500) == 1);
+        assert(r.has(ActionKind::FocusGame));
+        assert(!r.has(ActionKind::LaunchDeferredHb));
+    }
+
+    // --- SD removal cancels a queued homebrew request before a late close event.
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(0);
+        r.m.OnMenuReady(100);
+        const char path[] = "sdmc:/switch/payload.nro";
+        r.m.RequestLaunchHomebrew(path, sizeof(path) - 1);
+        assert(r.m.hasDeferredHb());
+        Input in;
+        in.sd_mounted = false;
+        in.now_ms = 200;
+        Action out[MaxActionsPerEvent]{};
+        assert(r.m.OnEvent(Event::SdRemoved, in, out, MaxActionsPerEvent) == 0);
+        assert(!r.m.hasDeferredHb());
+        assert(r.feed(Event::MenuClosed, 300) == 0);
+        assert(!r.has(ActionKind::LaunchDeferredHb));
+    }
+
     std::puts("backend_machine_test: all assertions passed");
     return 0;
 }
