@@ -200,6 +200,7 @@ struct CatalogueScanRequest {
     std::uint64_t storageGeneration{0};
 };
 CatalogueScanRequest catalogueRefreshRequest{true, true, 0};
+CatalogueScanRequest catalogueInitialRequest{false, false, 0};
 #ifdef DESKNX_SYSTEM_APPLET
 SDL_Thread* heartbeatThread = nullptr;
 SDL_atomic_t heartbeatRunning{};
@@ -11047,10 +11048,10 @@ int main(int,char**) {
         storageStatsThread=SDL_CreateThread(storageStatsThreadMain,"DeskNX storage stats",nullptr);
     if(!storageStatsThread)
         desknx::diag::Write("storage","stats_thread_create_failed","storage widget will show unavailable values");
-    catalogueRefreshRequest.storageGeneration=
+    catalogueInitialRequest.storageGeneration=
         storageMountGenerationSnapshot.load(std::memory_order_acquire);
     catalogueThread=SDL_CreateThread(catalogueThreadMain,
-        "DeskNX catalogue",&catalogueRefreshRequest);
+        "DeskNX catalogue",&catalogueInitialRequest);
     nextendoThread=SDL_CreateThread(nextendoThreadMain,"Nextendo online counts",nullptr);
     if(!nextendoThread)desknx::diag::Write("nextendo","thread_create_failed","online counts disabled");
     if(!catalogueThread){
@@ -11058,7 +11059,7 @@ int main(int,char**) {
         setStatus("BACKGROUND SCAN UNAVAILABLE",3000);
         const auto startupCatalogue=desknx::catalog::Scan();
         if(!publishCatalogue(startupCatalogue,
-            &catalogueRefreshRequest.storageGeneration))
+            &catalogueInitialRequest.storageGeneration))
             finishStaleCatalogueScan();
     }
     if(!consoleUsersLoaded) loadConsoleUsers();
