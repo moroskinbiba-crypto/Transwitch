@@ -90,20 +90,55 @@ void Machine::OnBusyStart(std::uint64_t until_ms) {
 }
 
 void Machine::OnBusyEnd() {
+    if (!busy_active_) {
+        ++dropped_;
+        return;
+    }
     busy_active_ = false;
     busy_until_ms_ = 0;
 }
 
 void Machine::RequestLaunchTitle(std::uint64_t title_id) {
+    if (title_id == 0) {
+        ++dropped_;
+        return;
+    }
+    deferred_hb_ = false;
+    deferred_hb_path_[0] = '\0';
     deferred_title_ = title_id;
     pending_intent_ = Deferred::Title;
 }
 
 void Machine::RequestLaunchHomebrew(const char* path, std::size_t length) {
-    if (path == nullptr || length == 0 || length >= sizeof(deferred_hb_path_)) {
+    if (path == nullptr || length < 11 || length >= sizeof(deferred_hb_path_) ||
+        std::memchr(path, '\0', length) != nullptr ||
+        std::memcmp(path, "sdmc:/", 6) != 0) {
         ++dropped_;
         return;
     }
+    // Reject traversal components, not harmless filenames containing "..".
+    bool traversal = false;
+    for (std::size_t i = 6; i + 1 < length; ++i) {
+        if (path[i] == '.' && path[i + 1] == '.' &&
+            (i == 6 || path[i - 1] == '/') &&
+            (i + 2 == length || path[i + 2] == '/')) {
+            traversal = true;
+            break;
+        }
+    }
+    const char* extension = path + length - 4;
+    const auto lower = [](char value) {
+        return value >= 'A' && value <= 'Z'
+            ? static_cast<char>(value + ('a' - 'A')) : value;
+    };
+    if (traversal || extension[0] != '.' || lower(extension[1]) != 'n' ||
+        lower(extension[2]) != 'r' || lower(extension[3]) != 'o') {
+        ++dropped_;
+        return;
+    }
+    deferred_title_ = 0;
+    deferred_hb_ = false;
+    deferred_hb_path_[0] = '\0';
     std::memcpy(deferred_hb_path_, path, length);
     deferred_hb_path_[length] = '\0';
     deferred_hb_ = true;
@@ -115,6 +150,9 @@ void Machine::RequestReturnToGame() {
         ++dropped_;
         return;
     }
+    deferred_title_ = 0;
+    deferred_hb_ = false;
+    deferred_hb_path_[0] = '\0';
     pending_intent_ = Deferred::Return;
 }
 
@@ -123,6 +161,9 @@ void Machine::RequestCloseApp() {
         ++dropped_;
         return;
     }
+    deferred_title_ = 0;
+    deferred_hb_ = false;
+    deferred_hb_path_[0] = '\0';
     pending_intent_ = Deferred::Close;
 }
 
@@ -204,6 +245,11 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         break;
     }
     case Event::MenuClosed: {
+        if (menu_ == MenuState::None) {
+            ++dropped_;
+            break;
+        }
+        const MenuState closedState = menu_;
         const std::uint64_t lived = now - menu_start_ms_;
         menu_ = MenuState::None;
         busy_active_ = false;
@@ -235,13 +281,18 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         }
         // Nothing requested. A menu that died quickly and never reached
         // MenuReady means the slot is bad: move on (ТЗ §3.2).
-        if (!ready_seen_ && lived < config_.quick_exit_ms) {
+        if (closedState == MenuState::Starting && !ready_seen_ &&
+            lived < config_.quick_exit_ms) {
             push(ActionKind::NextSlot, selected_slot_);
         }
         break;
     }
     case Event::AppExited: {
         const bool had_app = app_ != AppState::None;
+        if (!had_app) {
+            ++dropped_;
+            break;
+        }
         app_ = AppState::None;
         deferred_title_ = 0;
         if (had_app && (menu_ == MenuState::Visible || menu_ == MenuState::Starting)) {
@@ -257,6 +308,10 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         break;
     }
     case Event::SleepFinished: {
+        if (!sleeping_) {
+            ++dropped_;
+            break;
+        }
         const bool menu_was_open = menu_ != MenuState::None;
         sleeping_ = false;
         if (menu_was_open) {
@@ -326,7 +381,7 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         break;
     }
     case Event::BusyStarted: {
-        if (menu_ != MenuState::Visible) {
+        if (menu_ != MenuState::Visible || busy_active_) {
             ++dropped_;
             break;
         }
@@ -334,6 +389,10 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         break;
     }
     case Event::BusyEnded: {
+        if (!busy_active_) {
+            ++dropped_;
+            break;
+        }
         OnBusyEnd();
         // Re-arm the watchdog from "now" so a long pause does not expire instantly.
         if (menu_ == MenuState::Visible) {
