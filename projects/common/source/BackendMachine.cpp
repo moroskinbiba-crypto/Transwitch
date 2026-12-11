@@ -117,12 +117,10 @@ void Machine::RequestLaunchHomebrew(const char* path, std::size_t length) {
         ++dropped_;
         return;
     }
-    // Reject traversal components, not harmless filenames containing "..".
+    // Match the production sysmodule path validator: any ".." is rejected.
     bool traversal = false;
-    for (std::size_t i = 6; i + 1 < length; ++i) {
-        if (path[i] == '.' && path[i + 1] == '.' &&
-            (i == 6 || path[i - 1] == '/') &&
-            (i + 2 == length || path[i + 2] == '/')) {
+    for (std::size_t i = 0; i + 1 < length; ++i) {
+        if (path[i] == '.' && path[i + 1] == '.') {
             traversal = true;
             break;
         }
