@@ -2548,8 +2548,14 @@ void publishNextendoCatalog(desknx::nextendo::GameCatalog&& catalog,
 }
 
 bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
-                              std::string& error) {
+                              std::string& error,
+                              const std::uint64_t* expectedGeneration=nullptr) {
     const char* paths[]={NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK};
+    if(expectedGeneration && *expectedGeneration!=
+       storageMountGenerationSnapshot.load(std::memory_order_acquire)) {
+        error="SD CARD CHANGED BEFORE CACHE LOAD";
+        return false;
+    }
     for(const char* path:paths) {
         struct stat st{};
         if(stat(path,&st)!=0||!S_ISREG(st.st_mode)||st.st_size<=0||
@@ -2559,8 +2565,18 @@ bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
         std::string envelope((std::istreambuf_iterator<char>(input)),
                              std::istreambuf_iterator<char>());
         if(input.bad()||envelope.size()!=static_cast<std::size_t>(st.st_size))continue;
+        if(expectedGeneration && *expectedGeneration!=
+           storageMountGenerationSnapshot.load(std::memory_order_acquire)) {
+            error="SD CARD CHANGED DURING CACHE READ";
+            return false;
+        }
         if(!desknx::nextendo::parseSignedGameCatalog(envelope,
             static_cast<std::int64_t>(std::time(nullptr)),catalog,error))continue;
+        if(expectedGeneration && *expectedGeneration!=
+           storageMountGenerationSnapshot.load(std::memory_order_acquire)) {
+            error="SD CARD CHANGED DURING CACHE VALIDATION";
+            return false;
+        }
         if(path!=NEXTENDO_CATALOG_FILE)
             setStatus("NEXTENDO CATALOG RESTORED FROM BACKUP",3000);
         return true;
@@ -2569,27 +2585,17 @@ bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
     return false;
 }
 
-bool saveNextendoCatalogCache(const std::string& envelope) {
-    if(!sdMounted||envelope.empty()||envelope.size()>512u*1024u)return false;
+bool saveNextendoCatalogCache(const std::string& envelope,
+                              std::uint64_t expectedGeneration) {
+    if(envelope.empty()||envelope.size()>512u*1024u||
+       !storageGenerationIsCurrent(expectedGeneration))return false;
     mkdir("sdmc:/switch",0777);
     mkdir(CFG_DIR,0777);
-    std::ofstream output(NEXTENDO_CATALOG_TMP,std::ios::binary|std::ios::trunc);
-    if(!output)return false;
-    output.write(envelope.data(),static_cast<std::streamsize>(envelope.size()));
-    output.flush();
-    const bool good=output.good();
-    output.close();
-    if(!good||!commitSdCard("nextendo-catalog-temp")) {
-        std::remove(NEXTENDO_CATALOG_TMP);
-        return false;
-    }
-    const auto result=desknx::safeio::replaceFilePreservingOnFailure(
-        NEXTENDO_CATALOG_TMP,NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK,true);
-    if(result!=desknx::safeio::ReplaceStatus::Success) {
-        std::remove(NEXTENDO_CATALOG_TMP);
-        return false;
-    }
-    return commitSdCard("nextendo-catalog-publish");
+    const auto status=desknx::persist::writeAtomically(
+        NEXTENDO_CATALOG_TMP,NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK,
+        envelope,commitSdCardForGeneration,&expectedGeneration,
+        "nextendo-catalog-temp","nextendo-catalog-publish",true,true);
+    return status==desknx::persist::WriteStatus::Success;
 }
 
 desknx::nextendo::VersionVerdict nextendoVersionVerdict(
@@ -2623,6 +2629,8 @@ std::string nextendoCatalogStatusText() {
 
 int nextendoThreadMain(void*) {
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    const std::uint64_t initialCacheGeneration=
+        storageMountGenerationSnapshot.load(std::memory_order_acquire);
     bool networkReady = false;
     unsigned int consecutiveFailures = 0;
     SDL_AtomicSet(&nextendoNetworkReady,0);
@@ -2636,9 +2644,12 @@ int nextendoThreadMain(void*) {
             catalogCacheLoaded=true;
             desknx::nextendo::GameCatalog cached;
             std::string cacheError;
-            if(loadNextendoCatalogCache(cached,cacheError)) {
+            if(loadNextendoCatalogCache(cached,cacheError,&initialCacheGeneration)) {
                 const std::int64_t expires=cached.expiresAt;
-                publishNextendoCatalog(std::move(cached),"sd-cache");
+                if(initialCacheGeneration==storageMountGenerationSnapshot.load(std::memory_order_acquire))
+                    publishNextendoCatalog(std::move(cached),"sd-cache");
+                else
+                    cacheError="SD CARD CHANGED BEFORE CACHE PUBLISH";
                 const std::int64_t remaining=std::max<std::int64_t>(
                     60000,expires-static_cast<std::int64_t>(std::time(nullptr)));
                 nextCatalogAttempt=now+std::min<std::uint64_t>(
@@ -2726,7 +2737,9 @@ int nextendoThreadMain(void*) {
                         static_cast<std::int64_t>(std::time(nullptr)),catalog,parseError)) {
                         const std::int64_t expires=catalog.expiresAt;
                         publishNextendoCatalog(std::move(catalog),"network");
-                        if(!saveNextendoCatalogCache(envelope))
+                        std::uint64_t cacheGeneration=0;
+                        if(!captureStorageGeneration(cacheGeneration)||
+                           !saveNextendoCatalogCache(envelope,cacheGeneration))
                             desknx::diag::Write("nextendo_catalog","cache_save_failed",
                                 "verified_in_memory=1");
                         const std::int64_t remaining=std::max<std::int64_t>(
