@@ -2501,11 +2501,18 @@ void cycleCatalogueSort() {
 }
 bool publishCatalogue(const desknx::catalog::ScanResult& result,
                       const std::uint64_t* expectedGeneration=nullptr) {
-    if(catalogueMutex) SDL_LockMutex(catalogueMutex);
-    if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
-        if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
-        return false;
+    // Hold the mount-transition mutex through both validation and publication.
+    // A check-then-unlock followed by the catalogue write leaves a race where
+    // a remount can advance the epoch between the check and the snapshot swap.
+    const bool generationGuarded=expectedGeneration!=nullptr;
+    if(generationGuarded) {
+        if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+        if(!gStorageControlPlane.matchesGeneration(*expectedGeneration)) {
+            SDL_UnlockMutex(storageCommitMutex);
+            return false;
+        }
     }
+    if(catalogueMutex) SDL_LockMutex(catalogueMutex);
     catalogue=result.items;
     ++catalogueRevision;
     catalogueTruncated=result.truncated;
@@ -2517,6 +2524,7 @@ bool publishCatalogue(const desknx::catalog::ScanResult& result,
     catalogueGameCount=result.gameCount;
     catalogueNroCount=result.nroCount;
     if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
+    if(generationGuarded)SDL_UnlockMutex(storageCommitMutex);
     return true;
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
