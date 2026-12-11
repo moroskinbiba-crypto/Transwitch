@@ -13,7 +13,8 @@ enum class CommitBeginStatus : std::uint8_t {
     Acquired,
     Unavailable,
     Busy,
-    Backoff
+    Backoff,
+    StaleGeneration
 };
 
 enum class CommitFinishStatus : std::uint8_t {
@@ -60,6 +61,9 @@ public:
     bool mounted() const noexcept { return state_ == MountState::Mounted; }
     MountState mountState() const noexcept { return state_; }
     std::uint64_t mountGeneration() const noexcept { return mountGeneration_; }
+    bool matchesGeneration(std::uint64_t expected) const noexcept {
+        return mountGeneration_ == expected;
+    }
     bool commitInFlight() const noexcept { return commitInFlight_; }
     std::uint32_t consecutiveFailures() const noexcept { return consecutiveFailures_; }
     bool retryPending() const noexcept { return retryPending_; }
@@ -83,6 +87,15 @@ public:
             return false;
         setMounted(false);
         return true;
+    }
+
+    CommitBeginResult beginCommitForGeneration(
+        std::uint32_t now, std::uint64_t expectedGeneration) noexcept {
+        if (!mounted())
+            return {CommitBeginStatus::Unavailable, {}};
+        if (!matchesGeneration(expectedGeneration))
+            return {CommitBeginStatus::StaleGeneration, {}};
+        return beginCommit(now);
     }
 
     CommitBeginResult beginCommit(std::uint32_t now) noexcept {
