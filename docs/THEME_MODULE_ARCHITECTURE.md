@@ -162,3 +162,13 @@ persisted indices and compatibility adapters at the registry boundary while
 screen behavior reads the already-selected theme contract. Both the value
 display and both settings input paths use the same capability, avoiding
 keyboard/controller divergence.
+
+
+## Shared accent-line painter
+
+Theme accent rails are now painted by one `UiComponents` primitive. Theme modules own
+line inset, thickness and placement (top, bottom, outside-bottom or explicit
+logical offset); screen code only supplies the existing visual bounds. This
+removes repeated SDL drawing logic from `main.cpp` while preserving header,
+workspace and dock hit geometry. The renderer remains allocation-free for these
+rules and keeps all SDL calls on the render thread.

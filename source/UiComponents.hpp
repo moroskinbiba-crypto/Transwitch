@@ -229,6 +229,25 @@ public:
                                style.radius,true,opacity);
     }
 
+    // Draws a theme-owned accent rule using semantic placement metadata.
+    // Offset -1 means inside the bottom edge; -2 means just outside the bottom;
+    // non-negative values are offsets from the top of the supplied visual bounds.
+    bool chromeAccentLine(const SDL_Rect& bounds,const ThemeChromeStyle& style) {
+        if(!valid(bounds)||!style.accentLine||style.accentLineHeight<=0)return false;
+        const int inset=clampToken(style.accentLineInset,0,std::max(0,(bounds.w-1)/2));
+        const int width=bounds.w-inset*2;
+        if(width<=0)return false;
+        int y=bounds.y;
+        if(style.accentLineOffsetY==-1)
+            y+=bounds.h-style.accentLineHeight;
+        else if(style.accentLineOffsetY==-2)
+            y+=bounds.h+1;
+        else
+            y+=style.accentLineOffsetY;
+        const SDL_Color accent{style.accent.r,style.accent.g,style.accent.b,style.accent.a};
+        return fillRect(bounds.x+inset,y,width,style.accentLineHeight,accent);
+    }
+
     // Shared widget shell. Theme modules decide visual grammar; the core
     // retains identical layout, focus ownership, input and data rendering.
     bool widgetSurface(const SDL_Rect& bounds, SDL_Color fill, SDL_Color edge,

@@ -5732,13 +5732,7 @@ void drawScreen() {
             softCard(hx,hy,hw,hh,
                 Color{headerChrome.fill.r,headerChrome.fill.g,headerChrome.fill.b,headerChrome.fill.a},
                 Color{headerChrome.edge.r,headerChrome.edge.g,headerChrome.edge.b,headerChrome.edge.a});
-        if(headerChrome.accentLine) {
-            const int inset=layout.unit*3;
-            rect(hx+inset,hy+hh-headerChrome.accentLineHeight,
-                 std::max(1,hw-inset*2),headerChrome.accentLineHeight,
-                 Color{headerChrome.accent.r,headerChrome.accent.g,
-                       headerChrome.accent.b,headerChrome.accent.a});
-        }
+        (void)gUiComponents.chromeAccentLine(SDL_Rect{hx,hy,hw,hh},headerChrome);
     }
     // Header layout and hit targets remain shared, while badge treatment is theme-owned.
     const auto brandChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderBrand);
@@ -5771,13 +5765,8 @@ void drawScreen() {
                 Color{toolChrome.edge.r,toolChrome.edge.g,toolChrome.edge.b,toolChrome.edge.a},
                 item.active,false,BLUE);
         }
-        if(toolChrome.accentLine) {
-            const int lineY=bounds.y+toolChrome.accentLineOffsetY;
-            gUiComponents.divider(x+toolChrome.accentLineInset,lineY,
-                std::max(1,bounds.width-toolChrome.accentLineInset*2),
-                SDL_Color{toolChrome.accent.r,toolChrome.accent.g,
-                          toolChrome.accent.b,toolChrome.accent.a});
-        }
+        (void)gUiComponents.chromeAccentLine(
+            SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},toolChrome);
         const Color toolIconColor{toolChrome.icon.r,toolChrome.icon.g,
                                   toolChrome.icon.b,toolChrome.icon.a};
         const Color toolTextColor{toolChrome.primaryText.r,toolChrome.primaryText.g,
@@ -5852,11 +5841,7 @@ void drawScreen() {
         softCard(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
             Color{25,35,49,186},Color{255,255,255,30});
     }
-    if(workspaceChrome.accentLine)
-        rect(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,
-            workspaceChrome.accentLineHeight,
-            Color{workspaceChrome.accent.r,workspaceChrome.accent.g,
-                  workspaceChrome.accent.b,workspaceChrome.accent.a});
+    (void)gUiComponents.chromeAccentLine(workspaceBounds,workspaceChrome);
     const auto titlebarChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceTitlebar);
     if(titlebarChrome.drawSurface) {
         const SDL_Rect titlebarBounds{workspaceBounds.x+2,workspaceBounds.y+2,
@@ -6013,10 +5998,7 @@ void drawScreen() {
                 Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a},
                 Color{dockChrome.edge.r,dockChrome.edge.g,dockChrome.edge.b,dockChrome.edge.a});
     }
-    if(dockChrome.accentLine)
-        rect(dockSurface.x,dockSurface.y,dockSurface.width,dockChrome.accentLineHeight,
-            Color{dockChrome.accent.r,dockChrome.accent.g,
-                  dockChrome.accent.b,dockChrome.accent.a});
+    (void)gUiComponents.chromeAccentLine(dockBounds,dockChrome);
     const int deskStart=visibleStart();
     for(int slot=0;slot<VisibleDeskTabs&&deskStart+slot<static_cast<int>(desks.size());++slot) {
         const int index=deskStart+slot;
@@ -6029,12 +6011,8 @@ void drawScreen() {
             Color{tabChrome.fill.r,tabChrome.fill.g,tabChrome.fill.b,tabChrome.fill.a},
             Color{tabChrome.edge.r,tabChrome.edge.g,tabChrome.edge.b,tabChrome.edge.a},
             active,false,BLUE);
-        if(tabChrome.accentLine)
-            gUiComponents.divider(bounds.x+tabChrome.accentLineInset,
-                bounds.y+bounds.height+1,
-                std::max(1,bounds.width-tabChrome.accentLineInset*2),
-                SDL_Color{tabChrome.accent.r,tabChrome.accent.g,
-                          tabChrome.accent.b,tabChrome.accent.a});
+        (void)gUiComponents.chromeAccentLine(
+            SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},tabChrome);
         text(desks[static_cast<size_t>(index)].name,bounds.x+12,
             bounds.y+(effectiveDockStyle==1?16:17),1,
             Color{tabChrome.primaryText.r,tabChrome.primaryText.g,

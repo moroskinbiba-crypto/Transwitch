@@ -53,7 +53,8 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
  switch(role){
  case ThemeChromeRole::HeaderBand:
   s.fill={8,20,31,164};s.edge={145,204,226,76};s.radius=14;
-  s.drawSurface=true;s.accentLine=true;s.accent.a=118;break;
+  s.drawSurface=true;s.accentLine=true;s.accentLineInset=24;
+  s.accentLineOffsetY=-1;s.accent.a=118;break;
  case ThemeChromeRole::HeaderBrand:
   s.fill={13,27,38,150};s.edge={128,190,214,92};s.radius=12;
   s.drawSurface=true;s.icon={215,228,246,255};break;
@@ -78,7 +79,8 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
   s.drawSurface=true;s.icon={215,228,246,255};break;
  case ThemeChromeRole::WorkspaceFrame:
   s.fill={6,14,21,158};s.edge={88,148,174,88};s.radius=16;
-  s.drawSurface=true;s.accentLine=true;s.accent.a=136;break;
+  s.drawSurface=true;s.accentLine=true;s.accentLineOffsetY=0;
+  s.accent.a=136;break;
  case ThemeChromeRole::WorkspaceTitlebar:
   break;
  case ThemeChromeRole::WorkspaceGrid:
@@ -138,12 +140,14 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
   break;
  case ThemeChromeRole::DockSurface:
   s.fill={10,20,31,168};s.edge={110,170,194,88};s.radius=16;
-  s.drawSurface=true;s.accentLine=true;s.accent.a=132;break;
+  s.drawSurface=true;s.accentLine=true;s.accentLineOffsetY=0;
+  s.accent.a=132;break;
  case ThemeChromeRole::DockTab:
   s.fill=active?ColorToken{42,72,96,178}:ColorToken{16,72,40,86};
   s.edge={116,177,200,static_cast<std::uint8_t>(active?138:64)};
   s.radius=8;s.drawSurface=true;s.accentLine=active;
   s.accent.a=196;s.accentLineInset=12;s.accentLineHeight=1;
+  s.accentLineOffsetY=-2;
   s.primaryText=active?ColorToken{255,255,255,255}:ColorToken{145,158,180,255};
   break;
  }
