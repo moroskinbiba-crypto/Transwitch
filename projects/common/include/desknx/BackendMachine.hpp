@@ -157,7 +157,7 @@ class Machine {
     std::uint64_t app_launch_ms_{0};
     std::uint64_t exhausted_since_ms_{0};
     std::uint64_t deferred_title_{0};
-    char deferred_hb_path_[512];
+    char deferred_hb_path_[512]{};
     bool deferred_hb_{false};
     Deferred pending_intent_{Deferred::None};
     std::uint32_t dropped_{0};     // events ignored in the current state (logged)
