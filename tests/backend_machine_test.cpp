@@ -616,6 +616,42 @@ int main() {
         assert(!r.has(ActionKind::LaunchDeferredTitle));
     }
 
+
+    // --- Duplicate observation callbacks do not reset lifecycle timers.
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(100);
+        const auto readyDeadline = r.m.menuReadyDeadlineMs();
+        const auto before = r.m.droppedEvents();
+        r.m.NoteMenuLaunching(10000);
+        assert(r.m.menu() == MenuState::Starting);
+        assert(r.m.menuReadyDeadlineMs() == readyDeadline);
+        assert(r.m.droppedEvents() == before + 1);
+    }
+    {
+        Runner r;
+        r.m.NoteHbLaunched(100);
+        const auto before = r.m.droppedEvents();
+        r.m.NoteHbLaunched(10000);
+        assert(r.m.droppedEvents() == before + 1);
+        assert(r.feed(Event::Tick, 20100) == 3);
+        assert(r.has(ActionKind::StopMenu));
+    }
+    {
+        Runner r;
+        r.m.NoteAppCreated(0);
+        const auto before = r.m.droppedEvents();
+        r.m.NoteAppCreated(900);
+        assert(r.m.app() == AppState::Starting);
+        assert(r.m.droppedEvents() == before + 1);
+        r.feed(Event::Tick, 1600);
+        assert(r.m.app() == AppState::Foreground);
+        r.m.NoteAppSuspended();
+        assert(r.m.app() == AppState::Suspended);
+        r.m.NoteAppForeground();
+        assert(r.m.app() == AppState::Foreground);
+    }
+
     std::puts("backend_machine_test: all assertions passed");
     return 0;
 }
