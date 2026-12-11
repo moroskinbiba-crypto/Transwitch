@@ -47,7 +47,8 @@ enum class ActionKind : std::uint32_t {
 
 struct Action {
     ActionKind kind{ActionKind::Noop};
-    std::uint64_t value{0}; // title id / hb path hash / slot index, where used
+    // Title ID or slot index. Homebrew path is exposed by Machine after its action.
+    std::uint64_t value{0};
 };
 
 constexpr std::size_t MaxActionsPerEvent = 4;
@@ -95,6 +96,9 @@ class Machine {
     bool exhausted() const { return exhausted_; }
     bool hasDeferredTitle() const { return deferred_title_ != 0; }
     bool hasDeferredHb() const { return deferred_hb_; }
+    // Valid after LaunchDeferredHb is emitted; copy it before the next accepted
+    // launch/cancel event, which may reuse this fixed-size buffer.
+    const char* deferredHomebrewPath() const { return deferred_hb_path_; }
     std::uint64_t deferredTitleId() const { return deferred_title_; }
     bool degraded() const { return degraded_; }   // REC-04: running without SD assets
     std::uint32_t droppedEvents() const { return dropped_; }   // IPC-01 drop counter
