@@ -598,6 +598,24 @@ int main() {
         assert(r.m.menu() == MenuState::None);
     }
 
+
+    // --- Watchdog recovery cancels a launch that never reached its close commit point.
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(0);
+        r.m.OnMenuReady(100);
+        r.m.RequestLaunchTitle(0x0100BEEFULL);
+        assert(r.m.hasDeferredTitle());
+        assert(r.feed(Event::HeartbeatTimeout, 20000) == 2);
+        assert(!r.m.hasDeferredTitle());
+        assert(r.has(ActionKind::StopMenu));
+        assert(r.has(ActionKind::LaunchMenu));
+        r.m.NoteMenuLaunching(21000);
+        r.m.OnMenuReady(21100);
+        assert(r.feed(Event::MenuClosed, 21200) == 0);
+        assert(!r.has(ActionKind::LaunchDeferredTitle));
+    }
+
     std::puts("backend_machine_test: all assertions passed");
     return 0;
 }
