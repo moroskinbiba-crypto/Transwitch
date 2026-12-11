@@ -690,7 +690,10 @@ bool commitSdCard(const char* operation,
     }
 
     const std::uint64_t activeGeneration=gStorageControlPlane.mountGeneration();
-    if(expectedGeneration && *expectedGeneration!=activeGeneration) {
+    const auto begin=expectedGeneration
+        ?gStorageControlPlane.beginCommitForGeneration(SDL_GetTicks(),*expectedGeneration)
+        :gStorageControlPlane.beginCommit(SDL_GetTicks());
+    if(begin.status==desknx::storage::CommitBeginStatus::StaleGeneration) {
         SDL_UnlockMutex(storageCommitMutex);
         desknx::diag::Write("storage","commit_rejected",
             "operation=%s reason=stale_generation expected=%llu actual=%llu",
@@ -699,8 +702,6 @@ bool commitSdCard(const char* operation,
             static_cast<unsigned long long>(activeGeneration));
         return false;
     }
-
-    const auto begin=gStorageControlPlane.beginCommit(SDL_GetTicks());
     if(begin.status!=desknx::storage::CommitBeginStatus::Acquired) {
         const auto failures=gStorageControlPlane.consecutiveFailures();
         const auto retryAt=gStorageControlPlane.retryAt();
@@ -778,7 +779,7 @@ bool captureStorageGeneration(std::uint64_t& generation) {
 
 bool storageGenerationMatches(std::uint64_t generation) {
     if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
-    const bool matches=gStorageControlPlane.mountGeneration()==generation;
+    const bool matches=gStorageControlPlane.matchesGeneration(generation);
     SDL_UnlockMutex(storageCommitMutex);
     return matches;
 }
