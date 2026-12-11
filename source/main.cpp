@@ -760,6 +760,13 @@ bool commitSdCardForPersistence(void*, const char* operation) {
     return commitSdCard(operation);
 }
 
+bool captureStorageGenerationEpoch(std::uint64_t& generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    generation=gStorageControlPlane.mountGeneration();
+    SDL_UnlockMutex(storageCommitMutex);
+    return true;
+}
+
 bool captureStorageGeneration(std::uint64_t& generation) {
     if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
     const bool mounted=sdMounted.load(std::memory_order_acquire) &&
@@ -767,6 +774,13 @@ bool captureStorageGeneration(std::uint64_t& generation) {
     generation=gStorageControlPlane.mountGeneration();
     SDL_UnlockMutex(storageCommitMutex);
     return mounted;
+}
+
+bool storageGenerationMatches(std::uint64_t generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    const bool matches=gStorageControlPlane.mountGeneration()==generation;
+    SDL_UnlockMutex(storageCommitMutex);
+    return matches;
 }
 
 bool storageGenerationIsCurrent(std::uint64_t generation) {
@@ -2487,8 +2501,7 @@ void cycleCatalogueSort() {
 bool publishCatalogue(const desknx::catalog::ScanResult& result,
                       const std::uint64_t* expectedGeneration=nullptr) {
     if(catalogueMutex) SDL_LockMutex(catalogueMutex);
-    if(expectedGeneration && *expectedGeneration!=
-       storageMountGenerationSnapshot.load(std::memory_order_acquire)) {
+    if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
         if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
         return false;
     }
@@ -2553,8 +2566,7 @@ bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
                               std::string& error,
                               const std::uint64_t* expectedGeneration=nullptr) {
     const char* paths[]={NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK};
-    if(expectedGeneration && *expectedGeneration!=
-       storageMountGenerationSnapshot.load(std::memory_order_acquire)) {
+    if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
         error="SD CARD CHANGED BEFORE CACHE LOAD";
         return false;
     }
@@ -2567,15 +2579,13 @@ bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
         std::string envelope((std::istreambuf_iterator<char>(input)),
                              std::istreambuf_iterator<char>());
         if(input.bad()||envelope.size()!=static_cast<std::size_t>(st.st_size))continue;
-        if(expectedGeneration && *expectedGeneration!=
-           storageMountGenerationSnapshot.load(std::memory_order_acquire)) {
+        if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
             error="SD CARD CHANGED DURING CACHE READ";
             return false;
         }
         if(!desknx::nextendo::parseSignedGameCatalog(envelope,
             static_cast<std::int64_t>(std::time(nullptr)),catalog,error))continue;
-        if(expectedGeneration && *expectedGeneration!=
-           storageMountGenerationSnapshot.load(std::memory_order_acquire)) {
+        if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
             error="SD CARD CHANGED DURING CACHE VALIDATION";
             return false;
         }
@@ -2648,7 +2658,7 @@ int nextendoThreadMain(void*) {
             std::string cacheError;
             if(loadNextendoCatalogCache(cached,cacheError,&initialCacheGeneration)) {
                 const std::int64_t expires=cached.expiresAt;
-                if(initialCacheGeneration==storageMountGenerationSnapshot.load(std::memory_order_acquire))
+                if(storageGenerationMatches(initialCacheGeneration))
                     publishNextendoCatalog(std::move(cached),"sd-cache");
                 else
                     cacheError="SD CARD CHANGED BEFORE CACHE PUBLISH";
@@ -2889,8 +2899,9 @@ void restartCatalogueScan() {
     tileTitleWrapCache.clear();
     listIndex=0;
     listOffset=0;
-    catalogueRefreshRequest.storageGeneration=
-        storageMountGenerationSnapshot.load(std::memory_order_acquire);
+    if(!captureStorageGenerationEpoch(catalogueRefreshRequest.storageGeneration))
+        catalogueRefreshRequest.storageGeneration=
+            storageMountGenerationSnapshot.load(std::memory_order_acquire);
     catalogueThread=SDL_CreateThread(catalogueThreadMain,
         "DeskNX catalogue refresh",&catalogueRefreshRequest);
     if(!catalogueThread) {
@@ -11066,8 +11077,9 @@ int main(int,char**) {
         storageStatsThread=SDL_CreateThread(storageStatsThreadMain,"DeskNX storage stats",nullptr);
     if(!storageStatsThread)
         desknx::diag::Write("storage","stats_thread_create_failed","storage widget will show unavailable values");
-    catalogueInitialRequest.storageGeneration=
-        storageMountGenerationSnapshot.load(std::memory_order_acquire);
+    if(!captureStorageGenerationEpoch(catalogueInitialRequest.storageGeneration))
+        catalogueInitialRequest.storageGeneration=
+            storageMountGenerationSnapshot.load(std::memory_order_acquire);
     catalogueThread=SDL_CreateThread(catalogueThreadMain,
         "DeskNX catalogue",&catalogueInitialRequest);
     nextendoThread=SDL_CreateThread(nextendoThreadMain,"Nextendo online counts",nullptr);
