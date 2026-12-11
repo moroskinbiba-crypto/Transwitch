@@ -878,6 +878,10 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
         return fail(job.failureMessage.empty()
             ?"BACKGROUND SD COMMIT FAILED":job.failureMessage.c_str());
     }
+    if(expectedGeneration && !storageGenerationIsCurrent(*expectedGeneration)) {
+        std::remove(job.temporaryPath.c_str());
+        return fail("SD CARD CHANGED BEFORE SAVE PUBLISH");
+    }
     const auto replaceStatus=desknx::safeio::replaceFilePreservingOnFailure(
         job.temporaryPath.c_str(),job.targetPath.c_str(),
         job.backupPath.c_str(),true);
@@ -886,6 +890,8 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
         return fail(job.failureMessage.empty()
             ?"BACKGROUND SAVE PUBLISH FAILED":job.failureMessage.c_str());
     }
+    if(expectedGeneration && !storageGenerationIsCurrent(*expectedGeneration))
+        return fail("SD CARD CHANGED AFTER SAVE PUBLISH; BACKUP KEPT");
     for(const auto& obsolete:job.obsoletePaths)
         if(obsolete!=job.targetPath)std::remove(obsolete.c_str());
     if(!commitSdCard(job.publishCommitOperation.c_str(),expectedGeneration))
