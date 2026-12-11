@@ -366,7 +366,10 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
             ++dropped_;
             break;
         }
-        clearDeferredIntent();
+        pending_intent_ = Deferred::None;
+        deferred_title_ = 0;
+        deferred_hb_ = false;
+        deferred_hb_path_[0] = '\0';
         push(ActionKind::StopMenu, 0);
         menu_ = MenuState::None;
         if (app_ == AppState::Suspended) {
@@ -384,7 +387,10 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
             ++dropped_;
             break;
         }
-        clearDeferredIntent();
+        pending_intent_ = Deferred::None;
+        deferred_title_ = 0;
+        deferred_hb_ = false;
+        deferred_hb_path_[0] = '\0';
         push(ActionKind::StopMenu, 0);
         menu_ = MenuState::None;
         if (app_ == AppState::Suspended) {
