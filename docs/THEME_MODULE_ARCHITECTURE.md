@@ -151,3 +151,14 @@ same semantic chrome contract. Windows 98 receives opaque raised/sunken gray
 surfaces and classic selection, while SOCOMA retains the dark glass card system.
 The tool registry, labels, card dimensions, touch hitboxes and action handlers
 remain in the shared application layer.
+
+
+## Theme capability consumption
+
+The active renderer now consumes the resolved design-system capabilities for
+classic chrome and translucent surfaces. Settings no longer re-resolves a
+legacy theme index to decide whether opacity controls are supported. This keeps
+persisted indices and compatibility adapters at the registry boundary while
+screen behavior reads the already-selected theme contract. Both the value
+display and both settings input paths use the same capability, avoiding
+keyboard/controller divergence.

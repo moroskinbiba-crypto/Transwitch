@@ -5690,7 +5690,7 @@ void drawScreen() {
         THEME_TOP.r,THEME_TOP.g,THEME_TOP.b,THEME_TOP.a};
     const SDL_Color gradientBottom{
         THEME_BOTTOM.r,THEME_BOTTOM.g,THEME_BOTTOM.b,THEME_BOTTOM.a};
-    const auto themePolicy=desknx::ui::ThemePolicyForIndex(themeIndex);
+    const auto& themeDesign=gUiComponents.designSystem();
     const auto themeChrome=[&](desknx::ui::ThemeChromeRole role,
                                 int variant=0,bool active=false) {
         return gUiComponents.chromeStyle(role,variant,active);
@@ -7097,12 +7097,12 @@ void drawScreen() {
                     :iconStylesEn[static_cast<std::size_t>(iconStyle)];
                 case 13:return languageRussian?"ОТКРЫТЬ":"OPEN";
                 case 14:return languageRussian
-                    ?(themePolicy.windowsClassic?"КЛАССИЧЕСКАЯ":"ТЕХНИЧЕСКАЯ")
-                    :(themePolicy.windowsClassic?"CLASSIC CHROME":"TECHNICAL RAIL");
+                    ?(themeDesign.classicChrome?"КЛАССИЧЕСКАЯ":"ТЕХНИЧЕСКАЯ")
+                    :(themeDesign.classicChrome?"CLASSIC CHROME":"TECHNICAL RAIL");
                 case 15:return languageRussian
-                    ?(themePolicy.windowsClassic?"КЛАССИЧЕСКАЯ":"СЕГМЕНТИРОВАННЫЙ")
-                    :(themePolicy.windowsClassic?"CLASSIC TASKBAR":"SEGMENTED DOCK");
-                case 16:return themePolicy.windowsClassic
+                    ?(themeDesign.classicChrome?"КЛАССИЧЕСКАЯ":"СЕГМЕНТИРОВАННЫЙ")
+                    :(themeDesign.classicChrome?"CLASSIC TASKBAR":"SEGMENTED DOCK");
+                case 16:return themeDesign.classicChrome
                     ?(languageRussian?"ФИКСИРОВАНО":"FIXED")
                     :std::to_string(surfaceOpacity*100/255)+"%";
                 case 17:return selectionStyleName(selectionStyle);
@@ -7125,7 +7125,7 @@ void drawScreen() {
             const auto bounds=SettingsLayout::row(row);
             const bool selected=local==selectedLocal;
             const bool themeOwned=(setting==14||setting==15||
-                (setting==16&&themePolicy.windowsClassic));
+                (setting==16&&themeDesign.classicChrome));
             const bool destructive=setting==10;
             const auto rowChrome=themeChrome(
                 desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
@@ -8640,7 +8640,7 @@ void adjustAppSettingsRow(int action,int direction) {
             setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
             return;
         case 16: {
-            if(!desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome) {
+            if(!gUiComponents.designSystem().glassSurfaces) {
                 setStatus(languageRussian
                     ? "В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ"
                     : "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
@@ -8756,7 +8756,7 @@ void activateAppSettings(int action) {
                     setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
                     break;
                 case 16: {
-                    if(!desknx::ui::ThemePolicyForIndex(themeIndex).glassChrome) {
+                    if(!gUiComponents.designSystem().glassSurfaces) {
                         setStatus(languageRussian?"В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ":
                             "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
                         break;
