@@ -2516,10 +2516,6 @@ void readCatalogueState(bool& ready,bool& complete,bool& truncated,
     if(nroCount)*nroCount=catalogueNroCount;
     if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
 }
-bool catalogueGenerationMatches(const CatalogueScanRequest* request) {
-    return !request || request->storageGeneration==
-        storageMountGenerationSnapshot.load(std::memory_order_acquire);
-}
 void finishStaleCatalogueScan() {
     if(catalogueMutex)SDL_LockMutex(catalogueMutex);
     catalogueScanComplete=true;
@@ -2825,11 +2821,9 @@ int catalogueThreadMain(void* context) {
         "background scan started force_refresh=%d", forceRefresh ? 1 : 0);
     const auto result = desknx::catalog::Scan(catalogueProgress,
         const_cast<CatalogueScanRequest*>(request),forceRefresh);
-    const bool generationCurrent=request &&
-        publishCatalogue(result,&request->storageGeneration);
-    if(!request) {
-        (void)publishCatalogue(result);
-    }
+    const bool generationCurrent=request
+        ?publishCatalogue(result,&request->storageGeneration)
+        :publishCatalogue(result);
     if(!generationCurrent) {
         finishStaleCatalogueScan();
         desknx::diag::Write("catalogue","stale_scan_discarded",
