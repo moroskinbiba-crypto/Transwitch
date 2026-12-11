@@ -451,8 +451,11 @@ int main() {
         const char valid[] = "sdmc:/switch/payload.NRO";
         r.m.RequestLaunchHomebrew(valid, sizeof(valid) - 1);
         assert(r.m.hasDeferredHb());
+        assert(std::strcmp(r.m.deferredHomebrewPath(), valid) == 0);
         assert(r.feed(Event::MenuClosed, 500) == 1);
         assert(r.has(ActionKind::LaunchDeferredHb));
+        // The action executor must be able to copy the path after MenuClosed.
+        assert(std::strcmp(r.m.deferredHomebrewPath(), valid) == 0);
     }
     {
         Runner r;
