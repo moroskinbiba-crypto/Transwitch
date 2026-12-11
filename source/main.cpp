@@ -1175,7 +1175,7 @@ bool validateLauncherSettingsSnapshot(const std::string& contents,void*) {
 }
 
 LauncherSettingsSaveStatus writeLauncherSettingsSnapshot(
-    const std::string& contents);
+    const std::string& contents,const std::uint64_t* expectedGeneration=nullptr);
 
 void loadLauncherSettings() {
     gMotionController.setMode(desknx::ui::MotionMode::Reduced);
@@ -1348,7 +1348,7 @@ std::string serializeLauncherSettingsSnapshot() {
     return out.str();
 }
 LauncherSettingsSaveStatus writeLauncherSettingsSnapshot(
-        const std::string& contents,const std::uint64_t* expectedGeneration=nullptr) {
+        const std::string& contents,const std::uint64_t* expectedGeneration) {
     if(!sdMounted || (expectedGeneration &&
        !storageGenerationIsCurrent(*expectedGeneration)))
         return LauncherSettingsSaveStatus::SdUnavailable;
