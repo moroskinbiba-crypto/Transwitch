@@ -2501,6 +2501,9 @@ void cycleCatalogueSort() {
 }
 bool publishCatalogue(const desknx::catalog::ScanResult& result,
                       const std::uint64_t* expectedGeneration=nullptr) {
+    // Prepare the potentially large vector copy before taking either lock. The
+    // publication critical section then performs only a constant-time swap.
+    std::vector<Candidate> nextCatalogue=result.items;
     // Hold the mount-transition mutex through both validation and publication.
     // A check-then-unlock followed by the catalogue write leaves a race where
     // a remount can advance the epoch between the check and the snapshot swap.
@@ -2513,7 +2516,7 @@ bool publishCatalogue(const desknx::catalog::ScanResult& result,
         }
     }
     if(catalogueMutex) SDL_LockMutex(catalogueMutex);
-    catalogue=result.items;
+    catalogue.swap(nextCatalogue);
     ++catalogueRevision;
     catalogueTruncated=result.truncated;
     catalogueReady=!catalogue.empty()||result.complete;
