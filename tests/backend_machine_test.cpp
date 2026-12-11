@@ -542,6 +542,62 @@ int main() {
         assert(r.m.droppedEvents() == before + 2);
     }
 
+
+    // --- App exit does not erase a deliberate title launch queued by the menu.
+    {
+        Runner r;
+        r.m.NoteAppCreated(0);
+        r.m.NoteAppForeground();
+        r.m.NoteMenuLaunching(1000);
+        r.m.OnMenuReady(1100);
+        r.m.RequestLaunchTitle(0x0100BEEFULL);
+        assert(r.feed(Event::AppExited, 1200) == 1);
+        assert(r.has(ActionKind::NotifyAppExited));
+        assert(r.m.hasDeferredTitle());
+        assert(r.feed(Event::MenuClosed, 1300) == 1);
+        assert(r.has(ActionKind::LaunchDeferredTitle));
+        assert(r.actions[0].value == 0x0100BEEFULL);
+    }
+
+    // --- HOME return supersedes a queued title launch and clears its payload.
+    {
+        Runner r;
+        r.m.NoteAppCreated(0);
+        r.m.NoteAppForeground();
+        r.m.NoteMenuLaunching(1000);
+        r.m.OnMenuReady(1100);
+        r.m.RequestLaunchTitle(0x0100BEEFULL);
+        assert(r.feed(Event::HomeShort, 1200) == 1);
+        assert(r.has(ActionKind::StopMenu));
+        assert(!r.m.hasDeferredTitle());
+        assert(r.feed(Event::MenuClosed, 1300) == 1);
+        assert(r.has(ActionKind::FocusGame));
+        assert(!r.has(ActionKind::LaunchDeferredTitle));
+    }
+
+    // --- Power and SD removal cancel every deferred intent, not just Homebrew.
+    {
+        Runner r;
+        r.m.NoteMenuLaunching(0);
+        r.m.OnMenuReady(100);
+        r.m.RequestLaunchTitle(0x0100BEEFULL);
+        assert(r.feed(Event::PowerRequested, 200) == 1);
+        assert(r.has(ActionKind::EnterSleep));
+        assert(!r.m.hasDeferredTitle());
+        assert(r.feed(Event::SleepFinished, 300) == 1);
+        assert(r.has(ActionKind::LaunchMenu));
+        r.m.NoteMenuLaunching(400);
+        r.m.OnMenuReady(500);
+        r.m.RequestLaunchTitle(0x0100BEEFULL);
+        Input in;
+        in.sd_mounted = false;
+        in.now_ms = 600;
+        Action out[MaxActionsPerEvent]{};
+        assert(r.m.OnEvent(Event::SdRemoved, in, out, MaxActionsPerEvent) == 2);
+        assert(!r.m.hasDeferredTitle());
+        assert(r.m.menu() == MenuState::None);
+    }
+
     std::puts("backend_machine_test: all assertions passed");
     return 0;
 }
