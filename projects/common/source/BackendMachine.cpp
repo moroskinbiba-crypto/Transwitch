@@ -110,7 +110,7 @@ void Machine::RequestLaunchTitle(std::uint64_t title_id) {
 }
 
 void Machine::RequestLaunchHomebrew(const char* path, std::size_t length) {
-    if (menu_ != MenuState::Visible || path == nullptr || length < 11 ||
+    if (menu_ != MenuState::Visible || path == nullptr || length < 10 ||
         length >= sizeof(deferred_hb_path_) ||
         std::memchr(path, '\0', length) != nullptr ||
         std::memcmp(path, "sdmc:/", 6) != 0) {
