@@ -481,7 +481,9 @@ int main() {
         in.sd_mounted = false;
         in.now_ms = 200;
         Action out[MaxActionsPerEvent]{};
-        assert(r.m.OnEvent(Event::SdRemoved, in, out, MaxActionsPerEvent) == 0);
+        assert(r.m.OnEvent(Event::SdRemoved, in, out, MaxActionsPerEvent) == 2);
+        assert(out[0].kind == ActionKind::StopMenu);
+        assert(out[1].kind == ActionKind::LaunchMenu);
         assert(!r.m.hasDeferredHb());
         assert(r.feed(Event::MenuClosed, 300) == 0);
         assert(!r.has(ActionKind::LaunchDeferredHb));
