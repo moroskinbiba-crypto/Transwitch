@@ -230,6 +230,7 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
             pending_intent_ = Deferred::None; // closed menu must not relaunch hbloader
             deferred_hb_ = false;
             deferred_title_ = 0;
+            deferred_hb_path_[0] = '\0';
             menu_ = MenuState::None;
             push(ActionKind::LaunchMenu, 0);
             break;
@@ -237,6 +238,9 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         if (menu_ == MenuState::Visible) {
             if (game_running) {
                 // Close the menu and hand focus back to the suspended game.
+                deferred_title_ = 0;
+                deferred_hb_ = false;
+                deferred_hb_path_[0] = '\0';
                 pending_intent_ = Deferred::Return;
                 push(ActionKind::StopMenu, 0);
             }
@@ -311,7 +315,14 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
             break;
         }
         app_ = AppState::None;
-        deferred_title_ = 0;
+        // An explicitly queued launch belongs to the menu and survives the
+        // previous application's natural exit. Other stale payloads do not.
+        if (pending_intent_ != Deferred::Title)
+            deferred_title_ = 0;
+        if (pending_intent_ != Deferred::Hb) {
+            deferred_hb_ = false;
+            deferred_hb_path_[0] = '\0';
+        }
         if (had_app && (menu_ == MenuState::Visible || menu_ == MenuState::Starting)) {
             push(ActionKind::NotifyAppExited, 0);
         } else if (menu_ == MenuState::None) {
@@ -320,6 +331,10 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         break;
     }
     case Event::PowerRequested: {
+        pending_intent_ = Deferred::None;
+        deferred_title_ = 0;
+        deferred_hb_ = false;
+        deferred_hb_path_[0] = '\0';
         sleeping_ = true;
         push(ActionKind::EnterSleep, 0);
         break;
@@ -338,8 +353,8 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         break;
     }
     case Event::SdRemoved: {
-        if (pending_intent_ == Deferred::Hb)
-            pending_intent_ = Deferred::None;
+        pending_intent_ = Deferred::None;
+        deferred_title_ = 0;
         deferred_hb_ = false;
         deferred_hb_path_[0] = '\0';
         if (menu_ == MenuState::Hb) {
