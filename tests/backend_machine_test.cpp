@@ -445,6 +445,9 @@ int main() {
         const char wrongExtension[] = "sdmc:/switch/payload.rom";
         r.m.RequestLaunchHomebrew(wrongExtension, sizeof(wrongExtension) - 1);
         assert(!r.m.hasDeferredHb());
+        const char doubleDot[] = "sdmc:/switch/payload..nro";
+        r.m.RequestLaunchHomebrew(doubleDot, sizeof(doubleDot) - 1);
+        assert(!r.m.hasDeferredHb());
         const char valid[] = "sdmc:/switch/payload.NRO";
         r.m.RequestLaunchHomebrew(valid, sizeof(valid) - 1);
         assert(r.m.hasDeferredHb());
