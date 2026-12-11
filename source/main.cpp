@@ -2482,8 +2482,14 @@ void cycleCatalogueSort() {
     listIndex=0;listOffset=0;
     setStatus(std::string("SORT: ")+desknx::catalog_view::SortName(catalogueSort),1800);
 }
-void publishCatalogue(const desknx::catalog::ScanResult& result) {
+bool publishCatalogue(const desknx::catalog::ScanResult& result,
+                      const std::uint64_t* expectedGeneration=nullptr) {
     if(catalogueMutex) SDL_LockMutex(catalogueMutex);
+    if(expectedGeneration && *expectedGeneration!=
+       storageMountGenerationSnapshot.load(std::memory_order_acquire)) {
+        if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
+        return false;
+    }
     catalogue=result.items;
     ++catalogueRevision;
     catalogueTruncated=result.truncated;
@@ -2495,6 +2501,7 @@ void publishCatalogue(const desknx::catalog::ScanResult& result) {
     catalogueGameCount=result.gameCount;
     catalogueNroCount=result.nroCount;
     if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
+    return true;
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
                         bool* nsAvailable,std::uint32_t* nsError,
@@ -2521,8 +2528,8 @@ void finishStaleCatalogueScan() {
 }
 void catalogueProgress(const desknx::catalog::ScanResult& snapshot, void* context) {
     const auto* request=static_cast<const CatalogueScanRequest*>(context);
-    if(!catalogueGenerationMatches(request))return;
-    publishCatalogue(snapshot);
+    if(request)(void)publishCatalogue(snapshot,&request->storageGeneration);
+    else (void)publishCatalogue(snapshot);
 }
 bool nextendoCancelRequested(void*) {
     return SDL_AtomicGet(&nextendoStop) != 0;
@@ -2818,10 +2825,12 @@ int catalogueThreadMain(void* context) {
         "background scan started force_refresh=%d", forceRefresh ? 1 : 0);
     const auto result = desknx::catalog::Scan(catalogueProgress,
         const_cast<CatalogueScanRequest*>(request),forceRefresh);
-    const bool generationCurrent=catalogueGenerationMatches(request);
-    if(generationCurrent) {
-        publishCatalogue(result);
-    } else {
+    const bool generationCurrent=request &&
+        publishCatalogue(result,&request->storageGeneration);
+    if(!request) {
+        (void)publishCatalogue(result);
+    }
+    if(!generationCurrent) {
         finishStaleCatalogueScan();
         desknx::diag::Write("catalogue","stale_scan_discarded",
             "captured_generation=%llu current_generation=%llu retained_previous_snapshot=1",
@@ -11054,9 +11063,8 @@ int main(int,char**) {
         desknx::diag::Write("catalogue", "thread_create_failed", "fallback= synchronous_scan");
         setStatus("BACKGROUND SCAN UNAVAILABLE",3000);
         const auto startupCatalogue=desknx::catalog::Scan();
-        if(catalogueGenerationMatches(&catalogueRefreshRequest))
-            publishCatalogue(startupCatalogue);
-        else
+        if(!publishCatalogue(startupCatalogue,
+            &catalogueRefreshRequest.storageGeneration))
             finishStaleCatalogueScan();
     }
     if(!consoleUsersLoaded) loadConsoleUsers();
