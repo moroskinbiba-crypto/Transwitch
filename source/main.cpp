@@ -2509,14 +2509,19 @@ bool publishCatalogue(const desknx::catalog::ScanResult& result,
     // any future code needing both locks; never acquire storage while holding
     // catalogueMutex. The mount mutex stays held through the snapshot swap.
     const bool generationGuarded=expectedGeneration!=nullptr;
+    bool storageLocked=false;
     if(generationGuarded) {
         if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+        storageLocked=true;
         if(!gStorageControlPlane.matchesGeneration(*expectedGeneration)) {
             SDL_UnlockMutex(storageCommitMutex);
             return false;
         }
     }
-    if(catalogueMutex) SDL_LockMutex(catalogueMutex);
+    if(SDL_LockMutex(catalogueMutex)!=0) {
+        if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
     catalogue.swap(nextCatalogue);
     ++catalogueRevision;
     catalogueTruncated=result.truncated;
@@ -2527,8 +2532,8 @@ bool publishCatalogue(const desknx::catalog::ScanResult& result,
     catalogueNsError=result.nsErrorCode;
     catalogueGameCount=result.gameCount;
     catalogueNroCount=result.nroCount;
-    if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
-    if(generationGuarded)SDL_UnlockMutex(storageCommitMutex);
+    SDL_UnlockMutex(catalogueMutex);
+    if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
     return true;
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
@@ -2571,19 +2576,24 @@ bool publishNextendoCatalog(desknx::nextendo::GameCatalog&& catalog,
     // mount lock so a remount cannot slip between the final check and swap.
     // Lock order is storageCommitMutex -> nextendoMutex.
     const bool generationGuarded=expectedGeneration!=nullptr;
+    bool storageLocked=false;
     if(generationGuarded) {
         if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+        storageLocked=true;
         if(!gStorageControlPlane.matchesGeneration(*expectedGeneration)) {
             SDL_UnlockMutex(storageCommitMutex);
             return false;
         }
     }
-    SDL_LockMutex(nextendoMutex);
+    if(SDL_LockMutex(nextendoMutex)!=0) {
+        if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
     nextendoGameCatalog=std::move(catalog);
     nextendoCatalogAvailable=true;
     nextendoCatalogStatus="VERIFIED";
     SDL_UnlockMutex(nextendoMutex);
-    if(generationGuarded)SDL_UnlockMutex(storageCommitMutex);
+    if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
     desknx::diag::Write("nextendo_catalog","verified",
         "source=%s revision=%llu titles=%zu",source,
         static_cast<unsigned long long>(revision),count);
