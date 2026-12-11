@@ -49,8 +49,8 @@ The existing operation gate, lifecycle policies and sleep/wake tests are foundat
 
 Current shared workspace transactions, SD commit arbitration and schema migration are useful foundations. The remaining work is cross-domain lifecycle safety.
 
-1. Introduce a storage-monitor lifecycle with mount generations/epochs, removal detection, safe remount and a bounded retry policy.
-2. Give every SD-backed worker a captured generation, cancellation/shutdown contract and stale-completion rejection. Apply this to catalogue, artwork/SteamGridDB, fonts, widget providers, workspace and settings persistence.
+1. The first fail-closed monitor increment is in place: two consecutive `statvfs` failures latch the active SD unavailable, advance its generation and stop future commits; it does not auto-remount.
+2. Next, give every SD-backed worker a captured generation, cancellation/shutdown contract and stale-completion rejection. Only after every worker can quiesce safely may a coordinated remount state be introduced. Apply this to catalogue, artwork/SteamGridDB, fonts, widget providers, workspace and settings persistence.
 3. Never perform filesystem/statvfs/network work on the render thread. A removed/replaced card must not allow an old worker to publish into the new mount generation.
 4. Add stable workspace IDs and migrate active selection without relying only on vector indices/names. Preserve old DESKNX layouts and active markers; use validated, atomic migration with backups.
 5. Inventory and version each persistent domain before changing it: settings, history, favorites, calendar notes, game-name overrides, artwork/cache manifests and catalogue snapshots. Do not bulk-migrate unknown data.

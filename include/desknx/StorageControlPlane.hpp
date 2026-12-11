@@ -40,6 +40,7 @@ class ControlPlane final {
 public:
     static constexpr std::uint32_t RetryBaseMs = 250;
     static constexpr std::uint32_t RetryMaxMs = 30000;
+    static constexpr std::uint32_t MountProbeFailureThreshold = 2;
 
     void setMounted(bool mounted) noexcept {
         const MountState next = mounted ? MountState::Mounted
@@ -51,6 +52,7 @@ public:
         commitInFlight_ = false;
         activeSequence_ = 0;
         consecutiveFailures_ = 0;
+        consecutiveProbeFailures_ = 0;
         retryPending_ = false;
         retryAt_ = 0;
     }
@@ -62,6 +64,26 @@ public:
     std::uint32_t consecutiveFailures() const noexcept { return consecutiveFailures_; }
     bool retryPending() const noexcept { return retryPending_; }
     std::uint32_t retryAt() const noexcept { return retryAt_; }
+    std::uint32_t consecutiveProbeFailures() const noexcept {
+        return consecutiveProbeFailures_;
+    }
+
+    // Successful probes clear transient failures but never mount a card.
+    // Two consecutive failures latch the current mount as unavailable. Recovery
+    // requires an explicit, coordinated mount transition after worker quiescence.
+    bool observeMountProbe(bool succeeded) noexcept {
+        if (!mounted()) return false;
+        if (succeeded) {
+            consecutiveProbeFailures_ = 0;
+            return false;
+        }
+        if (consecutiveProbeFailures_ < MountProbeFailureThreshold)
+            ++consecutiveProbeFailures_;
+        if (consecutiveProbeFailures_ < MountProbeFailureThreshold)
+            return false;
+        setMounted(false);
+        return true;
+    }
 
     CommitBeginResult beginCommit(std::uint32_t now) noexcept {
         if (!mounted())
@@ -133,6 +155,7 @@ private:
     std::uint64_t sequence_{0};
     std::uint64_t activeSequence_{0};
     std::uint32_t consecutiveFailures_{0};
+    std::uint32_t consecutiveProbeFailures_{0};
     std::uint32_t retryAt_{0};
     bool commitInFlight_{false};
     bool retryPending_{false};

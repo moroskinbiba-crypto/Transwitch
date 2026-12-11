@@ -59,6 +59,7 @@
 #include "../include/desknx/InputOwnership.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <iterator>
 #include <array>
 #include <cctype>
@@ -400,6 +401,9 @@ SDL_mutex* storageStatsMutex=nullptr;
 SDL_atomic_t storageStatsStop{};
 uint64_t backgroundSdFreeBytes=0,backgroundSdTotalBytes=0;
 Uint64 backgroundStorageUpdatedAt=0,backgroundStorageMountGeneration=0;
+// The ControlPlane itself stays behind storageCommitMutex. Render code reads
+// this atomic generation mirror without blocking behind fsdevCommitDevice.
+std::atomic<std::uint64_t> storageMountGenerationSnapshot{0};
 bool backgroundStorageStatsAvailable=false;
 
 bool systemPcbTemperatureAvailable=false, systemSocTemperatureAvailable=false;
@@ -494,7 +498,8 @@ Uint32 lastWorkspaceTabTapTick=0;
 // locally through the applet power APIs, which are available to NROs too.
 bool powerMenu=false;
 s32 powerIndex=0;
-bool sdMounted=false, touchDragging=false;
+std::atomic<bool> sdMounted{false};
+bool touchDragging=false;
 std::string statusText="Y ADD   X EDIT   L3 TOOLS", lastLaunched="Nothing launched yet";
 Uint32 statusUntil=0;
 #ifdef DESKNX_SYSTEM_APPLET
@@ -656,32 +661,38 @@ void toggleQuickSetting(int index) {
 }
 
 bool commitSdCard(const char* operation) {
-    if(!sdMounted || !gStorageControlPlane.mounted())return false;
-    // Without the platform mutex, the control plane cannot safely coordinate
-    // commit leases across SDL workers. Fail closed rather than race fsdev.
     if(!storageCommitMutex) {
         desknx::diag::Write("storage","commit_rejected",
             "operation=%s reason=commit_mutex_unavailable",
             operation?operation:"unknown");
         return false;
     }
+
     const Uint64 frequency=SDL_GetPerformanceFrequency();
     const Uint64 lockStarted=SDL_GetPerformanceCounter();
-    SDL_LockMutex(storageCommitMutex);
+    if(SDL_LockMutex(storageCommitMutex)!=0)return false;
     const Uint64 lockAcquired=SDL_GetPerformanceCounter();
+
+    // Check state only after acquiring the same mutex used by the storage monitor.
+    if(!sdMounted.load(std::memory_order_acquire) ||
+       !gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
 
     const auto begin=gStorageControlPlane.beginCommit(SDL_GetTicks());
     if(begin.status!=desknx::storage::CommitBeginStatus::Acquired) {
+        const auto failures=gStorageControlPlane.consecutiveFailures();
+        const auto retryAt=gStorageControlPlane.retryAt();
+        const auto generation=gStorageControlPlane.mountGeneration();
         SDL_UnlockMutex(storageCommitMutex);
         const char* reason=begin.status==desknx::storage::CommitBeginStatus::Unavailable
             ?"unavailable":begin.status==desknx::storage::CommitBeginStatus::Busy
             ?"busy":"backoff";
         desknx::diag::Write("storage","commit_deferred",
             "operation=%s reason=%s failures=%u retry_at=%u generation=%llu",
-            operation?operation:"unknown",reason,
-            gStorageControlPlane.consecutiveFailures(),
-            gStorageControlPlane.retryAt(),
-            static_cast<unsigned long long>(gStorageControlPlane.mountGeneration()));
+            operation?operation:"unknown",reason,failures,retryAt,
+            static_cast<unsigned long long>(generation));
         return false;
     }
 
@@ -689,12 +700,19 @@ bool commitSdCard(const char* operation) {
     const Uint64 commitFinished=SDL_GetPerformanceCounter();
     const auto finished=gStorageControlPlane.finishCommit(
         begin.lease,R_SUCCEEDED(rc),SDL_GetTicks());
+    // Copy every diagnostic field while holding the ControlPlane mutex.
+    const auto failures=gStorageControlPlane.consecutiveFailures();
+    const auto retryAt=gStorageControlPlane.retryAt();
+    const auto generation=gStorageControlPlane.mountGeneration();
     SDL_UnlockMutex(storageCommitMutex);
 
-    const double lockWaitMs=frequency>0?static_cast<double>(lockAcquired-lockStarted)*1000.0/static_cast<double>(frequency):0.0;
-    const double commitMs=frequency>0?static_cast<double>(commitFinished-lockAcquired)*1000.0/static_cast<double>(frequency):0.0;
+    const double lockWaitMs=frequency>0
+        ?static_cast<double>(lockAcquired-lockStarted)*1000.0/static_cast<double>(frequency):0.0;
+    const double commitMs=frequency>0
+        ?static_cast<double>(commitFinished-lockAcquired)*1000.0/static_cast<double>(frequency):0.0;
     if(lockWaitMs>=0.5||commitMs>=3.0)
-        desknx::diag::Write("storage","commit_timing","operation=%s mutex_wait_ms=%.3f commit_ms=%.3f",
+        desknx::diag::Write("storage","commit_timing",
+            "operation=%s mutex_wait_ms=%.3f commit_ms=%.3f",
             operation?operation:"unknown",lockWaitMs,commitMs);
 
     if(finished!=desknx::storage::CommitFinishStatus::Accepted) {
@@ -708,16 +726,13 @@ bool commitSdCard(const char* operation) {
     if(R_FAILED(rc)) {
         desknx::diag::Write("storage","commit_failed",
             "operation=%s rc=0x%08X failures=%u retry_delay_ms=%u retry_at=%u",
-            operation?operation:"unknown",static_cast<unsigned int>(rc),
-            gStorageControlPlane.consecutiveFailures(),
-            desknx::storage::ControlPlane::retryDelayMs(
-                gStorageControlPlane.consecutiveFailures()),
-            gStorageControlPlane.retryAt());
+            operation?operation:"unknown",static_cast<unsigned int>(rc),failures,
+            desknx::storage::ControlPlane::retryDelayMs(failures),retryAt);
         return false;
     }
     desknx::diag::Write("storage","commit_ok",
         "operation=%s generation=%llu",operation?operation:"unknown",
-        static_cast<unsigned long long>(gStorageControlPlane.mountGeneration()));
+        static_cast<unsigned long long>(generation));
     return true;
 }
 
@@ -4024,23 +4039,93 @@ int storageStatsThreadMain(void*) {
     while(!SDL_AtomicGet(&storageStatsStop)) {
         const Uint64 now=SDL_GetTicks64();
         if(now>=nextUpdate) {
-            const Uint64 mountBefore=gStorageControlPlane.mountGeneration();
-            struct statvfs fs{};
-            uint64_t total=0,free=0;
-            bool available=false;
-            if(statvfs("sdmc:/",&fs)==0) {
-                const auto capacity=desknx::widgets::storage::calculateCapacity(
-                    static_cast<std::uint64_t>(fs.f_blocks),
-                    static_cast<std::uint64_t>(fs.f_bavail),
-                    static_cast<std::uint64_t>(fs.f_frsize));
-                available=capacity.available;
-                total=capacity.totalBytes;
-                free=capacity.freeBytes;
+            bool mounted=false;
+            Uint64 mountBefore=0;
+            if(storageCommitMutex && SDL_LockMutex(storageCommitMutex)==0) {
+                mounted=sdMounted.load(std::memory_order_acquire) &&
+                    gStorageControlPlane.mounted();
+                mountBefore=gStorageControlPlane.mountGeneration();
+                SDL_UnlockMutex(storageCommitMutex);
             }
-            const Uint64 mountGeneration=gStorageControlPlane.mountGeneration();
-            // The SD card may have been removed/reinserted while statvfs was
-            // running. Do not tag an old mount's result with the new generation.
-            available=available&&mountBefore==mountGeneration;
+
+            std::uint64_t total=0,free=0;
+            bool probeSucceeded=false;
+            unsigned failedProbes=0;
+            if(mounted) {
+                struct statvfs fs{};
+                if(statvfs("sdmc:/",&fs)==0) {
+                    const auto capacity=desknx::widgets::storage::calculateCapacity(
+                        static_cast<std::uint64_t>(fs.f_blocks),
+                        static_cast<std::uint64_t>(fs.f_bavail),
+                        static_cast<std::uint64_t>(fs.f_frsize));
+                    probeSucceeded=true;
+                    if(capacity.available) {
+                        total=capacity.totalBytes;
+                        free=capacity.freeBytes;
+                    }
+                } else {
+                    ++failedProbes;
+                    // Retry once after a short delay to filter a transient fsdev error.
+                    SDL_Delay(250);
+                    struct statvfs retryFs{};
+                    if(statvfs("sdmc:/",&retryFs)==0) {
+                        const auto capacity=desknx::widgets::storage::calculateCapacity(
+                            static_cast<std::uint64_t>(retryFs.f_blocks),
+                            static_cast<std::uint64_t>(retryFs.f_bavail),
+                            static_cast<std::uint64_t>(retryFs.f_frsize));
+                        probeSucceeded=true;
+                        if(capacity.available) {
+                            total=capacity.totalBytes;
+                            free=capacity.freeBytes;
+                        }
+                    } else {
+                        ++failedProbes;
+                    }
+                }
+            }
+
+            Uint64 mountGeneration=mountBefore;
+            bool stillMounted=false;
+            bool storageLost=false;
+            if(storageCommitMutex && SDL_LockMutex(storageCommitMutex)==0) {
+                const bool sameGeneration=
+                    mountBefore==gStorageControlPlane.mountGeneration();
+                if(mounted && sameGeneration && gStorageControlPlane.mounted()) {
+                    if(probeSucceeded) {
+                        (void)gStorageControlPlane.observeMountProbe(true);
+                    } else {
+                        for(unsigned i=0;i<failedProbes;++i) {
+                            if(gStorageControlPlane.observeMountProbe(false))
+                                storageLost=true;
+                        }
+                    }
+                }
+                mountGeneration=gStorageControlPlane.mountGeneration();
+                stillMounted=sdMounted.load(std::memory_order_acquire) &&
+                    gStorageControlPlane.mounted();
+                if(storageLost) {
+                    sdMounted.store(false,std::memory_order_release);
+                    stillMounted=false;
+                }
+                storageMountGenerationSnapshot.store(
+                    mountGeneration,std::memory_order_release);
+                SDL_UnlockMutex(storageCommitMutex);
+            }
+
+            if(storageLost) {
+                desknx::diag::Write("storage","sd_unavailable",
+                    "reason=two_consecutive_statvfs_failures generation=%llu recovery=restart_required",
+                    static_cast<unsigned long long>(mountGeneration));
+                // No auto-remount: not all SD-backed workers carry mount epochs yet.
+                desknx::diag::MarkStorageUnavailable();
+            }
+
+            const bool available=mounted && probeSucceeded && stillMounted &&
+                mountBefore==mountGeneration && total>0 && free<=total;
+            if(!available) {
+                total=0;
+                free=0;
+            }
             const Uint64 sampledAt=SDL_GetTicks64();
             if(storageStatsMutex)SDL_LockMutex(storageStatsMutex);
             backgroundSdTotalBytes=total;
@@ -4075,7 +4160,9 @@ void refreshStorageStats() {
     if(storageStatsMutex)SDL_UnlockMutex(storageStatsMutex);
 
     const Uint64 now=SDL_GetTicks64();
-    const bool sameMount=mountGeneration==gStorageControlPlane.mountGeneration();
+    const Uint64 currentMountGeneration=storageMountGenerationSnapshot.load(std::memory_order_acquire);
+    const bool sameMount=sdMounted.load(std::memory_order_acquire) &&
+        mountGeneration==currentMountGeneration;
     storageStatsAvailable=available&&sameMount&&sdTotalBytes>0&&sdFreeBytes<=sdTotalBytes;
     storageStatsFresh=storageStatsAvailable&&
         desknx::widgets::storage::freshAt(updatedAt,now,30000);
@@ -10591,8 +10678,10 @@ int main(int,char**) {
             sdMounted = probeSdRoot();
     }
 
-    gStorageControlPlane.setMounted(sdMounted);
-    desknx::diag::Initialize(sdMounted);
+    gStorageControlPlane.setMounted(sdMounted.load(std::memory_order_acquire));
+    storageMountGenerationSnapshot.store(
+        gStorageControlPlane.mountGeneration(),std::memory_order_release);
+    desknx::diag::Initialize(sdMounted.load(std::memory_order_acquire));
 #ifdef DESKNX_SYSTEM_APPLET
     constexpr const char* buildMode = "system-applet";
 #else
@@ -10603,7 +10692,7 @@ int main(int,char**) {
         "mode=%s applet_type=%u application_mode=%d sd_mounted=%d sd_pre_mounted=%d sd_probe_errno=%d sd_mount_rc=0x%08X",
         buildMode, static_cast<unsigned int>(appletType),
         appletType == AppletType_Application ? 1 : 0,
-        sdMounted ? 1 : 0, sdWasAlreadyMounted ? 1 : 0,
+        sdMounted.load(std::memory_order_acquire) ? 1 : 0, sdWasAlreadyMounted ? 1 : 0,
         sdProbeErrno, static_cast<unsigned int>(sdMountRc));
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)!=0){
         desknx::diag::Write("startup", "sdl_init_failed", "error=%s", SDL_GetError());
@@ -11150,7 +11239,7 @@ int main(int,char**) {
 
     const bool shouldSaveAtExit =
         desknx::persistence::shouldSaveLayoutOnShutdown(
-            sdMounted,layoutSaveBlocked,!desks.empty(),
+            sdMounted.load(std::memory_order_acquire),layoutSaveBlocked,!desks.empty(),
             layoutLoaded,defaultLayoutPending,layoutUserModified);
     bool finalLayoutSaveOk = true;
     if(shouldSaveAtExit) finalLayoutSaveOk=saveLayout();
