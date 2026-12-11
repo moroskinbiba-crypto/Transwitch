@@ -2560,19 +2560,34 @@ bool nextendoCancelRequested(void*) {
     return SDL_AtomicGet(&nextendoStop) != 0;
 }
 
-void publishNextendoCatalog(desknx::nextendo::GameCatalog&& catalog,
-                            const char* source) {
+bool publishNextendoCatalog(desknx::nextendo::GameCatalog&& catalog,
+                            const char* source,
+                            const std::uint64_t* expectedGeneration=nullptr) {
     const std::uint64_t revision=catalog.revision;
     const std::size_t count=catalog.games.size();
-    if(!nextendoMutex)return;
+    if(!nextendoMutex)return false;
+
+    // Cache snapshots are SD-owned: validate and publish while holding the
+    // mount lock so a remount cannot slip between the final check and swap.
+    // Lock order is storageCommitMutex -> nextendoMutex.
+    const bool generationGuarded=expectedGeneration!=nullptr;
+    if(generationGuarded) {
+        if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+        if(!gStorageControlPlane.matchesGeneration(*expectedGeneration)) {
+            SDL_UnlockMutex(storageCommitMutex);
+            return false;
+        }
+    }
     SDL_LockMutex(nextendoMutex);
     nextendoGameCatalog=std::move(catalog);
     nextendoCatalogAvailable=true;
     nextendoCatalogStatus="VERIFIED";
     SDL_UnlockMutex(nextendoMutex);
+    if(generationGuarded)SDL_UnlockMutex(storageCommitMutex);
     desknx::diag::Write("nextendo_catalog","verified",
         "source=%s revision=%llu titles=%zu",source,
         static_cast<unsigned long long>(revision),count);
+    return true;
 }
 
 bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
@@ -2671,9 +2686,8 @@ int nextendoThreadMain(void*) {
             std::string cacheError;
             if(loadNextendoCatalogCache(cached,cacheError,&initialCacheGeneration)) {
                 const std::int64_t expires=cached.expiresAt;
-                if(storageGenerationMatches(initialCacheGeneration))
-                    publishNextendoCatalog(std::move(cached),"sd-cache");
-                else
+                if(!publishNextendoCatalog(std::move(cached),"sd-cache",
+                    &initialCacheGeneration))
                     cacheError="SD CARD CHANGED BEFORE CACHE PUBLISH";
                 const std::int64_t remaining=std::max<std::int64_t>(
                     60000,expires-static_cast<std::int64_t>(std::time(nullptr)));
