@@ -81,7 +81,7 @@ void Machine::OnHeartbeat(std::uint64_t now_ms) {
 }
 
 void Machine::OnBusyStart(std::uint64_t until_ms) {
-    if (menu_ != MenuState::Visible) {
+    if (menu_ != MenuState::Visible || busy_active_) {
         ++dropped_;
         return;
     }
@@ -321,6 +321,11 @@ std::size_t Machine::OnEvent(Event event, const Input& input, Action* out, std::
         break;
     }
     case Event::SdRemoved: {
+        if (pending_intent_ == Deferred::Hb) {
+            pending_intent_ = Deferred::None;
+            deferred_hb_ = false;
+            deferred_hb_path_[0] = '\0';
+        }
         if (menu_ == MenuState::Hb) {
             // Homebrew lives on the SD: stop it and its ECS registration.
             push(ActionKind::StopMenu, 0);
