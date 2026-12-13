@@ -28,6 +28,7 @@ struct ServiceSnapshot {
     std::vector<ArtworkAsset> assets;
     int selectedAsset{0},previewAsset{-1};
     std::string previewPath;
+    std::uint64_t previewStorageGeneration{0};
     bool previewApplied{false},fullResolutionApplied{false};
     bool cacheMutationPending{false},cacheMutationSucceeded{false};
     std::uint64_t cacheMutationRevision{0};
