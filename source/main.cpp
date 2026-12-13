@@ -11477,6 +11477,9 @@ int main(int,char**) {
     SDL_AtomicSet(&nextendoStop,1);
     drainLauncherSettingsSave();
     drainAuxiliarySaves();
+    // Queue the last transient preview cleanup while the SteamGridDB worker
+    // is still accepting maintenance jobs; shutdown then drains and joins it.
+    steamGridDbDestroyPreview();
     gSteamGridDbService.shutdown();
     if(nextendoThread){SDL_WaitThread(nextendoThread,nullptr);nextendoThread=nullptr;}
     // The storage worker only publishes a small snapshot, but it still owns
@@ -11522,7 +11525,6 @@ int main(int,char**) {
     }
     if (setsysReady) {setsysExit();setsysServiceReady=false;}
 
-    steamGridDbDestroyPreview();
     gWorkspaceBackgroundCache.shutdown();
     gModalLayer.shutdown();
     gIconCache.shutdown();gVectorIconCache.shutdown();gFontRenderer.shutdown();
