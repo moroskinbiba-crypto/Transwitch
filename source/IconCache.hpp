@@ -640,19 +640,18 @@ private:
             if(stat(path.c_str(),&st)!=0||!S_ISREG(st.st_mode))return false;
             if(st.st_size<=0||static_cast<std::uint64_t>(st.st_size)>MaxCompressedIconBytes||
                !imageDimensionsWithinLimit(path)){
-                if(!custom)std::remove(path.c_str());
                 return false;
             }
             SDL_RWops* stream=SDL_RWFromFile(path.c_str(),"rb");
             SDL_Surface* source=stream?IMG_Load_RW(stream,1):nullptr;
-            if(!source){if(!custom)std::remove(path.c_str());return false;}
+            if(!source)return false;
             const bool dimensionsOk=source->w>0&&source->h>0&&
                 source->w<=MaxIconDimension&&source->h<=MaxIconDimension&&
                 static_cast<std::uint64_t>(source->w)*static_cast<std::uint64_t>(source->h)<=MaxDecodedPixels;
-            if(!dimensionsOk){SDL_FreeSurface(source);if(!custom)std::remove(path.c_str());return false;}
+            if(!dimensionsOk){SDL_FreeSurface(source);return false;}
             SDL_Surface* rgba=SDL_ConvertSurfaceFormat(source,SDL_PIXELFORMAT_RGBA32,0);
             SDL_FreeSurface(source);
-            if(!rgba){if(!custom)std::remove(path.c_str());return false;}
+            if(!rgba)return false;
 
             // Large SteamGridDB posters do not need to become multi-megabyte
             // GPU textures for 154px grid cells. Downsample on the decoder
@@ -672,7 +671,6 @@ private:
                 if(!scaled||SDL_BlitScaled(rgba,nullptr,scaled,nullptr)!=0) {
                     if(scaled)SDL_FreeSurface(scaled);
                     SDL_FreeSurface(rgba);
-                    if(!custom)std::remove(path.c_str());
                     return false;
                 }
                 SDL_FreeSurface(rgba);
@@ -695,8 +693,9 @@ private:
         // The explicitly selected SteamGridDB artwork is authoritative.
         // If it is missing/corrupt, fall back to a legacy per-game override,
         // then the shared icon pack and the original system icon.
-        // SteamGridDB files are cache-owned, so a corrupt download is removed
-        // once rather than being retried on every frame.
+        // This decoder has read authority, not cache-delete authority. A
+        // failed/corrupt image falls through to the next source; cleanup belongs
+        // to the generation-aware cache owner, never to this worker.
         if(artworkReadLock.owns_lock()&&tryLoad(steamGridPath,false))return result;
         if(tryLoad(gameOverridePath,true))return result;
         if(tryLoad(customPath,true))return result;
