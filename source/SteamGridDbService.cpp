@@ -230,6 +230,9 @@ int SteamGridDbService::workerLoop(){
    if(state_.cacheMutationPending) {
     state_.cacheMutationPending=false;
     state_.cacheMutationSucceeded=succeeded;
+    state_.message=j.type==JobType::RestoreSystem
+        ?(succeeded?"System artwork restored":"System artwork restore failed")
+        :(succeeded?"Cached artwork selected":"Cached artwork selection failed");
     state_.cacheMutationRevision=++cacheMutationRevision_;
     ++state_.revision;
    }
