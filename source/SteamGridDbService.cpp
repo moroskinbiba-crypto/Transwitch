@@ -206,7 +206,8 @@ bool SteamGridDbService::publishPreview(std::uint64_t rev,int index,const std::s
  const bool accepted=rev==revision_&&state_.selectedAsset==index&&index>=0&&
      index<static_cast<int>(state_.assets.size());
  if(accepted){
-  state_.previewPath=path;state_.previewAsset=index;state_.status=ServiceStatus::Browsing;
+  state_.previewPath=path;state_.previewStorageGeneration=storageGeneration;
+  state_.previewAsset=index;state_.status=ServiceStatus::Browsing;
   state_.message="Choose artwork, then press A to apply";++state_.previewRevision;++state_.revision;
  }
  SDL_UnlockMutex(mutex_);
