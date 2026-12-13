@@ -844,12 +844,57 @@ bool removeSteamGridDbPreviewForGeneration(std::uint64_t expectedGeneration,
     return removed.success;
 }
 
+bool steamGridDbCachePathUnderRoot(const char* path) {
+    if(!path||!path[0])return false;
+    const std::string root=desknx::steamgriddb::SteamGridDbCache::kCacheRoot;
+    const std::string value(path);
+    return value.size()>root.size()&&value.compare(0,root.size(),root)==0&&
+        value[root.size()]=='/'&&value.find("..")==std::string::npos&&
+        value.find('\\')==std::string::npos&&value.find("//")==std::string::npos;
+}
+bool steamGridDbCacheTitleDirectory(const char* path) {
+    if(!steamGridDbCachePathUnderRoot(path))return false;
+    const std::string root=desknx::steamgriddb::SteamGridDbCache::kCacheRoot;
+    const std::string value(path);
+    const std::string name=value.substr(root.size()+1);
+    if(name.size()!=16)return false;
+    for(unsigned char ch:name)
+        if(!((ch>='0'&&ch<='9')||(ch>='a'&&ch<='f')||
+             (ch>='A'&&ch<='F')))return false;
+    return true;
+}
+bool steamGridDbCacheFilePath(const char* path) {
+    if(!steamGridDbCachePathUnderRoot(path))return false;
+    const std::string root=desknx::steamgriddb::SteamGridDbCache::kCacheRoot;
+    const std::string value(path);
+    const std::string relative=value.substr(root.size()+1);
+    const auto slash=relative.find('/');
+    if(slash==std::string::npos)
+        return !relative.empty()&&relative[0]=='.'&&relative.find('/')==std::string::npos;
+    const std::string titleDirectory=std::string(root)+"/"+relative.substr(0,slash);
+    return steamGridDbCacheTitleDirectory(titleDirectory.c_str())&&
+        relative.find('/',slash+1)==std::string::npos&&
+        slash+1<relative.size();
+}
+bool steamGridDbCacheSiblingFiles(const char* temporary,const char* destination,
+                                  const char* backup) {
+    if(!steamGridDbCacheFilePath(temporary)||
+       !steamGridDbCacheFilePath(destination)||
+       !steamGridDbCacheFilePath(backup))return false;
+    const std::filesystem::path tempPath(temporary),destinationPath(destination),
+        backupPath(backup);
+    return tempPath.parent_path()==destinationPath.parent_path()&&
+        backupPath.parent_path()==destinationPath.parent_path();
+}
+
 bool steamGridDbStorageCurrent(std::uint64_t generation,void*) {
     return storageGenerationIsCurrent(generation);
 }
 
 bool steamGridDbEnsureDirectory(std::uint64_t generation,const char* path,void*) {
-    if(!path||!path[0]||!storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
+    const std::string root=desknx::steamgriddb::SteamGridDbCache::kCacheRoot;
+    if((!path||root!=path&&!steamGridDbCacheTitleDirectory(path))||
+       !storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
         return false;
     if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
         SDL_UnlockMutex(storageCommitMutex);
@@ -863,7 +908,7 @@ bool steamGridDbEnsureDirectory(std::uint64_t generation,const char* path,void*)
 
 bool steamGridDbReplaceFile(std::uint64_t generation,const char* temporary,
     const char* destination,const char* backup,bool keepBackup,void*) {
-    if(!temporary||!destination||!backup||!storageCommitMutex||
+    if(!steamGridDbCacheSiblingFiles(temporary,destination,backup)||!storageCommitMutex||
        SDL_LockMutex(storageCommitMutex)!=0)return false;
     if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
         SDL_UnlockMutex(storageCommitMutex);
@@ -877,7 +922,7 @@ bool steamGridDbReplaceFile(std::uint64_t generation,const char* temporary,
 }
 
 bool steamGridDbRemoveFile(std::uint64_t generation,const char* path,void*) {
-    if(!path||!path[0]||!storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
+    if(!steamGridDbCacheFilePath(path)||!storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
         return false;
     if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
         SDL_UnlockMutex(storageCommitMutex);
@@ -890,7 +935,7 @@ bool steamGridDbRemoveFile(std::uint64_t generation,const char* path,void*) {
 }
 
 bool steamGridDbRemoveTree(std::uint64_t generation,const char* path,void*) {
-    if(!path||!path[0]||!storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
+    if(!steamGridDbCacheTitleDirectory(path)||!storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
         return false;
     if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
         SDL_UnlockMutex(storageCommitMutex);
@@ -904,7 +949,8 @@ bool steamGridDbRemoveTree(std::uint64_t generation,const char* path,void*) {
 
 bool steamGridDbRestoreBackup(std::uint64_t generation,const char* destination,
     const char* backup,void*) {
-    if(!destination||!backup||!storageCommitMutex||
+    if(!steamGridDbCacheFilePath(destination)||!steamGridDbCacheFilePath(backup)||
+       std::string(backup)!=std::string(destination)+".bak"||!storageCommitMutex||
        SDL_LockMutex(storageCommitMutex)!=0)return false;
     if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
         SDL_UnlockMutex(storageCommitMutex);
