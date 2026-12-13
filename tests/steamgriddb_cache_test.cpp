@@ -146,6 +146,23 @@ int main() {
     assert(cache.activateCachedArtwork(titleA,Cache::ArtworkKind::Hero,storage));
     assert(cache.selectedKind(titleA)==Cache::ArtworkKind::Hero);
     assert(cache.hasArtwork(titleA,Cache::ArtworkKind::Hero));
+
+    // Immutable cache snapshots provide the picker with a single consistent
+    // view of metadata and available artwork, and reject stale SD generations.
+    const auto titleSnapshot=cache.inspectTitle(titleA,storage);
+    assert(titleSnapshot.titleId==titleA);
+    assert(titleSnapshot.gameId==sgdbGameId);
+    assert(titleSnapshot.gameName=="Test Game");
+    assert(titleSnapshot.metadataAvailable);
+    assert(titleSnapshot.hasHero&&titleSnapshot.hasGrid);
+    assert(titleSnapshot.selectedKind==Cache::ArtworkKind::Hero);
+    assert(titleSnapshot.selectedPath==Cache::heroPath(titleA));
+    StorageFixture staleSnapshotFixture;
+    Storage staleSnapshotStorage=context(staleSnapshotFixture);
+    ++staleSnapshotFixture.generation;
+    const auto staleSnapshot=cache.inspectTitle(titleA,staleSnapshotStorage);
+    assert(staleSnapshot.titleId==0&&!staleSnapshot.hasAnyArtwork());
+
     assert(!cache.hasArtwork(titleB,Cache::ArtworkKind::Grid));
 
     // Metadata commit failure rolls the just-published artwork back to its
