@@ -230,7 +230,7 @@ int SteamGridDbService::workerLoop(){
    if(state_.cacheMutationPending) {
     state_.cacheMutationPending=false;
     state_.cacheMutationSucceeded=succeeded;
-    ++state_.cacheMutationRevision;
+    state_.cacheMutationRevision=++cacheMutationRevision_;
     ++state_.revision;
    }
    SDL_UnlockMutex(mutex_);
@@ -443,7 +443,7 @@ void SteamGridDbService::shutdown(){
    SDL_LockMutex(mutex_);
    state_.cacheMutationPending=false;
    state_.cacheMutationSucceeded=succeeded;
-   ++state_.cacheMutationRevision;
+   state_.cacheMutationRevision=++cacheMutationRevision_;
    SDL_UnlockMutex(mutex_);
   }
  }
