@@ -92,13 +92,13 @@
 | #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; отдельная старая цепочка |
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
-| #90 | Backend lifecycle hardening + SD scan cancellation | `runtime/backend-machine-idempotency-20261211` / `1fa16df5b6ab1e281fbabd1f1556bee1127fc0bf` | PR #89 branch | open, draft |
+| #90 | Backend lifecycle hardening + SD scan cancellation | `runtime/backend-machine-idempotency-20261211` / `49118c647e3c8e70f206b84dd57737b4313b7d34` (current branch HEAD before this log update; documentation-only commits after code HEAD) | PR #89 branch | open, draft |
 
 Цепочка интеграции основного направления: **PR #88 → PR #89 → PR #90**. PR #86 существует в отдельной более ранней цепочке и должен быть отдельно reconciled; его нельзя считать уже перенесённым в #89/#90.
 
 На момент контрольного среза:
 - PR #89: 34 changed files, 45 commits, open/draft.
-- PR #90: 12 changed files, 39 commits, open/draft; примерно 1502 additions / 47 deletions.
+- PR #90: 14 changed files, 44 commits, open/draft. По сравнению с code-bearing HEAD `1fa16df5...` добавлены этот progress log и ссылки из двух исторических AI handoff docs; functional source head остаётся `1fa16df5...`.
 - `main` находился на `670876495a91cd62416fd0328a0b4c9568e60ac0`, commit message: `Remove misplaced clock calendar test from default branch`.
 - Наши изменения в рамках последней работы делались в stacked PR #90, не напрямую в `main`.
 
@@ -106,7 +106,7 @@
 
 ## 1.2. CI на точном HEAD PR #90
 
-Текущий проверенный HEAD: `1fa16df5b6ab1e281fbabd1f1556bee1127fc0bf`.
+Последний проверенный code-bearing HEAD: `1fa16df5b6ab1e281fbabd1f1556bee1127fc0bf`. После него в PR добавлены только документы. Текущий branch HEAD перед этой записью: `49118c647e3c8e70f206b84dd57737b4313b7d34`.
 
 | Workflow | Run ID | Результат | Что подтверждено |
 |---|---:|---|---|
@@ -127,7 +127,7 @@
 - Atmosphère libstratosphere;
 - qlaunch backend.
 
-Это хороший CI checkpoint, но **не** доказательство корректной работы на физической Nintendo Switch.
+Это хороший CI checkpoint для функционального code-bearing HEAD `1fa16df5...`. На docs-only HEAD `49118c64...` push run `49154345846` уже создан со статусом **queued**; exact-head PR runs ещё нужно перепроверить после публикации текущего журнала. Эти результаты **не** доказывают корректную работу на физической Nintendo Switch.
 
 ## 1.3. CI PR #89
 
@@ -469,16 +469,17 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 Новые записи добавляй **в начало этого раздела**, сразу после заголовка. Старые записи не удаляй.
 
-### 2026-12-13 — Создан единый обязательный журнал прогресса
+### 2026-12-13 — Канонический progress log и синхронизация handoff-документов
 
 - PR / branch: PR #90, `runtime/backend-machine-idempotency-20261211`.
-- Previous HEAD: `1fa16df5b6ab1e281fbabd1f1556bee1127fc0bf`.
-- New HEAD: будет записан после коммита этого файла.
-- Сделано: создан канонический документ с подробным описанием PR #89/#90, backend lifecycle hardening, SD generation leases, cancellation NRO/catalogue scan, CI, ограничений и приоритетного плана.
-- Добавлена обязательная инструкция для каждого будущего обновления: перед началом перепроверять PR/main/exact-head CI; перед завершением обязательно дополнять журнал новой датированной записью.
-- CI на исходном HEAD `1fa16df5...`: Build DeskNX run `49097768278` SUCCESS; experimental HOME backend PR run `49097768280` SUCCESS; push run `49097763845` SUCCESS.
-- Не сделано: полная generation-safe защита cache writes внутри `catalog.cpp`, cancellation/worker shutdown всех SD consumers, production BackendMachine integration, финальная theme migration, 21 widgets completion, physical Switch verification.
-- Следующий шаг: P0-A — инвентаризация и generation-aware atomic commit для catalogue cache writers.
+- Functional code HEAD: `1fa16df5b6ab1e281fbabd1f1556bee1127fc0bf`.
+- HEAD перед этой записью: `49118c647e3c8e70f206b84dd57737b4313b7d34` (последующие изменения — документация).
+- Создан `docs/DEVELOPMENT_PROGRESS.md` с подробным состоянием, историей, очередью работ и обязательным протоколом обновления при каждой следующей сессии.
+- В `docs/AI_HANDOVER_2026-12-13.md` и `docs/AI_SESSION_HANDOFF_2026-12-13.md` добавлены ссылки на канонический журнал и предупреждение, что старые handoff snapshots могут содержать устаревшие SHA/status.
+- На functional HEAD `1fa16df5...`: Build DeskNX `49097768278` SUCCESS; experimental HOME backend PR `49097768280` SUCCESS; push `49097763845` SUCCESS.
+- Для docs-only HEAD `49118c64...` push run `49154345846` создан и находится в очереди; проверить новый exact-head CI после коммита этого журнала.
+- Не сделано: полная generation-safe защита внутренних cache writers, lifecycle/shutdown всех storage consumers, production BackendMachine adapter, финальная theme migration, полный набор 21 widgets и physical Switch acceptance.
+- Следующий инженерный шаг: P0-A — generation-aware atomic commit для внутренних catalogue cache writers в `source/catalog.cpp`.
 
 ---
 
