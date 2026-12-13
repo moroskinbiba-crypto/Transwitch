@@ -86,10 +86,23 @@ void EnsureCacheDirectories() {
 }
 
 void LogDiagnostic(const char* format, ...) {
- char message[1024]{};va_list args;va_start(args,format);
- std::vsnprintf(message,sizeof(message),format,args);va_end(args);
- // Diagnostics owns the bounded writer and its SD-unavailable latch.
- desknx::diag::Write("catalogue","trace","%s",message);
+    char message[1024]{};
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(message, sizeof(message), format, args);
+    va_end(args);
+    // Diagnostics owns the bounded writer and its SD-unavailable latch.
+    desknx::diag::Write("catalogue", "trace", "%s", message);
+}
+
+bool cacheReadCancelled(CancelCallback cancel, void* context) {
+    return cancel && cancel(context);
+}
+
+bool cacheReadCheckpoint(CancelCallback cancel, void* context,
+                         std::size_t entriesVisited) {
+    return (entriesVisited % desknx::nro_scan::CancellationCheckStride) == 0 &&
+        cacheReadCancelled(cancel, context);
 }
 std::string fileTitle(const std::string& path) {
     const size_t slash = path.find_last_of('/');
@@ -254,9 +267,12 @@ using NroMetadataCache = std::unordered_map<std::string, NroMetadata>;
 constexpr const char* NroMetadataFile = "sdmc:/switch/DeskNX/cache/nro-metadata.tsv";
 constexpr const char* NroMetadataTemp = "sdmc:/switch/DeskNX/cache/nro-metadata.tmp";
 
-NroMetadataCache ReadNroMetadataCache(bool* validOut = nullptr) {
+NroMetadataCache ReadNroMetadataCache(bool* validOut = nullptr,
+                                      CancelCallback cancel = nullptr,
+                                      void* cancelContext = nullptr) {
     if(validOut)*validOut=false;
     NroMetadataCache cache;
+    if(cacheReadCancelled(cancel,cancelContext))return cache;
     struct stat st{};
     constexpr size_t MaxBytes = 768 * 1024;
     if (stat(NroMetadataFile, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -268,6 +284,7 @@ NroMetadataCache ReadNroMetadataCache(bool* validOut = nullptr) {
     if (!std::getline(input, line) || line != "DESKNXNR1") return {};
     size_t count = 0;
     while (std::getline(input, line)) {
+        if(cacheReadCheckpoint(cancel,cancelContext,count))return {};
         if (line.size() > 2200 || ++count > MaxItems) return {};
         const auto fields = desknx::model::splitTabs(line);
         if (fields.size() != 4 || fields[0].empty() || fields[0].size() > 1024 ||
@@ -316,8 +333,10 @@ using GameTimestampCache = std::unordered_map<u64, u64>;
 constexpr const char* GameTimestampFile = "sdmc:/switch/DeskNX/cache/game-timestamps.tsv";
 constexpr const char* GameTimestampTemp = "sdmc:/switch/DeskNX/cache/game-timestamps.tmp";
 
-GameTimestampCache ReadGameTimestampCache() {
+GameTimestampCache ReadGameTimestampCache(CancelCallback cancel = nullptr,
+                                           void* cancelContext = nullptr) {
     GameTimestampCache cache;
+    if(cacheReadCancelled(cancel,cancelContext))return cache;
     struct stat st{};
     constexpr size_t MaxBytes = 128 * 1024;
     if (stat(GameTimestampFile, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -329,6 +348,7 @@ GameTimestampCache ReadGameTimestampCache() {
     if (!std::getline(input, line) || line != "DESKNXGT1") return {};
     size_t count = 0;
     while (std::getline(input, line)) {
+        if(cacheReadCheckpoint(cancel,cancelContext,count))return {};
         if (line.size() > 64 || ++count > 4096) return {};
         const auto fields = desknx::model::splitTabs(line);
         if (fields.size() != 2 || !isHexTitleId(fields[0])) continue;
@@ -382,9 +402,11 @@ DirectoryStamp directoryStampFromStat(const struct stat& st) {
 bool sameDirectoryStamp(const DirectoryStamp& a,const DirectoryStamp& b) {
     return a.mtime==b.mtime&&a.ctime==b.ctime&&a.size==b.size;
 }
-DirectoryStampCache ReadNroDirectoryStampCache(bool* validOut=nullptr) {
+DirectoryStampCache ReadNroDirectoryStampCache(bool* validOut=nullptr,
+    CancelCallback cancel=nullptr,void* cancelContext=nullptr) {
     if(validOut)*validOut=false;
     DirectoryStampCache cache;
+    if(cacheReadCancelled(cancel,cancelContext))return cache;
     struct stat st{};
     constexpr size_t MaxBytes=6u*1024u*1024u;
     if(stat(NroDirectoryCacheFile,&st)!=0||!S_ISREG(st.st_mode)||
@@ -396,6 +418,7 @@ DirectoryStampCache ReadNroDirectoryStampCache(bool* validOut=nullptr) {
     if(!std::getline(input,line)||line!="DESKNXDIR2")return {};
     size_t count=0;
     while(std::getline(input,line)) {
+        if(cacheReadCheckpoint(cancel,cancelContext,count))return {};
         if(line.size()>1200||++count>MaxCachedDirectories)return {};
         const auto fields=desknx::model::splitTabs(line);
         if(fields.size()!=4||fields[0].empty()||fields[0].size()>1024)return {};
@@ -676,7 +699,9 @@ bool EnsureBuiltinWidgets(std::vector<Candidate>& items) {
     return changed;
 }
 
-bool ReadCache(const Signatures& sig, ScanResult& result, bool allowStale = false) {
+bool ReadCache(const Signatures& sig, ScanResult& result, bool allowStale = false,
+               CancelCallback cancel = nullptr,void* cancelContext = nullptr) {
+    if(cacheReadCancelled(cancel,cancelContext))return false;
     // The cache is stored on removable media and can be truncated or edited.
     // Bound the file before getline() so a corrupt single line cannot exhaust
     // the small heap available to the Switch applet.
@@ -704,7 +729,9 @@ bool ReadCache(const Signatures& sig, ScanResult& result, bool allowStale = fals
     }
 
     std::vector<Candidate> items;
+    std::size_t linesRead=0;
     while (std::getline(input, line)) {
+        if(cacheReadCheckpoint(cancel,cancelContext,linesRead++))return false;
         if (line.size() > MaxCacheLineBytes || items.size() >= MaxItems) return false;
         const auto fields = desknx::model::splitTabs(line);
         if ((fields.size() != 8 && fields.size() != 12) || fields[0] != "C" ||
@@ -947,8 +974,10 @@ using GameNameCache = std::unordered_map<u64, std::string>;
 constexpr const char* GameNameCacheFile = "sdmc:/switch/DeskNX/cache/game-names.tsv";
 constexpr const char* GameNameCacheTemp = "sdmc:/switch/DeskNX/cache/game-names.tmp";
 
-GameNameCache ReadGameNameCache() {
+GameNameCache ReadGameNameCache(CancelCallback cancel = nullptr,
+                                 void* cancelContext = nullptr) {
     GameNameCache names;
+    if(cacheReadCancelled(cancel,cancelContext))return names;
     struct stat st{};
     constexpr size_t MaxNameCacheBytes = 512 * 1024;
     if (stat(GameNameCacheFile, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -959,6 +988,7 @@ GameNameCache ReadGameNameCache() {
     std::string line;
     size_t lines = 0;
     while (std::getline(input, line)) {
+        if(cacheReadCheckpoint(cancel,cancelContext,lines))return {};
         if (line.size() > 640 || ++lines > 4096) return {};
         const auto fields = desknx::model::splitTabs(line);
         if (fields.size() != 2 || !isHexTitleId(fields[0]) ||
@@ -1100,7 +1130,7 @@ ScanResult Scan(ProgressCallback progress,void* context,bool forceRefresh,
     // paths immediately available while the live refresh continues in the
     // background. Stale NRO paths are filtered by ReadCache's allowStale mode.
     ScanResult warmCache;
-    const bool warmCacheAvailable = ReadCache(Signatures{}, warmCache, true);
+    const bool warmCacheAvailable = ReadCache(Signatures{}, warmCache, true, cancel, cancelContext);
     if(cancellationRequested())return cancelledResult();
     if (warmCacheAvailable) {
         result.items = std::move(warmCache.items);
@@ -1146,9 +1176,9 @@ ScanResult Scan(ProgressCallback progress,void* context,bool forceRefresh,
     // Publish the installed IDs immediately. Metadata/icon extraction below can
     // perform up to 90 Horizon IPC calls; the library and widget picker should
     // not remain empty while those calls (or the SD NRO walk) are in progress.
-    GameNameCache nameCache = ReadGameNameCache();
+    GameNameCache nameCache = ReadGameNameCache(cancel,cancelContext);
     if(cancellationRequested())return cancelledResult();
-    const GameTimestampCache gameTimestampCache = ReadGameTimestampCache();
+    const GameTimestampCache gameTimestampCache = ReadGameTimestampCache(cancel,cancelContext);
     if(cancellationRequested())return cancelledResult();
     auto usableCachedName = [](const std::string& name) {
         return !name.empty() && !desknx::model::isTitleId(name) &&
@@ -1219,9 +1249,9 @@ ScanResult Scan(ProgressCallback progress,void* context,bool forceRefresh,
 
     bool nroMetadataCacheValid=false,directoryCacheValid=false;
     const NroMetadataCache nroMetadataCache=
-        ReadNroMetadataCache(&nroMetadataCacheValid);
+        ReadNroMetadataCache(&nroMetadataCacheValid,cancel,cancelContext);
     const DirectoryStampCache directoryStampCache=
-        ReadNroDirectoryStampCache(&directoryCacheValid);
+        ReadNroDirectoryStampCache(&directoryCacheValid,cancel,cancelContext);
     const bool inventoryCacheUsable=!forceRefresh&&warmCacheAvailable&&
         nroMetadataCacheValid&&directoryCacheValid&&
         nroMetadataCache.size()==result.nroCount;
@@ -1311,7 +1341,7 @@ ScanResult Scan(ProgressCallback progress,void* context,bool forceRefresh,
     // metadata during a normal scan.
     const bool catalogueCacheHit =
         !forceRefresh && nsReady && result.nsErrorCode == 0 &&
-        ReadCache(sig, result);
+        ReadCache(sig, result, false, cancel, cancelContext);
     if(cancellationRequested())return cancelledResult();
     // Keep valid game metadata from a cache hit even when the NRO directory
     // manifest needs repair; the game signature is independent of that manifest.
