@@ -80,7 +80,7 @@ public:
     static std::string metadataPath(std::uint64_t id);
     static std::string pathFor(std::uint64_t id,ArtworkKind kind);
 
-    TitleSnapshot inspectTitle(std::uint64_t id)const;
+    TitleSnapshot inspectTitle(std::uint64_t id,const CacheStorageContext& storage)const;
     bool hasArtwork(std::uint64_t id,ArtworkKind kind)const;
     bool hasHero(std::uint64_t id)const;
     bool hasGrid(std::uint64_t id)const;
