@@ -2423,7 +2423,8 @@ void steamGridDbChangeKind(int direction) {
     steamGridDbKindIndex=(steamGridDbKindIndex+direction+4)%4;
     steamGridDbAssetOffset=0;
     if(!gSteamGridDbService.loadAssets(state.titleId,state.gameId,state.title,state.gameName,
-        steamGridDbKindFromIndex(steamGridDbKindIndex),steamGridDbApiKey))
+        steamGridDbKindFromIndex(steamGridDbKindIndex),steamGridDbApiKey,
+        steamGridDbStorageContext()))
         setStatus("STEAMGRIDDB ARTWORK REQUEST FAILED",2200);
 }
 void steamGridDbMoveAsset(int direction) {
@@ -2613,7 +2614,8 @@ void pumpSteamGridDbPicker() {
             }
             if(catalogueMutex)SDL_UnlockMutex(catalogueMutex);
             (void)gSteamGridDbService.pruneCache(
-                desknx::steamgriddb::SteamGridDbCache::kDefaultMaximumBytes,installed);
+                desknx::steamgriddb::SteamGridDbCache::kDefaultMaximumBytes,installed,
+                steamGridDbStorageContext());
         }
         steamGridDbApplyPending=false;
         setStatus(state.fullResolutionApplied
