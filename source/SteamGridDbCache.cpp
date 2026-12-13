@@ -30,8 +30,8 @@ struct Meta {
 };
 
 void space(const std::string& value,std::size_t& pos) {
-    while(pos<value.size()&&(value[pos]==' '||value[pos]=='\\t'||
-          value[pos]=='\\r'||value[pos]=='\\n'))++pos;
+    while(pos<value.size()&&(value[pos]==' '||value[pos]=='\t'||
+          value[pos]=='\r'||value[pos]=='\n'))++pos;
 }
 bool locate(const std::string& value,const char* key,std::size_t& pos) {
     const std::string token=std::string("\"")+key+"\"";
@@ -78,7 +78,7 @@ std::string escape(const std::string& value) {
         if(ch=='\"'||ch=='\\') {
             output.push_back('\\');
             output.push_back(static_cast<char>(ch));
-        } else if(ch>=32&&ch!='\\r'&&ch!='\\n'&&ch!='\\t') {
+        } else if(ch>=32&&ch!='\r'&&ch!='\n'&&ch!='\t') {
             output.push_back(static_cast<char>(ch));
         }
         if(output.size()>=512)break;
@@ -109,7 +109,7 @@ bool readMeta(const std::string& path,Meta& meta) {
        status.st_size<=0||status.st_size>16384)return false;
     std::ifstream file(path,std::ios::binary);
     if(!file)return false;
-    std::string value(static_cast<std::size_t>(status.st_size),'\\0');
+    std::string value(static_cast<std::size_t>(status.st_size),'\0');
     file.read(&value[0],static_cast<std::streamsize>(value.size()));
     if(!file||file.gcount()!=static_cast<std::streamsize>(value.size()))return false;
 
