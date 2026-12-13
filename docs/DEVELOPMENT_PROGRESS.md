@@ -83,7 +83,7 @@
 
 ---
 
-# 1. ТЕКУЩИЙ СТАТУС — ПРОВЕРЕНО 2026-12-13
+# 1. ТЕКУЩИЙ СТАТУС — ПРОВЕРЕНО 2026-12-14
 
 ## 1.1. Git topology
 
@@ -92,15 +92,17 @@
 | #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; отдельная старая цепочка |
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
-| #90 | Backend lifecycle hardening + SD scan cancellation | `runtime/backend-machine-idempotency-20261211` / `df8958e2626c8a02a419aacb2c73168a40f63a80` (HEAD before this journal refresh; documentation-only commits after code HEAD) | PR #89 branch | open, draft |
+| #90 | Backend lifecycle hardening + SD scan cancellation | `runtime/backend-machine-idempotency-20261211` / `aea1e98bea8797e8961187107e72069ae0fd2d39` | PR #89 branch | open, draft |
+| #93 | Global product / backend / UI-UX specification | `product/global-technical-spec-20261214` / `6e3cdd0ae87649eba51ca9b0d07b4e7e2b1390ef` | PR #90 branch | open, draft; specification-only |
 
-Цепочка интеграции основного направления: **PR #88 → PR #89 → PR #90**. PR #86 существует в отдельной более ранней цепочке и должен быть отдельно reconciled; его нельзя считать уже перенесённым в #89/#90.
+Цепочка интеграции основного направления: **PR #88 → PR #89 → PR #90 → PR #93**. PR #93 содержит целевое глобальное ТЗ и зависит от PR #90; это не реализация описанных функций. PR #86 существует в отдельной более ранней цепочке и должен быть отдельно reconciled; его нельзя считать уже перенесённым в #89/#90/#93.
 
 На момент контрольного среза:
 - PR #89: 34 changed files, 45 commits, open/draft.
 - PR #90: 13 changed files, 48 commits, open/draft. По сравнению с code-bearing HEAD `1fa16df5...` functional source не менялся в последующих documentation-only commits. В PR оставлен один канонический журнал DEVELOPMENT_PROGRESS.md; отдельный дублирующий DEVELOPMENT_LOG.md удалён.
 - `main` находился на `670876495a91cd62416fd0328a0b4c9568e60ac0`, commit message: `Remove misplaced clock calendar test from default branch`.
-- Наши изменения в рамках последней работы делались в stacked PR #90, не напрямую в `main`.
+- PR #93 создан от точного HEAD PR #90 (`aea1e98...`) как документальный stacked PR. Изменения спецификации не удаляют Nextendo из исходников и не меняют runtime.
+- `main` напрямую не изменялся.
 
 Перед следующим коммитом обязательно перепроверь все эти сведения. Числа и SHA выше — контрольный снимок, а не вечные константы.
 
@@ -275,6 +277,12 @@ Storage monitor:
 
 Здесь перечислено то, что нельзя выдавать за готовое. Статус обновляй по мере реальной реализации.
 
+### Новое глобальное ТЗ
+
+`docs/GLOBAL_PRODUCT_TECHNICAL_UI_UX_SPEC.md` создано в PR #93 как нормативная целевая спецификация. Документ описывает требуемые меню/подменю, input ownership, backend lifecycle, persistence, темы, отрицательные сценарии, тестовую стратегию и 20 целевых типов виджетов. Это **не подтверждение реализации**. Требования должны переноситься в код последовательными PR, с тестами и exact-head CI.
+
+**Nextendo:** удаление подробно спроектировано, но исходники, legacy UI, overlay и build workflow пока не удалены. До завершения отдельной migration wave Nextendo нельзя считать удалённым.
+
 ## 3.1. SD worker lifecycle — частично
 
 **Сделано:** async persistence generation checks, catalogue scan generation, cancellation callback для traversal/metadata, stale snapshot rejection.
@@ -287,7 +295,7 @@ Storage monitor:
 - Artwork/SteamGridDB cache worker: cancellation, stale completion, generation/revision ownership.
 - Font asset/file loading and cache worker lifecycle.
 - Widget provider snapshots: discard stale completion после удаления/переноса widget, смены workspace/config или смены SD.
-- Nextendo worker shutdown и all workers join ordering.
+- Independent network worker shutdown (без Nextendo) и all workers join ordering.
 - Общий shutdown barrier: stop accepting work → cancel → bounded join/quiescence → destroy services/mutexes.
 - SD remove/reinsert/remount: auto-remount не разрешать, пока все SD workers не могут безопасно закончить старую работу.
 
@@ -324,15 +332,14 @@ PR #88/#89 дают общий design system и два статических Th
 - проверка всех touch/controller hitboxes после theme extraction;
 - измерение performance/alpha/texture behavior на физическом Switch.
 
-## 3.4. Виджеты — спецификация не равна реализации 21 типов
+## 3.4. Виджеты — целевой каталог 20 типов, реализация частичная
 
 Источники:
-- `docs/WIDGETS_CATALOG_FULL_SPEC.md`;
-- `docs/WIDGETS_IMPLEMENTATION_ROADMAP.md`;
-- `docs/WIDGETS_PRODUCT_SPEC.md`;
-- PR #86 (отдельная draft-цепочка).
+- `docs/GLOBAL_PRODUCT_TECHNICAL_UI_UX_SPEC.md` — главный целевой контракт на 20 типов после удаления Nextendo;
+- `docs/WIDGETS_CATALOG_FULL_SPEC.md`, `docs/WIDGETS_IMPLEMENTATION_ROADMAP.md`, `docs/WIDGETS_PRODUCT_SPEC.md` — supporting/historical specs; исходные 21 тип включали Nextendo и больше не являются целевым product count;
+- PR #86 (отдельная draft-цепочка, требует reconciliation).
 
-21 виджет — 10 существующих + 11 предлагаемых. Это каталог и требования, а не 21 завершённая production-функция.
+20 типов после удаления Nextendo — это целевой каталог, а не 20 завершённых production-функций. Текущий код и сохранённые layouts пока могут содержать legacy Nextendo, который должен быть мигрирован безопасно.
 
 PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1), snapshot/freshness архитектуру и часть существующих corrections. Нужно отдельно перепроверить PR #86 и его base graph до переноса каких-либо изменений.
 
@@ -342,7 +349,8 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Storage: SD generation lifecycle, mount unavailable/recovery, timestamped freshness.
 - Recent/Playtime: revisioned bounded data; queried-zero отделять от unknown/not queried.
 - Favorites/Game Library: cache invalidation, deleted-title reconciliation, separation Games/Homebrew/Widgets.
-- Nextendo: unknown/expired/offline не превращать в ноль; total online отдельно от installed-title breakdown.
+- Nextendo: REMOVE. Удалить presence/compatibility/catalogue/widget/overlay/Client ID и build workflow. Legacy X/P type codes сохранить как tombstones, старые layout records мигрировать в Unsupported placeholder с сохранением геометрии и payload. Не заменять на другой online service.
+- Network Status остаётся независимым локальным NIFM/SetSys provider; SteamGridDB остаётся отдельной artwork функцией.
 - Quick Settings: command lifecycle Pending/Confirmed/Rejected/Timeout + read-back confirmation.
 - Notes/Profile and P2/P3 widgets — только с реальным источником, разрешениями, ownership и persistence.
 - Для каждого реализованного виджета обязательны все шесть размеров: 1×1, 2×1, 3×1, 2×2, 3×2, 2×3, все применимые loading/ready/empty/stale/partial/offline/unavailable/error states, RU/EN, handlers, persistence, refresh policy и tests.
@@ -361,6 +369,23 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 # 4. БЛИЖАЙШИЙ ПЛАН РАБОТ
 
 Выполнять по порядку, устраняя текущие дефекты до следующего крупного этапа.
+
+## P0-REMOVE. Удалить Nextendo без потери пользовательских данных
+
+**Новый приоритетный этап по глобальному ТЗ. Выполнить до следующих виджетных расширений.**
+
+1. Составить окончательный code/UI/build/docs inventory всех Nextendo-specific references.
+2. Удалить Nextendo service clients, presence feed, signed compatibility catalogue, polling worker, caches, modal, widget rendering/chooser/config, header/Library/Diagnostics UI, Client ID setting и active feature claims.
+3. Удалить `overlays/NextendoOnline/**`, overlay workflow, artifact and installer instructions после проверки third-party licence/provenance.
+4. Проверить `projects/Nextendo/COPYING.HomeNX`: перенести/сохранить атрибуцию, если она относится к оставшемуся коду; не удалять её механически.
+5. Ввести migration tombstones для старых widget type codes `X` и alias `P`. Не переиспользовать эти коды. При загрузке старых layout records сохранять исходный code, tile coordinates, size, config payload и workspace; показывать Unsupported/Retired widget с explicit Remove action.
+6. Удалять только Nextendo Client ID setting после успешной migration; не логировать и не раскрывать значение.
+7. Cache cleanup ограничить только однозначно owned Nextendo cache paths; не удалять общие cache/media directories и user files.
+8. Оставить Network Status, SteamGridDB, общий telemetry, общие network utilities и не связанные с Nextendo overlays untouched.
+9. Добавить tests старых X/P layouts, round-trip unknown codes, settings migration, safe cache cleanup, no active endpoints/strings/build target и regressions NetworkStatus/SteamGridDB.
+10. Search repository case-insensitively; все remaining Nextendo mentions должны быть только migration tombstone, historical changelog, license/provenance или removal record.
+
+**Критерий выхода:** нет активного Nextendo UI/runtime/network/build/artifact; legacy user layouts/settings читаются и сохраняются безопасно; ни один другой provider не потерял свои функции.
 
 ## P0-A. Завершить SD persistence generation safety
 
@@ -390,7 +415,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 ## P0-B. Завершить cancellation и shutdown остальных workers
 
-1. Инвентаризировать threads/jobs: catalogue, storage stats, launcher settings, workspace save, auxiliary persistence, artwork/SteamGridDB, fonts, Nextendo/network, widget providers.
+1. Инвентаризировать threads/jobs: catalogue, storage stats, launcher settings, workspace save, auxiliary persistence, artwork/SteamGridDB, fonts, independent local network provider (без Nextendo), widget providers.
 2. Для каждого описать owner, cancellation predicate, revision/generation, completion publication guard, timeout/retry, shutdown join.
 3. Не добавлять бесконечные loops/callbacks. Cancellation bounded и проверяется с ограниченным шагом.
 4. Для UI-bound result использовать revision tokens, чтобы старый результат не перезаписывал новый config/widget/workspace.
@@ -428,7 +453,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 4. Storage snapshot freshness + SD generation.
 5. Recent/Playtime revisioned data.
 6. Favorites/Game Library cache lifecycle.
-7. Nextendo expiry and installed-title breakdown.
+7. Завершить удаление Nextendo, проверить legacy tombstones и отсутствие активных endpoint references.
 8. Quick Settings command confirmation.
 9. Затем Notes/Profile только после реальных data owner contracts.
 
@@ -468,6 +493,22 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
 
 Новые записи добавляй **в начало этого раздела**, сразу после заголовка. Старые записи не удаляй.
+
+### 2026-12-14 — Глобальное продуктовое, backend и UI/UX-ТЗ
+
+- PR / branch: PR #93, `product/global-technical-spec-20261214`, stacked on PR #90.
+- Previous HEAD: `aea1e98bea8797e8961187107e72069ae0fd2d39` (exact base of PR #93).
+- Specification commit: `6e3cdd0ae87649eba51ca9b0d07b4e7e2b1390ef`.
+- Created `docs/GLOBAL_PRODUCT_TECHNICAL_UI_UX_SPEC.md` (~98.7 KB, Russian). It formalizes product boundaries, native architecture/layers/ownership, navigation and all major screens/menus/submenus, header, Tools, Library, Recent, Favorites, widget picker/editor, workspace/dock/edit flows, all Settings categories, Quick Settings, Power, Diagnostics, media/artwork/profile applets, command/event/backend lifecycle, SD generation/persistence, shutdown, themes, performance/security/accessibility, test strategy, negative behavior matrix and phased delivery roadmap.
+- Widget target count reset to 20 after Nextendo removal. Each widget covers all six sizes (1×1, 2×1, 3×1, 2×2, 3×2, 2×3), data states, source, actions and forbidden behavior. Deferred widgets remain explicitly deferred until real provider/permissions exist.
+- Added a dedicated Nextendo removal plan: service/feed/signed compatibility catalogue/widget/overlay/client ID/build workflow/UI/diagnostics/docs cleanup; preserve legacy X/P layout records as retired tombstones; migrate settings/cache conservatively; keep unrelated Network Status and SteamGridDB.
+- Created draft PR #93 from the exact PR #90 head. No source/runtime code was changed; Nextendo has **not** yet been removed from the running code.
+- CI at the initial spec-only commit: push run `49167264158` was in progress when checked; do not treat as success. Recheck all workflows on the latest PR #93 HEAD after this journal update.
+- Physical Switch validation: not performed.
+- Not complete: PR #93 is draft; Nextendo removal wave, SD writer transactions, remaining worker cancellation/shutdown, production BackendMachine adapter, theme extraction, widgets and hardware acceptance remain implementation work.
+- Next step: finish Nextendo migration as a dedicated P0 change with X/P tombstone and backward-compatibility tests; do not combine it with unrelated backend or visual refactors.
+
+---
 
 ### 2026-12-13 — Сведение журнала к одному источнику истины
 
