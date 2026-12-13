@@ -99,7 +99,7 @@ inline GenerationMutationResult createDirectoriesForGeneration(
 
 inline GenerationMutationResult removeTreeForGeneration(
     ControlPlane& control,std::uint32_t beginNow,std::uint32_t finishNow,
-    std::uint64_t expectedGeneration,const char* path) noexcept {
+    std::uint64_t expectedGeneration,const char* path) {
     GenerationMutationResult result{};
     const auto begin=control.beginCommitForGeneration(beginNow,expectedGeneration);
     result.beginStatus=begin.status;
