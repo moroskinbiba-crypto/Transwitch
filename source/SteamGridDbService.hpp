@@ -78,6 +78,7 @@ private:
         std::uint64_t maximumCacheBytes{0};
         CacheStorageContext storage{};
         std::uint64_t expectedStorageGeneration{0};
+  CacheStorageContext storageContext{};
         RemovePreviewCallback removePreviewCallback{nullptr};
         void* removePreviewContext{nullptr};
         bool useSavedMapping{true};
@@ -110,6 +111,8 @@ private:
     ServiceSnapshot state_;
     CacheStorageContext activeStorage_{};
     SteamGridDbCache cache_;
+ CacheStorageContextProvider storageContextProvider_{nullptr};
+ void* storageContextProviderContext_{nullptr};
 };
 
 } // namespace desknx::steamgriddb
