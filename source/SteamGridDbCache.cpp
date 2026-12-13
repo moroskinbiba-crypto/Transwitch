@@ -147,8 +147,11 @@ bool writeMeta(const std::string& path,const Meta& meta,
         <<",\\n  \"logoId\": "<<meta.logoId<<",\\n  \"iconId\": "<<meta.iconId
         <<",\\n  \"lastAccess\": "<<meta.lastAccess<<"\\n}\\n";
     file.flush();
-    const bool written=file.good();
+    bool written=file.good();
     file.close();
+    // Closing can surface delayed FAT/driver write errors which were not
+    // visible at flush time. Never publish metadata until close succeeds.
+    written=written&&!file.fail();
     if(!written||!storage.current()) {
         (void)removeIfCurrent(temporary,storage);
         return false;
@@ -185,10 +188,13 @@ bool copyToTemp(const std::string& source,const std::string& destination,
         }
         if(!output.good())break;
     }
-    const bool copied=!input.bad()&&output.good()&&storage.current();
+    bool copied=!input.bad()&&output.good()&&storage.current();
     output.close();
+    // A close-time write error must discard this generation-owned staging
+    // file just like a write/flush failure.
+    copied=copied&&!output.fail();
     if(!copied)(void)removeIfCurrent(destination,storage);
-    return copied&&output.good();
+    return copied;
 }
 
 std::uint64_t bytesIn(const std::filesystem::path& root) {
