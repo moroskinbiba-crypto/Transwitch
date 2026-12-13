@@ -150,12 +150,6 @@ int main() {
         heroSource,sgdbGameId,222,"Test Game",storage,false));
     assert(cache.hasHero(titleA,storage));
     assert(cache.selectedKind(titleA,storage)==Cache::ArtworkKind::Grid);
-    {
-        auto decoderLease=Cache::tryLockArtworkRead();
-        assert(decoderLease.owns_lock());
-        assert(!cache.activateCachedArtwork(titleA,Cache::ArtworkKind::Hero,storage));
-        assert(!cache.restoreSystemArtwork(titleA,storage));
-    }
     assert(cache.activateCachedArtwork(titleA,Cache::ArtworkKind::Hero,storage));
     assert(cache.selectedKind(titleA,storage)==Cache::ArtworkKind::Hero);
     assert(cache.hasArtwork(titleA,Cache::ArtworkKind::Hero,storage));
@@ -235,6 +229,8 @@ int main() {
     });
     while(!leaseReady.load())std::this_thread::yield();
     assert(!cache.clearArtwork(titleA,Cache::ArtworkKind::Hero,storage));
+    assert(!cache.activateCachedArtwork(titleA,Cache::ArtworkKind::Hero,storage));
+    assert(!cache.restoreSystemArtwork(titleA,storage));
     assert(cache.hasHero(titleA,storage));
     assert(cache.mappedGameId(titleA,storage)==sgdbGameId);
     const auto readerDeferred=cache.prune(0,{titleA,titleC},storage);
