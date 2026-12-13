@@ -138,11 +138,14 @@ bool SteamGridDbService::pruneCache(std::uint64_t maximumBytes,
 }
 bool SteamGridDbService::removePreviewFile(const std::string& path,
     std::uint64_t expectedGeneration,RemovePreviewCallback callback,void* context) {
- if(path.empty()||path.size()>512||!callback||!ensureWorker())return false;
+ if(path.empty()||path.size()>512||expectedGeneration==0||
+    !callback||!ensureWorker())return false;
  const std::string prefix=std::string(SteamGridDbCache::kCacheRoot)+"/.preview-";
+ const std::string generationTag="-g"+std::to_string(expectedGeneration)+"-r";
  if(path.compare(0,prefix.size(),prefix)!=0||
     path.find('/',prefix.size())!=std::string::npos||
     path.find("..")!=std::string::npos||
+    path.find(generationTag,prefix.size())==std::string::npos||
     path.size()<prefix.size()+5||path.compare(path.size()-4,4,".tmp")!=0)
   return false;
  Job job;
