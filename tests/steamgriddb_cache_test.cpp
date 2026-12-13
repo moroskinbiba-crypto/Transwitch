@@ -9,51 +9,167 @@
 #include <thread>
 #include <vector>
 
-int main() {
-    using Cache=desknx::steamgriddb::SteamGridDbCache;
-    namespace fs=std::filesystem;
-    fs::remove_all(Cache::kCacheRoot);
+namespace {
+namespace fs=std::filesystem;
+using Cache=desknx::steamgriddb::SteamGridDbCache;
+using Storage=desknx::steamgriddb::CacheStorageContext;
 
+struct StorageFixture {
+    std::uint64_t generation{1};
+    std::string failReplaceDestination;
+    bool failTreeRemoval{false};
+};
+
+bool current(std::uint64_t generation,void* context) {
+    return static_cast<StorageFixture*>(context)->generation==generation;
+}
+bool ensureDirectory(std::uint64_t generation,const char* path,void* context) {
+    if(!current(generation,context)||!path||!path[0])return false;
+    std::error_code error;
+    fs::create_directories(path,error);
+    return !error&&fs::is_directory(path,error)&&!error;
+}
+bool replaceFile(std::uint64_t generation,const char* temporary,const char* destination,
+    const char* backup,bool keepBackup,void* context) {
+    auto& fixture=*static_cast<StorageFixture*>(context);
+    if(!current(generation)||!temporary||!destination||!backup||
+       fixture.failReplaceDestination==destination)return false;
+    std::error_code error;
+    const bool hadDestination=fs::exists(destination,error)&&!error;
+    if(error)return false;
+    if(fs::exists(backup,error)) {
+        if(error)return false;
+        fs::remove(backup,error);
+        if(error)return false;
+    }
+    if(hadDestination) {
+        fs::rename(destination,backup,error);
+        if(error)return false;
+    }
+    fs::rename(temporary,destination,error);
+    if(error) {
+        if(hadDestination) {
+            std::error_code rollback;
+            fs::rename(backup,destination,rollback);
+        }
+        return false;
+    }
+    if(hadDestination&&!keepBackup) {
+        fs::remove(backup,error);
+        if(error)return false;
+    }
+    return true;
+}
+bool removeFile(std::uint64_t generation,const char* path,void* context) {
+    if(!current(generation)||!path||!path[0])return false;
+    std::error_code error;
+    (void)fs::remove(path,error);
+    return !error;
+}
+bool removeTree(std::uint64_t generation,const char* path,void* context) {
+    auto& fixture=*static_cast<StorageFixture*>(context);
+    if(!current(generation)||!path||!path[0]||fixture.failTreeRemoval)return false;
+    std::error_code error;
+    (void)fs::remove_all(path,error);
+    return !error;
+}
+bool restoreBackup(std::uint64_t generation,const char* destination,const char* backup,
+    void* context) {
+    if(!current(generation)||!destination||!backup)return false;
+    std::error_code error;
+    if(!fs::exists(backup,error)||error)return false;
+    if(fs::exists(destination,error)) {
+        if(error)return false;
+        fs::remove(destination,error);
+        if(error)return false;
+    }
+    fs::rename(backup,destination,error);
+    return !error;
+}
+Storage context(StorageFixture& fixture) {
+    return {fixture.generation,current,ensureDirectory,replaceFile,
+            removeFile,removeTree,restoreBackup,&fixture};
+}
+void writeFile(const std::string& path,const std::string& contents) {
+    std::ofstream out(path,std::ios::binary|std::ios::trunc);
+    assert(out.good());
+    out<<contents;
+    out.close();
+    assert(out.good());
+}
+std::string readFile(const std::string& path) {
+    std::ifstream in(path,std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in),
+                       std::istreambuf_iterator<char>());
+}
+}
+
+int main() {
+    fs::remove_all("sdmc:");
     const std::uint64_t titleA=0x0100000000001000ull;
     const std::uint64_t titleB=0x0100000000002000ull;
+    const std::uint64_t titleC=0x0100000000003000ull;
     const std::uint64_t sgdbGameId=98765;
     const std::string gridSource="/tmp/desknx-sgdb-grid.bin";
     const std::string heroSource="/tmp/desknx-sgdb-hero.bin";
-    {
-        std::ofstream out(gridSource,std::ios::binary);
-        out<<"grid-artwork-test";
-    }
-    {
-        std::ofstream out(heroSource,std::ios::binary);
-        out<<"hero-artwork-test";
-    }
+    writeFile(gridSource,"grid-artwork-test");
+    writeFile(heroSource,"hero-artwork-test");
 
     Cache cache;
-    assert(cache.ensureDirectories());
-    assert(cache.saveGameMapping(titleA,sgdbGameId,"Test Game"));
+    StorageFixture fixture;
+    Storage storage=context(fixture);
+    assert(storage.valid());
+    assert(cache.ensureDirectories(storage));
+
+    // Missing/stale capabilities fail closed before creating or replacing files.
+    StorageFixture staleFixture;
+    Storage stale=context(staleFixture);
+    ++staleFixture.generation;
+    assert(!cache.ensureDirectories(stale));
+    assert(!cache.saveGameMapping(titleA,sgdbGameId,"Test Game",stale));
+    assert(!fs::exists(Cache::titleDirectory(titleA)));
+
+    assert(cache.saveGameMapping(titleA,sgdbGameId,"Test Game",storage));
     assert(cache.mappedGameId(titleA)==sgdbGameId);
     assert(cache.saveArtworkFromFile(titleA,Cache::ArtworkKind::Grid,
-        gridSource,sgdbGameId,111,"Test Game",true));
+        gridSource,sgdbGameId,111,"Test Game",storage,true));
     assert(cache.hasGrid(titleA));
     assert(cache.selectedKind(titleA)==Cache::ArtworkKind::Grid);
     assert(cache.saveArtworkFromFile(titleA,Cache::ArtworkKind::Hero,
-        heroSource,sgdbGameId,222,"Test Game",false));
+        heroSource,sgdbGameId,222,"Test Game",storage,false));
     assert(cache.hasHero(titleA));
     assert(cache.selectedKind(titleA)==Cache::ArtworkKind::Grid);
-    assert(cache.activateCachedArtwork(titleA,Cache::ArtworkKind::Hero));
+    assert(cache.activateCachedArtwork(titleA,Cache::ArtworkKind::Hero,storage));
     assert(cache.selectedKind(titleA)==Cache::ArtworkKind::Hero);
     assert(cache.hasArtwork(titleA,Cache::ArtworkKind::Hero));
     assert(!cache.hasArtwork(titleB,Cache::ArtworkKind::Grid));
 
-    assert(cache.saveGameMapping(titleB,sgdbGameId+1,"Unused Game"));
+    // Metadata commit failure rolls the just-published artwork back to its
+    // previous bytes; a new cache entry is removed instead of half-published.
+    assert(cache.saveArtworkFromFile(titleC,Cache::ArtworkKind::Grid,
+        gridSource,sgdbGameId+2,444,"Rollback Game",storage,true));
+    const auto titleCGrid=Cache::gridPath(titleC);
+    writeFile(heroSource,"replacement-artwork");
+    fixture.failReplaceDestination=Cache::metadataPath(titleC);
+    assert(!cache.saveArtworkFromFile(titleC,Cache::ArtworkKind::Grid,
+        heroSource,sgdbGameId+2,445,"Rollback Game",storage,true));
+    assert(readFile(titleCGrid)=="grid-artwork-test");
+    fixture.failReplaceDestination.clear();
+
+    assert(cache.saveGameMapping(titleB,sgdbGameId+1,"Unused Game",storage));
     assert(cache.saveArtworkFromFile(titleB,Cache::ArtworkKind::Grid,
-        gridSource,sgdbGameId+1,333,"Unused Game",true));
-    const auto afterCleanup=cache.prune(Cache::kDefaultMaximumBytes,{titleA});
+        gridSource,sgdbGameId+1,333,"Unused Game",storage,true));
+    fixture.failTreeRemoval=true;
+    (void)cache.prune(Cache::kDefaultMaximumBytes,{titleA,titleC},storage);
+    assert(fs::exists(Cache::titleDirectory(titleB)));
+    fixture.failTreeRemoval=false;
+    const auto afterCleanup=cache.prune(Cache::kDefaultMaximumBytes,{titleA,titleC},storage);
     assert(afterCleanup<=Cache::kDefaultMaximumBytes);
     assert(!fs::exists(Cache::titleDirectory(titleB)));
     assert(fs::exists(Cache::titleDirectory(titleA)));
 
-    // A concurrent decoder lease must make deletion defer without blocking.
+    // A concurrent decoder lease makes destructive cache operations defer
+    // without blocking; the mapping reader remains compatible with that lease.
     std::atomic<bool> leaseReady{false};
     std::atomic<bool> releaseLease{false};
     std::thread decoder([&] {
@@ -63,25 +179,30 @@ int main() {
         while(!releaseLease.load())std::this_thread::yield();
     });
     while(!leaseReady.load())std::this_thread::yield();
-    assert(!cache.clearArtwork(titleA,Cache::ArtworkKind::Hero));
+    assert(!cache.clearArtwork(titleA,Cache::ArtworkKind::Hero,storage));
     assert(cache.hasHero(titleA));
-    // The worker's saved game mapping read must also remain safe while the
-    // prune lease is excluded by an active artwork reader.
     assert(cache.mappedGameId(titleA)==sgdbGameId);
-    (void)cache.prune(0,{titleA});
+    (void)cache.prune(0,{titleA,titleC},storage);
     assert(fs::exists(Cache::titleDirectory(titleA)));
     releaseLease.store(true);
     decoder.join();
-    (void)cache.prune(0,{titleA});
+
+    assert(cache.clearArtwork(titleA,Cache::ArtworkKind::Hero,storage));
+    assert(!cache.hasHero(titleA));
+    (void)cache.prune(0,{titleA,titleC},storage);
     assert(!fs::exists(Cache::titleDirectory(titleA)));
 
-    assert(cache.restoreSystemArtwork(titleA));
+    assert(cache.restoreSystemArtwork(titleA,storage));
     assert(cache.selectedPath(titleA).empty());
     assert(cache.mappedGameId(titleA)==0);
     assert(!cache.hasHero(titleA));
     assert(!cache.hasGrid(titleA));
-    // Restoring the system selection recreates metadata without artwork files.
     assert(cache.selectedPath(titleA).empty());
+
+    // A generation change blocks further deletes, including recursive pruning.
+    fixture.generation++;
+    assert(!cache.clearArtwork(titleC,Cache::ArtworkKind::Grid,storage));
+    assert(fs::exists(Cache::titleDirectory(titleC)));
 
     std::remove(gridSource.c_str());
     std::remove(heroSource.c_str());
