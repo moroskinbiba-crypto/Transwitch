@@ -200,12 +200,17 @@ std::string SteamGridDbService::previewPath(std::uint64_t titleId,std::uint64_t 
 void SteamGridDbService::publishError(std::uint64_t rev,const std::string& message){
  if(!mutex_)return;SDL_LockMutex(mutex_);if(rev==revision_){state_.status=ServiceStatus::Error;state_.message=message;++state_.revision;}SDL_UnlockMutex(mutex_);
 }
-void SteamGridDbService::publishPreview(std::uint64_t rev,int index,const std::string& path){
- if(!mutex_)return;SDL_LockMutex(mutex_);
- if(rev==revision_&&state_.selectedAsset==index&&index>=0&&index<static_cast<int>(state_.assets.size())){
+bool SteamGridDbService::publishPreview(std::uint64_t rev,int index,const std::string& path){
+ if(!mutex_)return false;
+ SDL_LockMutex(mutex_);
+ const bool accepted=rev==revision_&&state_.selectedAsset==index&&index>=0&&
+     index<static_cast<int>(state_.assets.size());
+ if(accepted){
   state_.previewPath=path;state_.previewAsset=index;state_.status=ServiceStatus::Browsing;
   state_.message="Choose artwork, then press A to apply";++state_.previewRevision;++state_.revision;
- }SDL_UnlockMutex(mutex_);
+ }
+ SDL_UnlockMutex(mutex_);
+ return accepted;
 }
 int SteamGridDbService::workerLoop(){
  SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
@@ -312,8 +317,16 @@ int SteamGridDbService::workerLoop(){
    if(has&&cache_.ensureDirectories(j.storage)){
     const std::string path=previewPath(j.titleId,first.id,j.storage.generation,j.revision);
     if(downloadImage(first.thumb,path,error,&SteamGridDbService::cancelNetwork,&cancelContext)&&
-       j.storage.current())publishPreview(j.revision,0,path);
-    else{SDL_LockMutex(mutex_);if(j.revision==revision_){state_.message="Preview unavailable; full image can still be applied";++state_.revision;}SDL_UnlockMutex(mutex_);}}
+       j.storage.current()) {
+     if(!publishPreview(j.revision,0,path))
+      (void)removeSteamGridDbTemporary(path,j.storage);
+    } else {
+     (void)removeSteamGridDbTemporary(path,j.storage);
+     SDL_LockMutex(mutex_);
+     if(j.revision==revision_){state_.message="Preview unavailable; full image can still be applied";++state_.revision;}
+     SDL_UnlockMutex(mutex_);
+    }
+   }
    continue;
   }
   if(j.type==JobType::Preview){
@@ -324,7 +337,9 @@ int SteamGridDbService::workerLoop(){
     (void)removeSteamGridDbTemporary(path,j.storage);
     publishError(j.revision,error.empty()?"SD storage changed during preview download":error);continue;
    }
-   publishPreview(j.revision,j.assetIndex,path);continue;
+   if(!publishPreview(j.revision,j.assetIndex,path))
+    (void)removeSteamGridDbTemporary(path,j.storage);
+   continue;
   }
   if(j.type==JobType::Apply){
    if(!cache_.ensureDirectories(j.storage)){publishError(j.revision,"SD storage generation changed");continue;}
@@ -360,6 +375,7 @@ int SteamGridDbService::workerLoop(){
        std::to_string(j.titleId)+"-g"+std::to_string(j.storage.generation)+
        "-r"+std::to_string(j.revision)+".tmp";
    if(!downloadImage(j.asset.url,temp,error,&SteamGridDbService::cancelNetwork,&cancelContext)){
+    (void)removeSteamGridDbTemporary(temp,j.storage);
     SDL_LockMutex(mutex_);
     if(j.revision==revision_){
      state_.status=previewSaved?ServiceStatus::Applied:ServiceStatus::Error;
