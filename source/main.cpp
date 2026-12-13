@@ -344,6 +344,7 @@ int steamGridDbKindIndex=1, steamGridDbAssetOffset=0;
 std::string steamGridDbPreviewLoadedPath;
 SDL_Texture* steamGridDbPreviewTexture=nullptr;
 uint64_t steamGridDbPreviewRevision=UINT64_MAX;
+std::uint64_t steamGridDbPreviewStorageGeneration=0;
 SteamGridDbPickerView steamGridDbPickerView=SteamGridDbPickerView::Matches;
 VectorIconCache gVectorIconCache;
 using HistoryEntry = desknx::launch_history::Entry;
@@ -2326,17 +2327,17 @@ bool steamGridDbGetSelectedGame(Tile& selected,std::uint64_t& titleId) {
 void steamGridDbDestroyPreview() {
     if(steamGridDbPreviewTexture)SDL_DestroyTexture(steamGridDbPreviewTexture);
     steamGridDbPreviewTexture=nullptr;
-    // Never touch the SD filesystem from the render/input path. Queue deletion
-    // on the cache worker and bind it to the mount generation captured here.
-    if(steamGridDbPreviewLoadedPath.find("/.preview-")!=std::string::npos) {
-        std::uint64_t generation=0;
-        if(captureStorageGeneration(generation))
-            (void)gSteamGridDbService.removePreviewFile(
-                steamGridDbPreviewLoadedPath,generation,
-                removeSteamGridDbPreviewForGeneration,nullptr);
-    }
+    // The preview belongs to the mount generation that created it. Never
+    // substitute the current generation here: after SD replacement that could
+    // delete a same-named file belonging to the newly mounted card.
+    if(steamGridDbPreviewLoadedPath.find("/.preview-")!=std::string::npos&&
+       steamGridDbPreviewStorageGeneration!=0)
+        (void)gSteamGridDbService.removePreviewFile(
+            steamGridDbPreviewLoadedPath,steamGridDbPreviewStorageGeneration,
+            removeSteamGridDbPreviewForGeneration,nullptr);
     steamGridDbPreviewLoadedPath.clear();
     steamGridDbPreviewRevision=UINT64_MAX;
+    steamGridDbPreviewStorageGeneration=0;
 }
 void steamGridDbClosePicker() {
     steamGridDbPickerOpen=false;
@@ -2506,7 +2507,8 @@ void steamGridDbRestoreSystem() {
         setStatus("RESTORING SYSTEM GAME COVER...",3000);
     } else setStatus("SYSTEM COVER RESTORE COULD NOT BE QUEUED",2400);
 }
-void steamGridDbUpdatePreview(const std::string& path,std::uint64_t revision) {
+void steamGridDbUpdatePreview(const std::string& path,std::uint64_t revision,
+                              std::uint64_t storageGeneration=0) {
     if(path.empty())return;
     if(steamGridDbPreviewTexture&&steamGridDbPreviewLoadedPath==path&&
        steamGridDbPreviewRevision==revision)return;
@@ -2524,6 +2526,8 @@ void steamGridDbUpdatePreview(const std::string& path,std::uint64_t revision) {
     if(steamGridDbPreviewTexture) {
         steamGridDbPreviewLoadedPath=path;
         steamGridDbPreviewRevision=revision;
+        steamGridDbPreviewStorageGeneration=path.find("/.preview-")!=std::string::npos
+            ?storageGeneration:0;
     }
 }
 void steamGridDbApplyCurrentCached() {
@@ -2610,7 +2614,8 @@ void pumpSteamGridDbPicker() {
         }
 
         if(state.previewRevision>0&&!state.previewPath.empty()&&!steamGridDbOfflineFallback)
-            steamGridDbUpdatePreview(state.previewPath,state.previewRevision);
+            steamGridDbUpdatePreview(state.previewPath,state.previewRevision,
+                state.previewStorageGeneration);
         else if(!steamGridDbPreviewLoadedPath.empty()&&!steamGridDbPreviewTexture)
             steamGridDbUpdatePreview(steamGridDbPreviewLoadedPath,0);
     }
