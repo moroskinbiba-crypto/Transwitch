@@ -144,15 +144,15 @@ int main() {
     assert(cache.mappedGameId(titleA,staleMappingStorage)==0);
     assert(cache.saveArtworkFromFile(titleA,Cache::ArtworkKind::Grid,
         gridSource,sgdbGameId,111,"Test Game",storage,true));
-    assert(cache.hasGrid(titleA));
-    assert(cache.selectedKind(titleA)==Cache::ArtworkKind::Grid);
+    assert(cache.hasGrid(titleA,storage));
+    assert(cache.selectedKind(titleA,storage)==Cache::ArtworkKind::Grid);
     assert(cache.saveArtworkFromFile(titleA,Cache::ArtworkKind::Hero,
         heroSource,sgdbGameId,222,"Test Game",storage,false));
-    assert(cache.hasHero(titleA));
-    assert(cache.selectedKind(titleA)==Cache::ArtworkKind::Grid);
+    assert(cache.hasHero(titleA,storage));
+    assert(cache.selectedKind(titleA,storage)==Cache::ArtworkKind::Grid);
     assert(cache.activateCachedArtwork(titleA,Cache::ArtworkKind::Hero,storage));
-    assert(cache.selectedKind(titleA)==Cache::ArtworkKind::Hero);
-    assert(cache.hasArtwork(titleA,Cache::ArtworkKind::Hero));
+    assert(cache.selectedKind(titleA,storage)==Cache::ArtworkKind::Hero);
+    assert(cache.hasArtwork(titleA,Cache::ArtworkKind::Hero,storage));
 
     // Immutable cache snapshots provide the picker with a single consistent
     // view of metadata and available artwork, and reject stale SD generations.
@@ -174,7 +174,7 @@ int main() {
     const auto staleCacheSize=cache.cacheBytes(staleSnapshotStorage);
     assert(!staleCacheSize.complete&&staleCacheSize.bytes==0);
 
-    assert(!cache.hasArtwork(titleB,Cache::ArtworkKind::Grid));
+    assert(!cache.hasArtwork(titleB,Cache::ArtworkKind::Grid,storage));
 
     // Metadata commit failure rolls the just-published artwork back to its
     // previous bytes; a new cache entry is removed instead of half-published.
@@ -229,7 +229,7 @@ int main() {
     });
     while(!leaseReady.load())std::this_thread::yield();
     assert(!cache.clearArtwork(titleA,Cache::ArtworkKind::Hero,storage));
-    assert(cache.hasHero(titleA));
+    assert(cache.hasHero(titleA,storage));
     assert(cache.mappedGameId(titleA,storage)==sgdbGameId);
     const auto readerDeferred=cache.prune(0,{titleA,titleC},storage);
     assert(!readerDeferred.complete&&readerDeferred.deferredTitles>0);
@@ -238,7 +238,7 @@ int main() {
     decoder.join();
 
     assert(cache.clearArtwork(titleA,Cache::ArtworkKind::Hero,storage));
-    assert(!cache.hasHero(titleA));
+    assert(!cache.hasHero(titleA,storage));
     assert(cache.saveArtworkFromFile(titleC,Cache::ArtworkKind::Grid,
         gridSource,sgdbGameId+2,446,"Rollback Game",storage,true));
     fixture.generation++;
@@ -251,11 +251,11 @@ int main() {
     assert(!fs::exists(Cache::titleDirectory(titleA)));
 
     assert(cache.restoreSystemArtwork(titleA,storage));
-    assert(cache.selectedPath(titleA).empty());
+    assert(cache.selectedPath(titleA,storage).empty());
     assert(cache.mappedGameId(titleA,storage)==0);
-    assert(!cache.hasHero(titleA));
-    assert(!cache.hasGrid(titleA));
-    assert(cache.selectedPath(titleA).empty());
+    assert(!cache.hasHero(titleA,storage));
+    assert(!cache.hasGrid(titleA,storage));
+    assert(cache.selectedPath(titleA,storage).empty());
 
     std::remove(gridSource.c_str());
     std::remove(heroSource.c_str());
