@@ -56,26 +56,54 @@ bool readMeta(const std::string& path,Meta& m){
  m.hero=boolean(s,"hero");m.grid=boolean(s,"grid");m.logo=boolean(s,"logo");m.icon=boolean(s,"icon");
  m.active=str(s,"active");m.gameName=str(s,"gameName");return true;
 }
-bool writeMeta(const std::string& path,const Meta& m){
- std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
- const std::string tmp=path+".tmp";std::ofstream f(tmp,std::ios::binary|std::ios::trunc);if(!f)return false;
- f<<"{\n  \"titleId\": "<<m.titleId<<",\n  \"gameId\": "<<m.gameId
-  <<",\n  \"gameName\": \""<<escape(m.gameName)<<"\",\n  \"active\": \""<<m.active<<"\",\n"
-  <<"  \"hero\": "<<(m.hero?"true":"false")<<",\n  \"grid\": "<<(m.grid?"true":"false")
-  <<",\n  \"logo\": "<<(m.logo?"true":"false")<<",\n  \"icon\": "<<(m.icon?"true":"false")<<",\n"
-  <<"  \"heroId\": "<<m.heroId<<",\n  \"gridId\": "<<m.gridId<<",\n  \"logoId\": "<<m.logoId
-  <<",\n  \"iconId\": "<<m.iconId<<",\n  \"lastAccess\": "<<m.lastAccess<<"\n}\n";
- f.flush();bool ok=f.good();f.close();if(!ok){std::remove(tmp.c_str());return false;}
- if(std::rename(tmp.c_str(),path.c_str())!=0){std::remove(tmp.c_str());return false;}return true;
+std::string uniquePath(const std::string& path,const CacheStorageContext& storage,const char* purpose){
+ return path+".tmp-g"+std::to_string(storage.expectedGeneration)+"-s"+
+     std::to_string(storage.operationSequence)+"-"+(purpose?purpose:"data");
 }
-bool copyToTemp(const std::string& source,const std::string& dest){
+bool storageReady(const CacheStorageContext& storage){
+ return storage.valid()&&storage.isCurrent(storage.expectedGeneration,storage.callbackContext);
+}
+bool cleanupStaged(const std::string& path,const CacheStorageContext& storage){
+ return storage.removeFile&&storage.removeFile(storage.expectedGeneration,path.c_str(),storage.callbackContext);
+}
+bool publishStaged(const std::string& temporary,const std::string& destination,
+ const CacheStorageContext& storage,bool keepBackup=false,const std::string& backupOverride={}){
+ if(!storageReady(storage)){(void)cleanupStaged(temporary,storage);return false;}
+ const std::string backup=backupOverride.empty()
+     ?uniquePath(destination,storage,"backup"):backupOverride;
+ const bool ok=storage.replaceFile(storage.expectedGeneration,temporary.c_str(),
+     destination.c_str(),backup.c_str(),keepBackup,storage.callbackContext);
+ if(!ok)(void)cleanupStaged(temporary,storage);
+ return ok;
+}
+bool writeMeta(const std::string& path,const Meta& m,const CacheStorageContext& storage){
+ if(!storageReady(storage))return false;
+ const std::string tmp=uniquePath(path,storage,"meta");
+ {
+  std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
+  std::ofstream f(tmp,std::ios::binary|std::ios::trunc);if(!f)return false;
+  f<<"{\\n  \\"titleId\\": "<<m.titleId<<",\\n  \\"gameId\\": "<<m.gameId
+   <<",\\n  \\"gameName\\": \\""<<escape(m.gameName)<<"\\",\\n  \\"active\\": \\""<<m.active<<"\\",\\n"
+   <<"  \\"hero\\": "<<(m.hero?"true":"false")<<",\\n  \\"grid\\": "<<(m.grid?"true":"false")
+   <<",\\n  \\"logo\\": "<<(m.logo?"true":"false")<<",\\n  \\"icon\\": "<<(m.icon?"true":"false")<<",\\n"
+   <<"  \\"heroId\\": "<<m.heroId<<",\\n  \\"gridId\\": "<<m.gridId<<",\\n  \\"logoId\\": "<<m.logoId
+   <<",\\n  \\"iconId\\": "<<m.iconId<<",\\n  \\"lastAccess\\": "<<m.lastAccess<<"\\n}\\n";
+  f.flush();const bool ok=f.good();f.close();
+  if(!ok){(void)cleanupStaged(tmp,storage);return false;}
+ }
+ return publishStaged(tmp,path,storage,false,uniquePath(path,storage,"meta-backup"));
+}
+bool copyToTemp(const std::string& source,const std::string& dest,const CacheStorageContext& storage){
+ if(!storageReady(storage))return false;
  struct stat st{};
  if(stat(source.c_str(),&st)!=0||!S_ISREG(st.st_mode)||
     st.st_size<=0||st.st_size>16LL*1024LL*1024LL)return false;
  std::ifstream in(source,std::ios::binary);if(!in)return false;
  std::ofstream out(dest,std::ios::binary|std::ios::trunc);if(!out)return false;
  char buf[64*1024];while(in){in.read(buf,sizeof(buf));auto n=in.gcount();if(n>0)out.write(buf,n);if(!out.good())break;}
- bool ok=!in.bad()&&out.good();out.close();if(!ok)std::remove(dest.c_str());return ok&&out.good();
+ bool ok=!in.bad()&&out.good();out.close();ok=ok&&out.good()&&storageReady(storage);
+ if(!ok)(void)cleanupStaged(dest,storage);
+ return ok;
 }
 bool regular(const std::string& p){struct stat s{};return stat(p.c_str(),&s)==0&&S_ISREG(s.st_mode)&&s.st_size>0;}
 std::uint64_t bytesIn(const std::filesystem::path& root){
@@ -106,7 +134,10 @@ std::string SteamGridDbCache::logoPath(std::uint64_t id){return titleDirectory(i
 std::string SteamGridDbCache::iconPath(std::uint64_t id){return titleDirectory(id)+"/icon.img";}
 std::string SteamGridDbCache::metadataPath(std::uint64_t id){return titleDirectory(id)+"/metadata.json";}
 std::string SteamGridDbCache::pathFor(std::uint64_t id,ArtworkKind k){switch(k){case ArtworkKind::Hero:return heroPath(id);case ArtworkKind::Grid:return gridPath(id);case ArtworkKind::Logo:return logoPath(id);case ArtworkKind::Icon:return iconPath(id);}return gridPath(id);}
-bool SteamGridDbCache::ensureDirectories(){std::error_code ec;std::filesystem::create_directories(kCacheRoot,ec);return !ec;}
+bool SteamGridDbCache::ensureDirectories(const CacheStorageContext& storage){
+ return storageReady(storage)&&storage.createDirectories(storage.expectedGeneration,
+     kCacheRoot,storage.callbackContext);
+}
 bool SteamGridDbCache::hasArtwork(std::uint64_t id,ArtworkKind k)const{return regular(pathFor(id,k));}
 bool SteamGridDbCache::hasHero(std::uint64_t id)const{return hasArtwork(id,ArtworkKind::Hero);}
 bool SteamGridDbCache::hasGrid(std::uint64_t id)const{return hasArtwork(id,ArtworkKind::Grid);}
@@ -144,69 +175,118 @@ std::uint64_t SteamGridDbCache::mappedGameId(std::uint64_t id)const{
  std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
  Meta m;return readMeta(metadataPath(id),m)?m.gameId:0;
 }
-bool SteamGridDbCache::saveGameMapping(std::uint64_t id,std::uint64_t gameId,const std::string& name){
+bool SteamGridDbCache::saveGameMapping(std::uint64_t id,std::uint64_t gameId,
+ const std::string& name,const CacheStorageContext& storage){
  std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
- std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
- if(!id||!gameId||!ensureDirectories())return false;std::error_code ec;std::filesystem::create_directories(titleDirectory(id),ec);if(ec)return false;
- Meta m;readMeta(metadataPath(id),m);m.titleId=id;m.gameId=gameId;m.gameName=name;m.lastAccess=static_cast<std::uint64_t>(std::time(nullptr));return writeMeta(metadataPath(id),m);
+ if(!id||!gameId||!ensureDirectories(storage)||!storageReady(storage))return false;
+ const std::string directory=titleDirectory(id);
+ if(!storage.createDirectories(storage.expectedGeneration,directory.c_str(),storage.callbackContext))return false;
+ Meta m;readMeta(metadataPath(id),m);m.titleId=id;m.gameId=gameId;m.gameName=name;
+ m.lastAccess=static_cast<std::uint64_t>(std::time(nullptr));
+ return writeMeta(metadataPath(id),m,storage);
 }
-bool SteamGridDbCache::activateCachedArtwork(std::uint64_t id,ArtworkKind kind){
+bool SteamGridDbCache::activateCachedArtwork(std::uint64_t id,ArtworkKind kind,
+ const CacheStorageContext& storage){
  std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
- std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
- if(!id||!hasArtwork(id,kind))return false;
+ if(!id||!storageReady(storage)||!hasArtwork(id,kind))return false;
  Meta m;readMeta(metadataPath(id),m);m.titleId=id;m.active=kindKey(kind);
  m.lastAccess=static_cast<std::uint64_t>(std::time(nullptr));
- return writeMeta(metadataPath(id),m);
+ return writeMeta(metadataPath(id),m,storage);
 }
 bool SteamGridDbCache::saveArtworkFromFile(std::uint64_t id,ArtworkKind kind,const std::string& source,
- std::uint64_t gameId,std::uint64_t assetId,const std::string& name,bool makeActive){
+ std::uint64_t gameId,std::uint64_t assetId,const std::string& name,bool makeActive,
+ const CacheStorageContext& storage){
  std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
- if(!id||source.empty()||!ensureDirectories())return false;std::error_code ec;std::filesystem::create_directories(titleDirectory(id),ec);if(ec)return false;
- const std::string dest=pathFor(id,kind),tmp=dest+".tmp";if(!copyToTemp(source,tmp))return false;
- if(std::rename(tmp.c_str(),dest.c_str())!=0){std::remove(tmp.c_str());return false;}
- // Keep the read-modify-write transaction atomic with UI actions that can
- // activate or restore artwork for the same title while this worker is saving.
- std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
- Meta m;readMeta(metadataPath(id),m);m.titleId=id;if(gameId)m.gameId=gameId;if(!name.empty())m.gameName=name;
- if(kind==ArtworkKind::Hero){m.hero=true;m.heroId=assetId;}else if(kind==ArtworkKind::Grid){m.grid=true;m.gridId=assetId;}
- else if(kind==ArtworkKind::Logo){m.logo=true;m.logoId=assetId;}else{m.icon=true;m.iconId=assetId;}
- if(makeActive)m.active=kindKey(kind);m.lastAccess=static_cast<std::uint64_t>(std::time(nullptr));
- return writeMeta(metadataPath(id),m);
+ if(!id||source.empty()||!ensureDirectories(storage)||!storageReady(storage))return false;
+ const std::string directory=titleDirectory(id);
+ if(!storage.createDirectories(storage.expectedGeneration,directory.c_str(),storage.callbackContext))return false;
+ const std::string dest=pathFor(id,kind);
+ const bool hadPrevious=regular(dest);
+ const std::string tmp=uniquePath(dest,storage,"art");
+ const std::string backup=uniquePath(dest,storage,"art-backup");
+ if(!copyToTemp(source,tmp,storage))return false;
+ if(!publishStaged(tmp,dest,storage,true,backup))return false;
+ Meta m;readMeta(metadataPath(id),m);m.titleId=id;
+ if(gameId)m.gameId=gameId;if(!name.empty())m.gameName=name;
+ if(kind==ArtworkKind::Hero){m.hero=true;m.heroId=assetId;}
+ else if(kind==ArtworkKind::Grid){m.grid=true;m.gridId=assetId;}
+ else if(kind==ArtworkKind::Logo){m.logo=true;m.logoId=assetId;}
+ else{m.icon=true;m.iconId=assetId;}
+ if(makeActive)m.active=kindKey(kind);
+ m.lastAccess=static_cast<std::uint64_t>(std::time(nullptr));
+ if(!writeMeta(metadataPath(id),m,storage)) {
+  // The new image must not become visible with stale metadata. Restore the
+  // previous image from its retained backup, or remove the newly-created file.
+  if(hadPrevious) {
+   const std::string rollbackBackup=uniquePath(dest,storage,"art-rollback");
+   (void)storage.replaceFile(storage.expectedGeneration,backup.c_str(),dest.c_str(),
+       rollbackBackup.c_str(),false,storage.callbackContext);
+  } else {
+   (void)storage.removeFile(storage.expectedGeneration,dest.c_str(),storage.callbackContext);
+  }
+  return false;
+ }
+ if(hadPrevious)
+  (void)storage.removeFile(storage.expectedGeneration,backup.c_str(),storage.callbackContext);
+ return true;
 }
-bool SteamGridDbCache::clearArtwork(std::uint64_t id,ArtworkKind kind){
+bool SteamGridDbCache::clearArtwork(std::uint64_t id,ArtworkKind kind,
+ const CacheStorageContext& storage){
  std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
- if(!artworkLock.owns_lock())return false;
- std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
- if(!id)return false;Meta m;readMeta(metadataPath(id),m);bool removed=std::remove(pathFor(id,kind).c_str())==0;
- if(kind==ArtworkKind::Hero){m.hero=false;m.heroId=0;}else if(kind==ArtworkKind::Grid){m.grid=false;m.gridId=0;}
- else if(kind==ArtworkKind::Logo){m.logo=false;m.logoId=0;}else{m.icon=false;m.iconId=0;}
- if(m.active==kindKey(kind)){m.active.clear();if(m.grid)m.active="grid";else if(m.hero)m.active="hero";else if(m.icon)m.active="icon";else if(m.logo)m.active="logo";}
- if(m.hero||m.grid||m.logo||m.icon)writeMeta(metadataPath(id),m);else std::remove(metadataPath(id).c_str());return removed;
+ if(!artworkLock.owns_lock()||!id||!storageReady(storage))return false;
+ Meta m;readMeta(metadataPath(id),m);
+ if(kind==ArtworkKind::Hero){m.hero=false;m.heroId=0;}
+ else if(kind==ArtworkKind::Grid){m.grid=false;m.gridId=0;}
+ else if(kind==ArtworkKind::Logo){m.logo=false;m.logoId=0;}
+ else{m.icon=false;m.iconId=0;}
+ if(m.active==kindKey(kind)){
+  if(m.grid)m.active="grid";else if(m.hero)m.active="hero";
+  else if(m.icon)m.active="icon";else if(m.logo)m.active="logo";
+  else m.active="system";
+ }
+ m.titleId=id;m.lastAccess=static_cast<std::uint64_t>(std::time(nullptr));
+ // Publish the inactive state first. A failed delete then leaves an orphan
+ // image that can be retried, never metadata pointing at a half-deleted file.
+ if(!writeMeta(metadataPath(id),m,storage))return false;
+ return storage.removeFile(storage.expectedGeneration,pathFor(id,kind).c_str(),
+     storage.callbackContext);
 }
-bool SteamGridDbCache::restoreSystemArtwork(std::uint64_t id){
+bool SteamGridDbCache::restoreSystemArtwork(std::uint64_t id,
+ const CacheStorageContext& storage){
  std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
- std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
- if(!id||!ensureDirectories())return false;
- std::error_code ec;
- std::filesystem::create_directories(titleDirectory(id),ec);
- if(ec)return false;
- Meta metadata;
- readMeta(metadataPath(id),metadata);
- metadata.titleId=id;
- metadata.active="system";
+ if(!id||!ensureDirectories(storage)||!storageReady(storage))return false;
+ const std::string directory=titleDirectory(id);
+ if(!storage.createDirectories(storage.expectedGeneration,directory.c_str(),storage.callbackContext))return false;
+ Meta metadata;readMeta(metadataPath(id),metadata);
+ metadata.titleId=id;metadata.active="system";
  metadata.lastAccess=static_cast<std::uint64_t>(std::time(nullptr));
- return writeMeta(metadataPath(id),metadata);
+ return writeMeta(metadataPath(id),metadata,storage);
+}
+bool SteamGridDbCache::removeTemporaryFile(const std::string& path,
+ const CacheStorageContext& storage){
+ const std::string prefix=std::string(kCacheRoot)+"/.";
+ if(path.compare(0,prefix.size(),prefix)!=0||path.find('/')!=std::string::npos||
+    path.find("..")!=std::string::npos||path.size()>512||!storageReady(storage))return false;
+ return storage.removeFile(storage.expectedGeneration,path.c_str(),storage.callbackContext);
 }
 std::uint64_t SteamGridDbCache::cacheBytes()const{std::error_code ec;if(!std::filesystem::exists(kCacheRoot,ec)||ec)return 0;return bytesIn(kCacheRoot);}
-std::uint64_t SteamGridDbCache::prune(std::uint64_t max,const std::vector<std::uint64_t>& installed){
- if(!ensureDirectories())return cacheBytes();std::unordered_set<std::uint64_t> keep(installed.begin(),installed.end());
- struct Entry{std::filesystem::path path;std::uint64_t bytes,stamp;};std::vector<Entry> entries;std::error_code ec;
+std::uint64_t SteamGridDbCache::prune(std::uint64_t max,
+ const std::vector<std::uint64_t>& installed,const CacheStorageContext& storage){
+ if(!ensureDirectories(storage)||!storageReady(storage))return cacheBytes();
+ std::unordered_set<std::uint64_t> keep(installed.begin(),installed.end());
+ struct Entry{std::filesystem::path path;std::uint64_t bytes,stamp;};
+ std::vector<Entry> entries;std::error_code ec;
  for(std::filesystem::directory_iterator it(kCacheRoot,ec),end;!ec&&it!=end;it.increment(ec)){
-  std::error_code e;if(!it->is_directory(e)||e)continue;std::uint64_t id=0;if(!titleFolder(it->path().filename().string(),id))continue;
-  const auto size=bytesIn(it->path());if(keep.find(id)==keep.end()){
+  std::error_code e;if(!it->is_directory(e)||e)continue;
+  std::uint64_t id=0;if(!titleFolder(it->path().filename().string(),id))continue;
+  const auto size=bytesIn(it->path());
+  if(keep.find(id)==keep.end()){
    std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
-   if(artworkLock.owns_lock()){std::error_code rm;std::filesystem::remove_all(it->path(),rm);if(!rm)continue;}
-   // A decoder currently owns this title's artwork. Defer deletion until a later maintenance pass.
+   if(artworkLock.owns_lock()&&storageReady(storage)) {
+    if(storage.removeDirectoryTree(storage.expectedGeneration,it->path().string().c_str(),
+        storage.callbackContext))continue;
+   }
+   // A decoder owns this artwork or the mount lease is unavailable; defer cleanup.
    continue;
   }
   Meta metadata;
@@ -219,9 +299,9 @@ std::uint64_t SteamGridDbCache::prune(std::uint64_t max,const std::vector<std::u
  for(const auto& e:entries){
   if(total<=max)break;
   std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
-  if(!artworkLock.owns_lock())continue;
-  std::error_code rm;std::filesystem::remove_all(e.path,rm);
-  if(!rm)total-=std::min(total,e.bytes);
+  if(!artworkLock.owns_lock()||!storageReady(storage))continue;
+  if(storage.removeDirectoryTree(storage.expectedGeneration,e.path.string().c_str(),
+      storage.callbackContext))total-=std::min(total,e.bytes);
  }
  return cacheBytes();
 }
