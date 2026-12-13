@@ -1,6 +1,6 @@
 #pragma once
 #include "StorageControlPlane.hpp"
-#include "SafeReplace.hpp"
+#include <desknx/SafeReplace.hpp>
 #include <cstdint>
 namespace desknx::storage {
 // Caller holds the mount-transition mutex for this entire operation.
