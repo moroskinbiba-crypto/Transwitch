@@ -82,16 +82,16 @@ public:
     static std::string pathFor(std::uint64_t id,ArtworkKind kind);
 
     TitleSnapshot inspectTitle(std::uint64_t id,const CacheStorageContext& storage)const;
-    bool hasArtwork(std::uint64_t id,ArtworkKind kind)const;
-    bool hasHero(std::uint64_t id)const;
-    bool hasGrid(std::uint64_t id)const;
-    bool hasLogo(std::uint64_t id)const;
-    bool hasIcon(std::uint64_t id)const;
-    std::string selectedPath(std::uint64_t id)const;
+    bool hasArtwork(std::uint64_t id,ArtworkKind kind,
+                    const CacheStorageContext& storage)const;
+    bool hasHero(std::uint64_t id,const CacheStorageContext& storage)const;
+    bool hasGrid(std::uint64_t id,const CacheStorageContext& storage)const;
+    bool hasLogo(std::uint64_t id,const CacheStorageContext& storage)const;
+    bool hasIcon(std::uint64_t id,const CacheStorageContext& storage)const;
+    std::string selectedPath(std::uint64_t id,const CacheStorageContext& storage)const;
     // Non-blocking lease held by the icon decoder while opening/decoding cached artwork.
     static std::shared_lock<std::shared_mutex> tryLockArtworkRead();
-    ArtworkKind selectedKind(std::uint64_t id)const;
-    std::uint64_t mappedGameId(std::uint64_t id)const;
+    ArtworkKind selectedKind(std::uint64_t id,const CacheStorageContext& storage)const;
     std::uint64_t mappedGameId(std::uint64_t id,const CacheStorageContext& storage)const;
 
     bool saveGameMapping(std::uint64_t titleId,std::uint64_t gameId,
