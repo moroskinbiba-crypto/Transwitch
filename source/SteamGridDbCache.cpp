@@ -427,8 +427,10 @@ bool SteamGridDbCache::saveGameMapping(std::uint64_t id,std::uint64_t gameId,
 bool SteamGridDbCache::activateCachedArtwork(std::uint64_t id,ArtworkKind kind,
     const CacheStorageContext& storage) {
     if(!id||!storage.valid()||!storage.current())return false;
-    std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
-    if(!storage.current()||!regular(pathFor(id,kind)))return false;
+    // Changing the active kind must serialize with IconCache decoders that
+    // hold a shared artwork lease while reading the selected file.
+    std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
+    if(!artworkLock.owns_lock()||!storage.current()||!regular(pathFor(id,kind)))return false;
     std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
     if(!storage.current())return false;
     Meta meta;
@@ -532,7 +534,11 @@ bool SteamGridDbCache::clearArtwork(std::uint64_t id,ArtworkKind kind,
 
 bool SteamGridDbCache::restoreSystemArtwork(std::uint64_t id,
     const CacheStorageContext& storage) {
-    if(!id||!storage.valid()||!ensureTitleDirectory(id,storage))return false;
+    if(!id||!storage.valid()||!storage.current())return false;
+    // Selection changes are exclusive with readers; otherwise a decoder may
+    // publish a just-deselected cover after the restore operation completed.
+    std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
+    if(!artworkLock.owns_lock()||!ensureTitleDirectory(id,storage))return false;
     std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
     if(!storage.current())return false;
     Meta meta;
