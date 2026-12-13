@@ -2512,15 +2512,48 @@ void steamGridDbRestoreSystem() {
         setStatus("RESTORING SYSTEM GAME COVER...",3000);
     } else setStatus("SYSTEM COVER RESTORE COULD NOT BE QUEUED",2400);
 }
+bool steamGridDbPreviewPathMatchesGeneration(const std::string& path,
+                                                std::uint64_t generation) {
+    if(generation==0)return false;
+    const std::string prefix=std::string(
+        desknx::steamgriddb::SteamGridDbCache::kCacheRoot)+"/.preview-";
+    if(path.compare(0,prefix.size(),prefix)!=0||
+       path.find('/',prefix.size())!=std::string::npos||
+       path.find("..")!=std::string::npos||
+       path.size()<=prefix.size()+4||
+       path.compare(path.size()-4,4,".tmp")!=0)return false;
+    const std::string marker="-g"+std::to_string(generation)+"-r";
+    const auto markerPosition=path.find(marker,prefix.size());
+    if(markerPosition==std::string::npos)return false;
+    const auto revisionStart=markerPosition+marker.size();
+    const auto suffixStart=path.size()-4;
+    if(revisionStart>=suffixStart)return false;
+    for(std::size_t i=revisionStart;i<suffixStart;++i)
+        if(path[i]<'0'||path[i]>'9')return false;
+    return true;
+}
+
 void steamGridDbUpdatePreview(const std::string& path,std::uint64_t revision,
                               std::uint64_t storageGeneration=0) {
     if(path.empty())return;
+    const bool transient=path.find("/.preview-")!=std::string::npos;
+    // The generation travels with the worker result and is also encoded in
+    // the staging filename. Reject stale or mismatched paths before stat/IMG_Load.
+    if(transient&&(!steamGridDbPreviewPathMatchesGeneration(path,storageGeneration)||
+                   !storageGenerationIsCurrent(storageGeneration))) {
+        if(steamGridDbPreviewLoadedPath==path)steamGridDbDestroyPreview();
+        return;
+    }
     if(steamGridDbPreviewTexture&&steamGridDbPreviewLoadedPath==path&&
        steamGridDbPreviewRevision==revision)return;
     steamGridDbDestroyPreview();
     if(!IconCache::validateImagePath(path))return;
     SDL_Surface* surface=IMG_Load(path.c_str());
     if(!surface)return;
+    if(transient&&!storageGenerationIsCurrent(storageGeneration)) {
+        SDL_FreeSurface(surface);
+        return;
+    }
     if(surface->w<=0||surface->h<=0||
        static_cast<std::uint64_t>(surface->w)*static_cast<std::uint64_t>(surface->h)>3000000u) {
         SDL_FreeSurface(surface);
@@ -2531,8 +2564,7 @@ void steamGridDbUpdatePreview(const std::string& path,std::uint64_t revision,
     if(steamGridDbPreviewTexture) {
         steamGridDbPreviewLoadedPath=path;
         steamGridDbPreviewRevision=revision;
-        steamGridDbPreviewStorageGeneration=path.find("/.preview-")!=std::string::npos
-            ?storageGeneration:0;
+        steamGridDbPreviewStorageGeneration=transient?storageGeneration:0;
     }
 }
 void steamGridDbApplyCurrentCached() {
