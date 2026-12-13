@@ -14,6 +14,7 @@
 #include <system_error>
 #include <sys/stat.h>
 #include <unordered_set>
+#include <unordered_map>
 #include <vector>
 
 namespace desknx::steamgriddb {
@@ -197,25 +198,8 @@ bool copyToTemp(const std::string& source,const std::string& destination,
     return copied;
 }
 
-std::uint64_t bytesIn(const std::filesystem::path& root) {
-    std::uint64_t total=0;
-    std::error_code error;
-    for(std::filesystem::recursive_directory_iterator it(root,error),end;
-        !error&&it!=end;it.increment(error)) {
-        const std::string name=it->path().filename().string();
-        // Staging files and transaction backups are intentionally excluded
-        // from the persistent artwork budget.
-        if(!name.empty()&&name[0]=='.')continue;
-        if(name.find(".tmp.g")!=std::string::npos||name.find(".bak")!=std::string::npos)
-            continue;
-        std::error_code itemError;
-        if(it->is_regular_file(itemError)&&!itemError) {
-            const auto size=it->file_size(itemError);
-            if(!itemError&&size<=UINT64_MAX-total)total+=size;
-        }
-    }
-    return total;
-}
+constexpr std::size_t MaximumCacheTraversalEntries=16384;
+constexpr std::size_t MaximumCacheTitleDirectories=1024;
 
 bool titleFolder(const std::string& name,std::uint64_t& id) {
     if(name.size()!=16)return false;
@@ -229,6 +213,69 @@ bool titleFolder(const std::string& name,std::uint64_t& id) {
         id=(id<<4)|digit;
     }
     return id!=0;
+}
+
+struct BoundedCacheScan {
+    std::unordered_map<std::uint64_t,std::uint64_t> bytesByTitle;
+    std::uint64_t totalBytes{0};
+    std::size_t visitedEntries{0};
+    bool complete{false};
+};
+
+BoundedCacheScan scanCacheFiles(const std::filesystem::path& root,
+    const CacheStorageContext& storage) {
+    BoundedCacheScan result;
+    if(!storage.valid()||!storage.current())return result;
+
+    std::error_code error;
+    const bool rootExists=std::filesystem::exists(root,error);
+    if(error||!storage.current())return result;
+    if(!rootExists) {
+        result.complete=true;
+        return result;
+    }
+
+    std::filesystem::recursive_directory_iterator it(root,error),end;
+    while(!error&&it!=end) {
+        if(!storage.current())return result;
+        if(++result.visitedEntries>MaximumCacheTraversalEntries)return result;
+
+        const std::string name=it->path().filename().string();
+        std::error_code itemError;
+        if(!name.empty()&&name[0]=='.') {
+            if(it->is_directory(itemError))it.disable_recursion_pending();
+            if(itemError)return result;
+        } else if(name.find(".tmp.g")==std::string::npos&&
+                  name.find(".bak")==std::string::npos) {
+            const auto relative=it->path().lexically_relative(root);
+            if(relative.empty())return result;
+            const auto first=relative.begin();
+            if(first!=relative.end()) {
+                std::uint64_t titleId=0;
+                if(titleFolder(first->string(),titleId)) {
+                    const bool regular=it->is_regular_file(itemError);
+                    if(itemError)return result;
+                    if(regular) {
+                        const auto size=it->file_size(itemError);
+                        if(itemError||size>UINT64_MAX-result.totalBytes)return result;
+                        auto found=result.bytesByTitle.find(titleId);
+                        if(found==result.bytesByTitle.end()) {
+                            if(result.bytesByTitle.size()>=MaximumCacheTitleDirectories)
+                                return result;
+                            found=result.bytesByTitle.emplace(titleId,0).first;
+                        }
+                        if(size>UINT64_MAX-found->second)return result;
+                        found->second+=size;
+                        result.totalBytes+=size;
+                    }
+                }
+            }
+        }
+
+        it.increment(error);
+    }
+    result.complete=!error&&storage.current();
+    return result;
 }
 
 std::uint64_t stampOf(const std::filesystem::path& path) {
@@ -508,57 +555,90 @@ bool SteamGridDbCache::restoreSystemArtwork(std::uint64_t id,
     return writeMeta(metadataPath(id),meta,storage);
 }
 
-std::uint64_t SteamGridDbCache::cacheBytes()const {
-    std::error_code error;
-    if(!std::filesystem::exists(kCacheRoot,error)||error)return 0;
-    return bytesIn(kCacheRoot);
+SteamGridDbCache::CacheSizeSnapshot SteamGridDbCache::cacheBytes(
+    const CacheStorageContext& storage)const {
+    CacheSizeSnapshot snapshot;
+    const auto scan=scanCacheFiles(kCacheRoot,storage);
+    snapshot.visitedEntries=scan.visitedEntries;
+    snapshot.complete=scan.complete;
+    if(scan.complete)snapshot.bytes=scan.totalBytes;
+    return snapshot;
 }
 
-std::uint64_t SteamGridDbCache::prune(std::uint64_t maximum,
+SteamGridDbCache::PruneResult SteamGridDbCache::prune(std::uint64_t maximum,
     const std::vector<std::uint64_t>& installed,const CacheStorageContext& storage) {
-    if(!storage.valid()||!ensureDirectories(storage))return cacheBytes();
+    PruneResult result;
+    if(!storage.valid()||!storage.current()||!ensureDirectories(storage))return result;
+
+    // One bounded, generation-aware traversal produces both the byte total
+    // and per-title sizes. Never prune from partial or stale accounting.
+    const auto scan=scanCacheFiles(kCacheRoot,storage);
+    result.visitedEntries=scan.visitedEntries;
+    if(!scan.complete||!storage.current())return result;
+    std::uint64_t total=scan.totalBytes;
+
     std::unordered_set<std::uint64_t> keep(installed.begin(),installed.end());
-    struct Entry {std::filesystem::path path;std::uint64_t bytes{0},stamp{0};};
+    struct Entry {
+        std::uint64_t titleId{0},bytes{0},stamp{0};
+        std::string path;
+    };
     std::vector<Entry> entries;
-    std::error_code error;
-
-    for(std::filesystem::directory_iterator it(kCacheRoot,error),end;
-        !error&&it!=end;it.increment(error)) {
-        if(!storage.current())return cacheBytes();
-        std::error_code itemError;
-        if(!it->is_directory(itemError)||itemError)continue;
-        std::uint64_t id=0;
-        if(!titleFolder(it->path().filename().string(),id))continue;
-        const auto size=bytesIn(it->path());
-        if(keep.find(id)==keep.end()) {
-            std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
-            if(artworkLock.owns_lock()&&storage.current()) {
-                if(storage.removeTree(storage.generation,it->path().string().c_str(),
-                                      storage.context))continue;
-            }
-            // A decoder owns this directory or the generation changed:
-            // defer deletion rather than blocking or mutating stale storage.
-            continue;
+    entries.reserve(scan.bytesByTitle.size());
+    for(const auto& item:scan.bytesByTitle) {
+        if(!storage.current()) {
+            result.bytesRemaining=total;
+            return result;
         }
+        const auto path=titleDirectory(item.first);
         Meta meta;
-        const std::uint64_t lastUsed=readMeta(metadataPath(id),meta)&&meta.lastAccess
-            ?meta.lastAccess:stampOf(it->path());
-        entries.push_back({it->path(),size,lastUsed});
+        const std::uint64_t lastUsed=readMeta(metadataPath(item.first),meta)&&meta.lastAccess
+            ?meta.lastAccess:stampOf(path);
+        entries.push_back({item.first,item.second,lastUsed,path});
     }
-
-    auto total=cacheBytes();
-    if(total<=maximum)return total;
     std::sort(entries.begin(),entries.end(),[](const Entry& left,const Entry& right) {
         return left.stamp<right.stamp;
     });
-    for(const auto& entry:entries) {
-        if(total<=maximum||!storage.current())break;
+
+    bool allMutationsCompleted=true;
+    auto removeTitle=[&](const Entry& entry) {
+        if(!storage.current()) {
+            allMutationsCompleted=false;
+            return false;
+        }
         std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
-        if(!artworkLock.owns_lock())continue;
-        if(storage.removeTree(storage.generation,entry.path.string().c_str(),storage.context))
-            total-=std::min(total,entry.bytes);
+        if(!artworkLock.owns_lock()) {
+            ++result.deferredTitles;
+            allMutationsCompleted=false;
+            return false;
+        }
+        if(!storage.removeTree(storage.generation,entry.path.c_str(),storage.context)) {
+            ++result.deferredTitles;
+            allMutationsCompleted=false;
+            return false;
+        }
+        total-=std::min(total,entry.bytes);
+        ++result.removedTitles;
+        return true;
+    };
+
+    for(const auto& entry:entries) {
+        if(!storage.current()) {
+            allMutationsCompleted=false;
+            break;
+        }
+        if(keep.find(entry.titleId)==keep.end())
+            (void)removeTitle(entry);
     }
-    return cacheBytes();
+    if(storage.current()&&total>maximum) {
+        for(const auto& entry:entries) {
+            if(total<=maximum||!storage.current())break;
+            if(keep.find(entry.titleId)!=keep.end())
+                (void)removeTitle(entry);
+        }
+    }
+    result.bytesRemaining=total;
+    result.complete=allMutationsCompleted&&storage.current()&&result.deferredTitles==0;
+    return result;
 }
 
 } // namespace desknx::steamgriddb
