@@ -388,7 +388,7 @@ if(j.type==JobType::Cleanup) {
   std::string error;
   if(j.type==JobType::Search){
    if(!j.storage.current()){publishError(j.revision,"SD storage generation changed");continue;}
-   const std::uint64_t mapped=j.useSavedMapping?cache_.mappedGameId(j.titleId):0;
+   const std::uint64_t mapped=j.useSavedMapping?cache_.mappedGameId(j.titleId,j.storage):0;
    if(mapped) {
     Job mappedJob=j;
     mappedJob.type=JobType::Assets;
