@@ -179,7 +179,9 @@ bool downloadImage(const std::string& url,const std::string& destination,std::st
  if(shouldCancel&&shouldCancel(cancelContext)){error="Request cancelled";return false;}
  if(!safeUrl(url)||destination.empty()){error="Unsupported SteamGridDB image URL";return false;}
  FILE* f=std::fopen(destination.c_str(),"wb");if(!f){error="Cannot create temporary image";return false;}
- CURL* c=curl_easy_init();if(!c){std::fclose(f);std::remove(destination.c_str());error="HTTP client unavailable";return false;}
+ // This layer owns only the transfer stream. The service worker owns any
+ // failed partial-file cleanup and routes it through the captured SD generation.
+ CURL* c=curl_easy_init();if(!c){std::fclose(f);error="HTTP client unavailable";return false;}
  FileSink sink;sink.f=f;CancelInfo cancellation{shouldCancel,cancelContext};
  curl_easy_setopt(c,CURLOPT_URL,url.c_str());curl_easy_setopt(c,CURLOPT_USERAGENT,"Transwitch/DeskNX");
  curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,1L);curl_easy_setopt(c,CURLOPT_MAXREDIRS,3L);curl_easy_setopt(c,CURLOPT_NOSIGNAL,1L);
@@ -196,7 +198,8 @@ bool downloadImage(const std::string& url,const std::string& destination,std::st
  bool closed=std::fclose(f)==0;
  const bool validImage=closed&&sink.bytes>0&&validRasterFile(destination);
  if(rc!=CURLE_OK||status!=200||sink.overflow||sink.bytes==0||!closed||!validImage){
-  std::remove(destination.c_str());
+  // Leave the uniquely named staging file for the caller's generation-safe
+  // cleanup callback. Never unlink SD files from the transport helper.
   if(shouldCancel&&shouldCancel(cancelContext))error="Request cancelled";
   else if(sink.overflow)error="Image exceeds 16 MiB";
   else if(rc!=CURLE_OK)error=std::string("Download failed: ")+curl_easy_strerror(rc);
