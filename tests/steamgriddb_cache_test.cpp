@@ -157,11 +157,15 @@ int main() {
     assert(titleSnapshot.hasHero&&titleSnapshot.hasGrid);
     assert(titleSnapshot.selectedKind==Cache::ArtworkKind::Hero);
     assert(titleSnapshot.selectedPath==Cache::heroPath(titleA));
+    const auto cacheSize=cache.cacheBytes(storage);
+    assert(cacheSize.complete&&cacheSize.bytes>0&&cacheSize.visitedEntries>0);
     StorageFixture staleSnapshotFixture;
     Storage staleSnapshotStorage=context(staleSnapshotFixture);
     ++staleSnapshotFixture.generation;
     const auto staleSnapshot=cache.inspectTitle(titleA,staleSnapshotStorage);
     assert(staleSnapshot.titleId==0&&!staleSnapshot.hasAnyArtwork());
+    const auto staleCacheSize=cache.cacheBytes(staleSnapshotStorage);
+    assert(!staleCacheSize.complete&&staleCacheSize.bytes==0);
 
     assert(!cache.hasArtwork(titleB,Cache::ArtworkKind::Grid));
 
@@ -196,11 +200,13 @@ int main() {
     assert(cache.saveArtworkFromFile(titleB,Cache::ArtworkKind::Grid,
         gridSource,sgdbGameId+1,333,"Unused Game",storage,true));
     fixture.failTreeRemoval=true;
-    (void)cache.prune(Cache::kDefaultMaximumBytes,{titleA,titleC},storage);
+    const auto deferredCleanup=cache.prune(Cache::kDefaultMaximumBytes,{titleA,titleC},storage);
+    assert(!deferredCleanup.complete&&deferredCleanup.deferredTitles==1);
     assert(fs::exists(Cache::titleDirectory(titleB)));
     fixture.failTreeRemoval=false;
     const auto afterCleanup=cache.prune(Cache::kDefaultMaximumBytes,{titleA,titleC},storage);
-    assert(afterCleanup<=Cache::kDefaultMaximumBytes);
+    assert(afterCleanup.complete&&afterCleanup.bytesRemaining<=Cache::kDefaultMaximumBytes);
+    assert(afterCleanup.removedTitles>=1);
     assert(!fs::exists(Cache::titleDirectory(titleB)));
     assert(fs::exists(Cache::titleDirectory(titleA)));
 
@@ -218,7 +224,8 @@ int main() {
     assert(!cache.clearArtwork(titleA,Cache::ArtworkKind::Hero,storage));
     assert(cache.hasHero(titleA));
     assert(cache.mappedGameId(titleA)==sgdbGameId);
-    (void)cache.prune(0,{titleA,titleC},storage);
+    const auto readerDeferred=cache.prune(0,{titleA,titleC},storage);
+    assert(!readerDeferred.complete&&readerDeferred.deferredTitles>0);
     assert(fs::exists(Cache::titleDirectory(titleA)));
     releaseLease.store(true);
     decoder.join();
@@ -232,7 +239,8 @@ int main() {
     assert(fs::exists(Cache::titleDirectory(titleC)));
     fixture.generation--;
 
-    (void)cache.prune(0,{titleA,titleC},storage);
+    const auto clearedPrune=cache.prune(0,{titleA,titleC},storage);
+    assert(clearedPrune.complete);
     assert(!fs::exists(Cache::titleDirectory(titleA)));
 
     assert(cache.restoreSystemArtwork(titleA,storage));
