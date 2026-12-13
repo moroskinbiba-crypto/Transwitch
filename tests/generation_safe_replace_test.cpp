@@ -41,7 +41,7 @@ int main(){
     ControlPlane successControl;successControl.setMounted(true);const auto generation=successControl.mountGeneration();
     FakeFileSystem successFs;successFs.files["cache.tmp.g1.scan2"]="new";successFs.files["cache.tsv"]="old";
     auto success=replaceFileForGeneration(successControl,200,201,generation,"cache.tmp.g1.scan2","cache.tsv","cache.bak",true,operations(successFs));
-    assert(success.beginStatus==CommitBeginStatus::Acquired&&success.replaceStatus==safeio::ReplaceStatus::Success);
+    assert(success.beginStatus==CommitBeginStatus::Acquired&&success.replaceStatus==desknx::safeio::ReplaceStatus::Success);
     assert(success.finishStatus==CommitFinishStatus::Accepted&&success.success&&!successControl.commitInFlight());
     assert(successFs.files.at("cache.tsv")=="new"&&successFs.files.at("cache.bak")=="old");
     assert(successFs.files.find("cache.tmp.g1.scan2")==successFs.files.end());
@@ -55,7 +55,7 @@ int main(){
     ControlPlane failedControl;failedControl.setMounted(true);
     FakeFileSystem failedFs;failedFs.files["cache.tmp.g1.scan4"]="new";failedFs.files["cache.tsv"]="old";failedFs.failRenameCall=2;
     auto failed=replaceFileForGeneration(failedControl,400,401,failedControl.mountGeneration(),"cache.tmp.g1.scan4","cache.tsv","cache.bak",true,operations(failedFs));
-    assert(failed.attempted&&!failed.success&&failed.replaceStatus==safeio::ReplaceStatus::Failed);
+    assert(failed.attempted&&!failed.success&&failed.replaceStatus==desknx::safeio::ReplaceStatus::Failed);
     assert(failed.finishStatus==CommitFinishStatus::Accepted&&failedFs.files.at("cache.tsv")=="old");
     assert(failedFs.files.find("cache.bak")==failedFs.files.end());
     assert(failedControl.consecutiveFailures()==1&&failedControl.retryPending()&&!failedControl.commitInFlight());
@@ -64,7 +64,7 @@ int main(){
     FakeFileSystem rollbackFs;rollbackFs.files["cache.tmp.g1.scan5"]="new";rollbackFs.files["cache.tsv"]="old";
     rollbackFs.failRenameCall=2;rollbackFs.secondFailRenameCall=3;
     auto rollback=replaceFileForGeneration(rollbackControl,500,501,rollbackControl.mountGeneration(),"cache.tmp.g1.scan5","cache.tsv","cache.bak",true,operations(rollbackFs));
-    assert(!rollback.success&&rollback.replaceStatus==safeio::ReplaceStatus::RollbackFailed);
+    assert(!rollback.success&&rollback.replaceStatus==desknx::safeio::ReplaceStatus::RollbackFailed);
     assert(rollbackFs.files.find("cache.tsv")==rollbackFs.files.end()&&rollbackFs.files.at("cache.bak")=="old");
     assert(!rollbackControl.commitInFlight());
     return 0;
