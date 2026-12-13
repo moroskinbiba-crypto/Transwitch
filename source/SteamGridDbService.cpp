@@ -342,20 +342,29 @@ int SteamGridDbService::workerLoop(){
 }
 void SteamGridDbService::shutdown(){
  SDL_AtomicSet(&stopRequested_,1);
- if(mutex_){SDL_LockMutex(mutex_);stopWorker_=true;jobs_.clear();SDL_CondBroadcast(condition_);SDL_UnlockMutex(mutex_);}
+ std::vector<Job> pendingPreviewCleanup;
+ if(mutex_){
+  SDL_LockMutex(mutex_);
+  stopWorker_=true;
+  // Preserve only preview-cleanup jobs. They are executed after the worker
+  // joins through their generation-aware owner callback; queued network work
+  // is discarded during shutdown.
+  for(auto& job:jobs_)
+   if(job.type==JobType::CleanupPreview)
+    pendingPreviewCleanup.push_back(std::move(job));
+  jobs_.clear();
+  SDL_CondBroadcast(condition_);
+  SDL_UnlockMutex(mutex_);
+ }
  if(worker_){SDL_WaitThread(worker_,nullptr);worker_=nullptr;}
+ for(const auto& job:pendingPreviewCleanup)
+  if(job.removePreviewCallback&&!job.previewPath.empty())
+   (void)job.removePreviewCallback(job.expectedStorageGeneration,
+       job.previewPath.c_str(),job.removePreviewContext);
  if(condition_){SDL_DestroyCond(condition_);condition_=nullptr;}
  if(mutex_){SDL_DestroyMutex(mutex_);mutex_=nullptr;}
  jobs_.clear();
- std::error_code cleanupError;
- for(std::filesystem::directory_iterator it(SteamGridDbCache::kCacheRoot,cleanupError),end;
-     !cleanupError&&it!=end;it.increment(cleanupError)) {
-  const std::string name=it->path().filename().string();
-  if(name.rfind(".preview-",0)==0) {
-   std::error_code removeError;
-   std::filesystem::remove(it->path(),removeError);
-  }
- }
- std::remove((std::string(SteamGridDbCache::kCacheRoot)+"/.preview.tmp").c_str());
+ // Do not enumerate or delete arbitrary SD files here. A later maintenance
+ // pass must own orphan cleanup and carry the active mount generation.
 }
 } // namespace desknx::steamgriddb
