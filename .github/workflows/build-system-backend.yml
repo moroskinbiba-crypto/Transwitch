@@ -138,7 +138,7 @@ jobs:
 
       - name: Test generation-safe SD cache publication and rollback
         run: |
-          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/generation_safe_replace_test.cpp -o /tmp/desknx-generation-safe-replace-test
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -Iprojects/common/include tests/generation_safe_replace_test.cpp -o /tmp/desknx-generation-safe-replace-test
           /tmp/desknx-generation-safe-replace-test
 
       - name: Test visual geometry and batched editor grid
