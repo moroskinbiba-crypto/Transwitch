@@ -96,7 +96,7 @@ private:
     static int SDLCALL workerEntry(void* context);
     int workerLoop();
     void publishError(std::uint64_t revision,const std::string& message);
-    void publishPreview(std::uint64_t revision,int index,const std::string& path);
+    bool publishPreview(std::uint64_t revision,int index,const std::string& path);
     std::string previewPath(std::uint64_t titleId,std::uint64_t assetId,
                             std::uint64_t generation,std::uint64_t revision) const;
 
