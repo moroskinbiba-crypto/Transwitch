@@ -109,6 +109,7 @@ private:
     std::deque<Job> jobs_;
     ServiceSnapshot state_;
     CacheStorageContext activeStorage_{};
+    std::uint64_t cacheMutationRevision_{0};
     SteamGridDbCache cache_;
 };
 
