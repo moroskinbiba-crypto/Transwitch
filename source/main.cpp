@@ -182,6 +182,7 @@ SDL_mutex* ipcMutex = nullptr;
 SDL_mutex* storageCommitMutex = nullptr;
 desknx::storage::ControlPlane gStorageControlPlane;
 SDL_Thread* catalogueThread = nullptr;
+SDL_atomic_t catalogueStop{};
 SDL_Thread* nextendoThread = nullptr;
 SDL_mutex* nextendoMutex = nullptr;
 SDL_atomic_t nextendoStop{};
@@ -2580,13 +2581,15 @@ void finishStaleCatalogueScan() {
     if(catalogueMutex)SDL_UnlockMutex(catalogueMutex);
 }
 void catalogueProgress(const desknx::catalog::ScanResult& snapshot, void* context) {
+    if(SDL_AtomicGet(&catalogueStop)!=0)return;
     const auto* request=static_cast<const CatalogueScanRequest*>(context);
     if(request)(void)publishCatalogue(snapshot,&request->storageGeneration);
     else (void)publishCatalogue(snapshot);
 }
 bool catalogueScanCancelRequested(void* context) {
     const auto* request=static_cast<const CatalogueScanRequest*>(context);
-    return request && !storageGenerationMatches(request->storageGeneration);
+    return SDL_AtomicGet(&catalogueStop)!=0 ||
+        (request && !storageGenerationMatches(request->storageGeneration));
 }
 bool nextendoCancelRequested(void*) {
     return SDL_AtomicGet(&nextendoStop) != 0;
@@ -2898,6 +2901,7 @@ std::string nextendoTotalLabel() {
 
 int catalogueThreadMain(void* context) {
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    if(SDL_AtomicGet(&catalogueStop)!=0)return 0;
     const auto* request=static_cast<const CatalogueScanRequest*>(context);
     const bool forceRefresh=request&&request->forceRefresh;
     if(request&&request->reinitializeNs) {
@@ -2915,9 +2919,10 @@ int catalogueThreadMain(void* context) {
         commitCatalogueCacheFileForGeneration,
         const_cast<CatalogueScanRequest*>(request),
         request?request->storageGeneration:0);
-    const bool generationCurrent=!result.cancelled && (request
-        ?publishCatalogue(result,&request->storageGeneration)
-        :publishCatalogue(result));
+    const bool generationCurrent=SDL_AtomicGet(&catalogueStop)==0 &&
+        !result.cancelled && (request
+            ?publishCatalogue(result,&request->storageGeneration)
+            :publishCatalogue(result));
     if(!generationCurrent) {
         finishStaleCatalogueScan();
         desknx::diag::Write("catalogue","stale_scan_discarded",
@@ -11135,6 +11140,7 @@ int main(int,char**) {
                       static_cast<unsigned int>(nsInitError));
         setStatus(message, 6000);
     }
+    SDL_AtomicSet(&catalogueStop,0);
     SDL_AtomicSet(&nextendoConfiguredRefreshMs,
         configuredWidgetRefresh(Kind::Nextendo)*1000);
     gSystemTelemetryReady=gSystemTelemetry.start(setsysServiceReady);
@@ -11432,6 +11438,10 @@ int main(int,char**) {
             frameTimeSampleCursor=0;
         }
     }
+    // Stop catalogue discovery before shutting down the NS/account services
+    // it uses. Its bounded cancellation checkpoints preserve the last-good
+    // snapshot and avoid turning process shutdown into a full SD rescan.
+    SDL_AtomicSet(&catalogueStop,1);
 #ifdef DESKNX_SYSTEM_APPLET
     stopHeartbeatThread();
 #endif
