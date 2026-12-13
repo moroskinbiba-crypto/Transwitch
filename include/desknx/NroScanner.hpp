@@ -22,6 +22,7 @@ struct Report {
     bool complete{true};
     bool rootOpened{false};
     bool limitReached{false};
+    bool cancelled{false};
     std::size_t directoriesVisited{0};
     std::size_t entriesVisited{0};
     std::size_t filesFound{0};
@@ -39,6 +40,12 @@ constexpr int MaxDepth = 12;
 constexpr std::size_t MaxFiles = 512;
 constexpr std::size_t MaxEntries = 65536;
 constexpr std::size_t MaxDirectories = 4096;
+constexpr std::size_t CancellationCheckStride = 64;
+using CancelCallback = bool (*)(void* context);
+
+inline bool cancellationRequested(CancelCallback callback,void* context) noexcept {
+    return callback && callback(context);
+}
 
 enum class EntryType { Unknown, Directory, Regular, Other };
 inline EntryType classifyEntryType(const dirent& entry) noexcept {
@@ -74,7 +81,11 @@ inline void rememberError(Report& report, int error) {
 }
 
 inline void scanDirectory(const std::string& root, int depth, bool isRoot,
-                          std::vector<File>& output, Report& report) {
+                          std::vector<File>& output, Report& report,
+                          CancelCallback cancel,void* cancelContext) {
+    if(cancellationRequested(cancel,cancelContext)) {
+        report.cancelled=true;report.complete=false;return;
+    }
     if (report.directoriesVisited >= MaxDirectories) {
         report.complete = false;
         report.limitReached = true;
@@ -103,6 +114,10 @@ inline void scanDirectory(const std::string& root, int depth, bool isRoot,
             break;
         }
         ++report.entriesVisited;
+        if((report.entriesVisited%CancellationCheckStride)==0 &&
+           cancellationRequested(cancel,cancelContext)) {
+            report.cancelled=true;report.complete=false;break;
+        }
 
         const std::string name = entry->d_name;
         if (name.empty() || name == "." || name == ".." || name[0] == '.')
@@ -136,7 +151,8 @@ inline void scanDirectory(const std::string& root, int depth, bool isRoot,
                 report.complete = false;
                 continue;
             }
-            scanDirectory(path, depth + 1, false, output, report);
+            scanDirectory(path, depth + 1, false, output, report,cancel,cancelContext);
+            if(report.cancelled)break;
             continue;
         }
 
@@ -166,10 +182,11 @@ inline void scanDirectory(const std::string& root, int depth, bool isRoot,
 
 } // namespace detail
 
-inline Report Collect(const std::string& root, std::vector<File>& output) {
+inline Report Collect(const std::string& root, std::vector<File>& output,
+                      CancelCallback cancel=nullptr,void* cancelContext=nullptr) {
     output.clear();
     Report report{};
-    detail::scanDirectory(root, 0, true, output, report);
+    detail::scanDirectory(root, 0, true, output, report,cancel,cancelContext);
     if (!report.rootOpened) report.complete = false;
     return report;
 }
