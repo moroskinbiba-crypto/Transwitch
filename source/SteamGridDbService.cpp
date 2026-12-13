@@ -103,7 +103,8 @@ bool SteamGridDbService::loadAssets(std::uint64_t id,std::uint64_t gameId,const 
  ++revision_;job.revision=revision_;
  state_.status=ServiceStatus::LoadingAssets;state_.message=std::string("Loading ")+artworkKindName(kind)+" artwork...";
  state_.titleId=id;state_.gameId=gameId;state_.title=title;state_.gameName=gameName;state_.kind=kind;
- state_.games.clear();state_.assets.clear();state_.selectedAsset=0;state_.previewAsset=-1;state_.previewPath.clear();
+ state_.games.clear();state_.assets.clear();state_.selectedAsset=0;state_.previewAsset=-1;
+  state_.previewPath.clear();state_.previewSurface.reset();state_.previewStorageGeneration=0;
  state_.previewApplied=false;state_.fullResolutionApplied=false;
  state_.previewRevision=0;state_.revision=revision_;activeStorage_=storage;
  jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),
@@ -148,7 +149,9 @@ bool SteamGridDbService::selectAsset(int index){
  ++revision_;
  jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),
      [](const Job& queued){return queued.type==JobType::Preview;}),jobs_.end());
- state_.selectedAsset=index;state_.message="Loading preview...";job.type=JobType::Preview;job.revision=revision_;
+ state_.selectedAsset=index;state_.previewAsset=-1;state_.previewPath.clear();
+  state_.previewSurface.reset();state_.previewStorageGeneration=0;
+  state_.message="Loading preview...";job.type=JobType::Preview;job.revision=revision_;
  state_.revision=revision_;
  job.titleId=state_.titleId;job.assetIndex=index;job.asset=state_.assets[static_cast<size_t>(index)];job.storage=activeStorage_;
  const auto requestRevision=job.revision;
@@ -328,8 +331,8 @@ int SteamGridDbService::workerLoop(){
     auto snapshot=cache_.inspectTitle(j.titleId,j.storage);
     std::string cachedPreviewPath;
     if(snapshot.hasAnyArtwork()) {
-     const ArtworkKind previewKind=j.useSelectedPreviewKind
-         ?snapshot.selectedKind:j.kind;
+     const SteamGridDbCache::ArtworkKind previewKind=j.useSelectedPreviewKind
+         ?snapshot.selectedKind:static_cast<SteamGridDbCache::ArtworkKind>(j.kind);
      if(snapshot.hasArtwork(previewKind))
       cachedPreviewPath=snapshot.pathFor(previewKind);
     }
