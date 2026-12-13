@@ -376,49 +376,32 @@ SteamGridDbCache::TitleSnapshot SteamGridDbCache::inspectTitle(
     return snapshot;
 }
 
-bool SteamGridDbCache::hasArtwork(std::uint64_t id,ArtworkKind kind)const {
-    return regular(pathFor(id,kind));
+bool SteamGridDbCache::hasArtwork(std::uint64_t id,ArtworkKind kind,
+    const CacheStorageContext& storage)const {
+    return inspectTitle(id,storage).hasArtwork(kind);
 }
-bool SteamGridDbCache::hasHero(std::uint64_t id)const{return hasArtwork(id,ArtworkKind::Hero);}
-bool SteamGridDbCache::hasGrid(std::uint64_t id)const{return hasArtwork(id,ArtworkKind::Grid);}
-bool SteamGridDbCache::hasLogo(std::uint64_t id)const{return hasArtwork(id,ArtworkKind::Logo);}
-bool SteamGridDbCache::hasIcon(std::uint64_t id)const{return hasArtwork(id,ArtworkKind::Icon);}
-
-SteamGridDbCache::ArtworkKind SteamGridDbCache::selectedKind(std::uint64_t id)const {
-    std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
-    Meta meta;
-    (void)readMeta(metadataPath(id),meta);
-    if(meta.active=="hero"&&hasHero(id))return ArtworkKind::Hero;
-    if(meta.active=="grid"&&hasGrid(id))return ArtworkKind::Grid;
-    if(meta.active=="logo"&&hasLogo(id))return ArtworkKind::Logo;
-    if(meta.active=="icon"&&hasIcon(id))return ArtworkKind::Icon;
-    if(hasGrid(id))return ArtworkKind::Grid;
-    if(hasHero(id))return ArtworkKind::Hero;
-    if(hasIcon(id))return ArtworkKind::Icon;
-    return ArtworkKind::Logo;
+bool SteamGridDbCache::hasHero(std::uint64_t id,const CacheStorageContext& storage)const {
+    return inspectTitle(id,storage).hasHero;
 }
-
+bool SteamGridDbCache::hasGrid(std::uint64_t id,const CacheStorageContext& storage)const {
+    return inspectTitle(id,storage).hasGrid;
+}
+bool SteamGridDbCache::hasLogo(std::uint64_t id,const CacheStorageContext& storage)const {
+    return inspectTitle(id,storage).hasLogo;
+}
+bool SteamGridDbCache::hasIcon(std::uint64_t id,const CacheStorageContext& storage)const {
+    return inspectTitle(id,storage).hasIcon;
+}
+SteamGridDbCache::ArtworkKind SteamGridDbCache::selectedKind(
+    std::uint64_t id,const CacheStorageContext& storage)const {
+    return inspectTitle(id,storage).selectedKind;
+}
+std::string SteamGridDbCache::selectedPath(
+    std::uint64_t id,const CacheStorageContext& storage)const {
+    return inspectTitle(id,storage).selectedPath;
+}
 std::shared_lock<std::shared_mutex> SteamGridDbCache::tryLockArtworkRead() {
     return std::shared_lock<std::shared_mutex>(gArtworkMutex,std::try_to_lock);
-}
-
-std::string SteamGridDbCache::selectedPath(std::uint64_t id)const {
-    std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
-    if(!id)return {};
-    Meta meta;
-    const bool haveMeta=readMeta(metadataPath(id),meta);
-    if(haveMeta&&meta.active=="system")return {};
-    const std::string path=pathFor(id,selectedKind(id));
-    if(!regular(path))return {};
-    // Rendering/decoding lookups remain strictly read-only.
-    return path;
-}
-
-std::uint64_t SteamGridDbCache::mappedGameId(std::uint64_t id)const {
-    std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
-    std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
-    Meta meta;
-    return readMeta(metadataPath(id),meta)?meta.gameId:0;
 }
 std::uint64_t SteamGridDbCache::mappedGameId(std::uint64_t id,
     const CacheStorageContext& storage)const {
@@ -445,7 +428,7 @@ bool SteamGridDbCache::activateCachedArtwork(std::uint64_t id,ArtworkKind kind,
     const CacheStorageContext& storage) {
     if(!id||!storage.valid()||!storage.current())return false;
     std::shared_lock<std::shared_mutex> artworkLock(gArtworkMutex);
-    if(!hasArtwork(id,kind))return false;
+    if(!storage.current()||!regular(pathFor(id,kind)))return false;
     std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
     if(!storage.current())return false;
     Meta meta;
