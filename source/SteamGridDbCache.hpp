@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 #include <shared_mutex>
 #include <string>
 #include <vector>
@@ -104,10 +105,22 @@ public:
                       const CacheStorageContext& storage);
     bool restoreSystemArtwork(std::uint64_t titleId,
                               const CacheStorageContext& storage);
-    std::uint64_t cacheBytes()const;
-    std::uint64_t prune(std::uint64_t maximumBytes,
-                        const std::vector<std::uint64_t>& installedTitleIds,
-                        const CacheStorageContext& storage);
+    struct CacheSizeSnapshot {
+        std::uint64_t bytes{0};
+        std::size_t visitedEntries{0};
+        bool complete{false};
+    };
+    struct PruneResult {
+        std::uint64_t bytesRemaining{0};
+        std::size_t removedTitles{0};
+        std::size_t deferredTitles{0};
+        std::size_t visitedEntries{0};
+        bool complete{false};
+    };
+    CacheSizeSnapshot cacheBytes(const CacheStorageContext& storage)const;
+    PruneResult prune(std::uint64_t maximumBytes,
+                      const std::vector<std::uint64_t>& installedTitleIds,
+                      const CacheStorageContext& storage);
 
 private:
     static const char* kindKey(ArtworkKind kind);
