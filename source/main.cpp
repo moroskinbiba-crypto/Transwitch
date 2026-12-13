@@ -900,7 +900,7 @@ bool steamGridDbStorageCurrent(std::uint64_t generation,void*) {
 
 bool steamGridDbEnsureDirectory(std::uint64_t generation,const char* path,void*) {
     const std::string root=desknx::steamgriddb::SteamGridDbCache::kCacheRoot;
-    if((!path||root!=path&&!steamGridDbCacheTitleDirectory(path))||
+    if(!path||(root!=path&&!steamGridDbCacheTitleDirectory(path))||
        !storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
         return false;
     if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
@@ -2539,7 +2539,9 @@ void steamGridDbApplyCurrentCached() {
     if(!steamGridDbCurrentTitleId)return;
     const auto kind=steamGridDbCacheKind(steamGridDbKindIndex);
     if(gSteamGridDbService.activateCachedArtwork(
-        steamGridDbCurrentTitleId,kind,steamGridDbStorageContext())) {
+        steamGridDbCurrentTitleId,
+        static_cast<desknx::steamgriddb::ArtworkKind>(kind),
+        steamGridDbStorageContext())) {
         setStatus("UPDATING CACHED "+std::string(steamGridDbKindLabel(steamGridDbKindIndex))+" ARTWORK...",3000);
     } else setStatus("THIS ARTWORK TYPE IS NOT CACHED OR STORAGE IS BUSY",2200);
 }
