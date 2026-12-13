@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cerrno>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <sys/stat.h>
@@ -104,5 +105,31 @@ int main(){
     assert(!removeFailed.success&&removeFailed.finishStatus==CommitFinishStatus::Accepted);
     assert(removeFailedControl.consecutiveFailures()==1&&removeFailedControl.retryPending());
     assert(!removeFailedControl.commitInFlight());
+
+    // Directory mutations use the same expected-generation lease as files.
+    const std::string directoryPath="/tmp/desknx-generation-safe-mutation-test";
+    std::error_code directoryError;
+    std::filesystem::remove_all(directoryPath,directoryError);
+    ControlPlane directoryControl;directoryControl.setMounted(true);
+    const auto directoryGeneration=directoryControl.mountGeneration();
+    const auto created=createDirectoriesForGeneration(directoryControl,900,901,
+        directoryGeneration,directoryPath.c_str());
+    assert(created.attempted&&created.success);
+    assert(std::filesystem::is_directory(directoryPath));
+    const auto treeRemoved=removeTreeForGeneration(directoryControl,902,903,
+        directoryGeneration,directoryPath.c_str());
+    assert(treeRemoved.attempted&&treeRemoved.success);
+    assert(!std::filesystem::exists(directoryPath));
+
+    // A generation change prevents late mkdir/remove requests from touching
+    // whichever card is mounted now.
+    directoryControl.setMounted(false);
+    directoryControl.setMounted(true);
+    const auto staleDirectory=createDirectoriesForGeneration(directoryControl,904,905,
+        directoryGeneration,directoryPath.c_str());
+    assert(staleDirectory.beginStatus==CommitBeginStatus::StaleGeneration);
+    assert(!staleDirectory.attempted&&!std::filesystem::exists(directoryPath));
+
+    std::filesystem::remove_all(directoryPath,directoryError);
     return 0;
 }
