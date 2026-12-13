@@ -822,6 +822,27 @@ bool commitSdCardForGeneration(void* context, const char* operation) {
     return commitSdCard(operation,static_cast<const std::uint64_t*>(context));
 }
 
+bool removeSteamGridDbPreviewForGeneration(std::uint64_t expectedGeneration,
+    const char* path,void*) {
+    if(!path||!path[0]||!storageCommitMutex)return false;
+    if(SDL_LockMutex(storageCommitMutex)!=0)return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto removed=desknx::storage::removeFileForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),expectedGeneration,path);
+    SDL_UnlockMutex(storageCommitMutex);
+    if(!removed.success)
+        desknx::diag::Write("steamgriddb","preview_cleanup_rejected",
+            "expected_generation=%llu begin=%u finish=%u attempted=%d",
+            static_cast<unsigned long long>(expectedGeneration),
+            static_cast<unsigned int>(removed.beginStatus),
+            static_cast<unsigned int>(removed.finishStatus),
+            removed.attempted?1:0);
+    return removed.success;
+}
+
 const char* auxiliarySaveSlotName(AuxiliarySaveSlot slot) {
     switch(slot) {
         case AuxiliarySaveSlot::Favorites:return "favorites";
@@ -2177,9 +2198,15 @@ bool steamGridDbGetSelectedGame(Tile& selected,std::uint64_t& titleId) {
 void steamGridDbDestroyPreview() {
     if(steamGridDbPreviewTexture)SDL_DestroyTexture(steamGridDbPreviewTexture);
     steamGridDbPreviewTexture=nullptr;
-    // Cached artwork is persistent; only per-request preview files are disposable.
-    if(steamGridDbPreviewLoadedPath.find("/.preview-")!=std::string::npos)
-        std::remove(steamGridDbPreviewLoadedPath.c_str());
+    // Never touch the SD filesystem from the render/input path. Queue deletion
+    // on the cache worker and bind it to the mount generation captured here.
+    if(steamGridDbPreviewLoadedPath.find("/.preview-")!=std::string::npos) {
+        std::uint64_t generation=0;
+        if(captureStorageGeneration(generation))
+            (void)gSteamGridDbService.removePreviewFile(
+                steamGridDbPreviewLoadedPath,generation,
+                removeSteamGridDbPreviewForGeneration,nullptr);
+    }
     steamGridDbPreviewLoadedPath.clear();
     steamGridDbPreviewRevision=UINT64_MAX;
 }
