@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 namespace desknx::steamgriddb {
+using RemovePreviewCallback = bool (*)(std::uint64_t expectedGeneration,
+                                       const char* path,void* context);
 enum class ServiceStatus : unsigned char { Idle,Searching,MatchesReady,LoadingAssets,Browsing,PreviewLoading,Applying,Applied,Error };
 struct ServiceSnapshot {
  ServiceStatus status{ServiceStatus::Idle};
@@ -32,13 +34,17 @@ public:
  bool selectAsset(int index);
  bool applySelected();
  bool pruneCache(std::uint64_t maximumBytes,const std::vector<std::uint64_t>& installedTitleIds);
+ // Queue transient preview-file removal off the render/input thread. The final
+ // delete is performed by the storage-generation owner callback.
+ bool removePreviewFile(const std::string& path,std::uint64_t expectedGeneration,
+                        RemovePreviewCallback callback,void* context=nullptr);
  void cancelBrowsing();
  ServiceSnapshot snapshot() const;
  void shutdown();
  SteamGridDbCache& cache(){return cache_;}
  const SteamGridDbCache& cache() const{return cache_;}
 private:
- enum class JobType : unsigned char { Search,Assets,Preview,Apply,Cleanup };
+ enum class JobType : unsigned char { Search,Assets,Preview,Apply,Cleanup,CleanupPreview };
  struct Job {
   JobType type{JobType::Search};
   std::uint64_t revision{0},titleId{0},gameId{0};
@@ -47,6 +53,9 @@ private:
   std::string title,gameName,apiKey,previewPath;
   std::vector<std::uint64_t> installedTitleIds;
   std::uint64_t maximumCacheBytes{0};
+  std::uint64_t expectedStorageGeneration{0};
+  RemovePreviewCallback removePreviewCallback{nullptr};
+  void* removePreviewContext{nullptr};
   bool useSavedMapping{true};
   bool mappedLookup{false};
   ArtworkAsset asset;
