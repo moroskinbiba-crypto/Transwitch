@@ -136,6 +136,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/nro_scanner_test.cpp -o /tmp/desknx-nro-scanner-test
           /tmp/desknx-nro-scanner-test
 
+      - name: Test generation-safe SD cache publication and rollback
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/generation_safe_replace_test.cpp -o /tmp/desknx-generation-safe-replace-test
+          /tmp/desknx-generation-safe-replace-test
+
       - name: Test visual geometry and batched editor grid
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/visual_geometry_test.cpp -o /tmp/desknx-visual-geometry-test

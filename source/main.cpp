@@ -21,6 +21,7 @@
 #include "../include/desknx/WorkspaceStorage.hpp"
 #include "../include/desknx/ThemeVisualPolicy.hpp"
 #include "../include/desknx/StorageControlPlane.hpp"
+#include "../include/desknx/GenerationSafeReplace.hpp"
 #include "../include/desknx/StorageMigrations.hpp"
 #include "../include/desknx/SettingsFile.hpp"
 #include "../include/desknx/LaunchHistory.hpp"
@@ -791,6 +792,28 @@ bool storageGenerationIsCurrent(std::uint64_t generation) {
         gStorageControlPlane.mountGeneration()==generation;
     SDL_UnlockMutex(storageCommitMutex);
     return current;
+}
+
+bool commitCatalogueCacheFileForGeneration(std::uint64_t expectedGeneration,
+    const char* temporaryPath,const char* destinationPath,const char* backupPath,
+    bool keepBackupOnSuccess,void*) {
+    if(!temporaryPath||!destinationPath||!backupPath||!storageCommitMutex)return false;
+    if(SDL_LockMutex(storageCommitMutex)!=0)return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);return false;
+    }
+    const Uint32 beginNow=SDL_GetTicks();
+    const auto outcome=desknx::storage::replaceFileForGeneration(
+        gStorageControlPlane,beginNow,SDL_GetTicks(),expectedGeneration,
+        temporaryPath,destinationPath,backupPath,keepBackupOnSuccess);
+    SDL_UnlockMutex(storageCommitMutex);
+    if(!outcome.success)desknx::diag::Write("catalogue","cache_publish_rejected",
+        "expected_generation=%llu begin=%u replace=%u finish=%u attempted=%d",
+        static_cast<unsigned long long>(expectedGeneration),
+        static_cast<unsigned int>(outcome.beginStatus),
+        static_cast<unsigned int>(outcome.replaceStatus),
+        static_cast<unsigned int>(outcome.finishStatus),outcome.attempted?1:0);
+    return outcome.success;
 }
 
 bool commitSdCardForGeneration(void* context, const char* operation) {
@@ -2888,7 +2911,10 @@ int catalogueThreadMain(void* context) {
         "background scan started force_refresh=%d", forceRefresh ? 1 : 0);
     const auto result = desknx::catalog::Scan(catalogueProgress,
         const_cast<CatalogueScanRequest*>(request),forceRefresh,
-        catalogueScanCancelRequested,const_cast<CatalogueScanRequest*>(request));
+        catalogueScanCancelRequested,const_cast<CatalogueScanRequest*>(request),
+        commitCatalogueCacheFileForGeneration,
+        const_cast<CatalogueScanRequest*>(request),
+        request?request->storageGeneration:0);
     const bool generationCurrent=!result.cancelled && (request
         ?publishCatalogue(result,&request->storageGeneration)
         :publishCatalogue(result));
@@ -11131,7 +11157,8 @@ int main(int,char**) {
         setStatus("BACKGROUND SCAN UNAVAILABLE",3000);
         const auto startupCatalogue=desknx::catalog::Scan(nullptr,
             &catalogueInitialRequest,false,catalogueScanCancelRequested,
-            &catalogueInitialRequest);
+            &catalogueInitialRequest,commitCatalogueCacheFileForGeneration,
+            &catalogueInitialRequest,catalogueInitialRequest.storageGeneration);
         if(startupCatalogue.cancelled || !publishCatalogue(startupCatalogue,
             &catalogueInitialRequest.storageGeneration))
             finishStaleCatalogueScan();
