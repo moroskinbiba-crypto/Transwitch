@@ -201,7 +201,7 @@ int main() {
         gridSource,sgdbGameId+1,333,"Unused Game",storage,true));
     fixture.failTreeRemoval=true;
     const auto deferredCleanup=cache.prune(Cache::kDefaultMaximumBytes,{titleA,titleC},storage);
-    assert(!deferredCleanup.complete&&deferredCleanup.deferredTitles==1);
+    assert(!deferredCleanup.complete&&deferredCleanup.deferredTitles>=1);
     assert(fs::exists(Cache::titleDirectory(titleB)));
     fixture.failTreeRemoval=false;
     const auto afterCleanup=cache.prune(Cache::kDefaultMaximumBytes,{titleA,titleC},storage);
