@@ -134,7 +134,14 @@ int main() {
     assert(!fs::exists(Cache::titleDirectory(titleA)));
 
     assert(cache.saveGameMapping(titleA,sgdbGameId,"Test Game",storage));
-    assert(cache.mappedGameId(titleA)==sgdbGameId);
+    assert(cache.mappedGameId(titleA,storage)==sgdbGameId);
+    const std::string metadataJson=readFile(Cache::metadataPath(titleA));
+    assert(metadataJson.find('\\n')!=std::string::npos);
+    assert(metadataJson.find("\\\\n")==std::string::npos);
+    StorageFixture staleMappingFixture;
+    Storage staleMappingStorage=context(staleMappingFixture);
+    ++staleMappingFixture.generation;
+    assert(cache.mappedGameId(titleA,staleMappingStorage)==0);
     assert(cache.saveArtworkFromFile(titleA,Cache::ArtworkKind::Grid,
         gridSource,sgdbGameId,111,"Test Game",storage,true));
     assert(cache.hasGrid(titleA));
@@ -223,7 +230,7 @@ int main() {
     while(!leaseReady.load())std::this_thread::yield();
     assert(!cache.clearArtwork(titleA,Cache::ArtworkKind::Hero,storage));
     assert(cache.hasHero(titleA));
-    assert(cache.mappedGameId(titleA)==sgdbGameId);
+    assert(cache.mappedGameId(titleA,storage)==sgdbGameId);
     const auto readerDeferred=cache.prune(0,{titleA,titleC},storage);
     assert(!readerDeferred.complete&&readerDeferred.deferredTitles>0);
     assert(fs::exists(Cache::titleDirectory(titleA)));
@@ -245,7 +252,7 @@ int main() {
 
     assert(cache.restoreSystemArtwork(titleA,storage));
     assert(cache.selectedPath(titleA).empty());
-    assert(cache.mappedGameId(titleA)==0);
+    assert(cache.mappedGameId(titleA,storage)==0);
     assert(!cache.hasHero(titleA));
     assert(!cache.hasGrid(titleA));
     assert(cache.selectedPath(titleA).empty());
