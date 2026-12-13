@@ -93,7 +93,7 @@
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
 | #90 | Backend lifecycle hardening + SD scan cancellation | `runtime/backend-machine-idempotency-20261211` / `aea1e98bea8797e8961187107e72069ae0fd2d39` | PR #89 branch | open, draft |
-| #93 | Global product / backend / UI-UX specification | `product/global-technical-spec-20261214` / `28da3bf7174900913bfef26939d55e5af6a112b5` | PR #90 branch | open, draft; specification-only |
+| #93 | Global product / backend / UI-UX specification | `product/global-technical-spec-20261214` / `f525df92b59345c2f450c1171e49f188b1717047` (HEAD before this journal refresh) | PR #90 branch | open, draft; specification-only |
 
 Цепочка интеграции основного направления: **PR #88 → PR #89 → PR #90 → PR #93**. PR #93 содержит целевое глобальное ТЗ и зависит от PR #90; это не реализация описанных функций. PR #86 существует в отдельной более ранней цепочке и должен быть отдельно reconciled; его нельзя считать уже перенесённым в #89/#90/#93.
 
@@ -129,14 +129,14 @@
 
 ## 1.4. CI новой спецификации PR #93
 
-На exact PR #93 HEAD `28da3bf7174900913bfef26939d55e5af6a112b5`:
+На exact PR #93 HEAD перед этим journal-only refresh `f525df92b59345c2f450c1171e49f188b1717047`:
 
 | Workflow | Run ID | Результат |
 |---|---:|---|
-| Build experimental DeskNX HOME backend (pull_request) | `49167491142` | **IN PROGRESS** |
-| Build experimental DeskNX HOME backend (push) | `49167485556` | **IN PROGRESS** |
+| Build experimental DeskNX HOME backend (pull_request) | `49167560030` | **IN PROGRESS** |
+| Build experimental DeskNX HOME backend (push) | `49167554367` | **IN PROGRESS** |
 
-Предыдущие runs на spec-only HEAD `6e3cdd0...` были cancelled после появления нового commit и не являются ошибками тестов. Не объявлять новый HEAD проверенным до завершения его собственных runs. PR #93 остаётся draft; hardware validation отсутствует.
+Ранее runs на spec-only HEAD `6e3cdd0...` и следующий docs HEAD `28da3bf...` были superseded/cancelled при появлении более нового commit; это не доказывает провал тестов. Этот journal-only commit создаёт новый exact HEAD, его CI должен быть проверен отдельно. PR #93 остаётся draft; hardware validation отсутствует.
 
 ---
 
@@ -501,7 +501,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Widget target count reset to 20 after Nextendo removal. Each widget covers all six sizes (1×1, 2×1, 3×1, 2×2, 3×2, 2×3), data states, source, actions and forbidden behavior. Deferred widgets remain explicitly deferred until real provider/permissions exist.
 - Added a dedicated Nextendo removal plan: service/feed/signed compatibility catalogue/widget/overlay/client ID/build workflow/UI/diagnostics/docs cleanup; preserve legacy X/P layout records as retired tombstones; migrate settings/cache conservatively; keep unrelated Network Status and SteamGridDB.
 - Created draft PR #93 from the exact PR #90 head. No source/runtime code was changed; Nextendo has **not** yet been removed from the running code.
-- CI at the initial spec-only commit: push run `49167264158` was in progress when checked; do not treat as success. Recheck all workflows on the latest PR #93 HEAD after this journal update.
+- CI на initial spec-only commit `6e3cdd0...` и промежуточном docs HEAD `28da3bf...` был superseded/cancelled при запуске более новых commits; не считать это ни success, ни functional failure. На HEAD перед этим journal refresh `f525df92...` runs `49167560030` и `49167554367` были in progress. Новый journal commit создаёт новый PR HEAD, для которого требуется fresh exact-head CI.
 - Physical Switch validation: not performed.
 - Not complete: PR #93 is draft; Nextendo removal wave, SD writer transactions, remaining worker cancellation/shutdown, production BackendMachine adapter, theme extraction, widgets and hardware acceptance remain implementation work.
 - Next step: finish Nextendo migration as a dedicated P0 change with X/P tombstone and backward-compatibility tests; do not combine it with unrelated backend or visual refactors.
