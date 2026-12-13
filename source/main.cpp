@@ -336,6 +336,9 @@ enum class SteamGridDbPickerView { Matches, Assets };
 bool steamGridDbPickerOpen=false, steamGridDbOfflineFallback=false, steamGridDbApplyPending=false, steamGridDbStartupPruned=false;
 bool steamGridDbPreviewAppliedNotified=false;
 std::uint64_t steamGridDbCacheMutationHandledRevision=0;
+std::uint64_t steamGridDbCacheSnapshotHandledRevision=0;
+bool steamGridDbCacheInspectRequested=false;
+desknx::steamgriddb::SteamGridDbCache::TitleSnapshot steamGridDbCacheSnapshot;
 bool steamGridDbTouchTracking=false, steamGridDbTouchDragged=false;
 SDL_FingerID steamGridDbTouchFingerId=0;
 int steamGridDbTouchStartX=0, steamGridDbTouchStartY=0;
@@ -2533,12 +2536,15 @@ bool steamGridDbPreviewPathMatchesGeneration(const std::string& path,
     return true;
 }
 
-void steamGridDbUpdatePreview(const std::string& path,std::uint64_t revision,
-                              std::uint64_t storageGeneration=0) {
+void steamGridDbUpdatePreview(
+    const desknx::steamgriddb::ServiceSnapshot& snapshot) {
+    const std::string& path=snapshot.previewPath;
+    const std::uint64_t revision=snapshot.previewRevision;
+    const std::uint64_t storageGeneration=snapshot.previewStorageGeneration;
     if(path.empty())return;
     const bool transient=path.find("/.preview-")!=std::string::npos;
-    // The generation travels with the worker result and is also encoded in
-    // the staging filename. Reject stale or mismatched paths before stat/IMG_Load.
+    // File access and image decoding are completed by the SteamGridDB worker.
+    // The render thread only validates the immutable result and creates the GPU texture.
     if(transient&&(!steamGridDbPreviewPathMatchesGeneration(path,storageGeneration)||
                    !storageGenerationIsCurrent(storageGeneration))) {
         if(steamGridDbPreviewLoadedPath==path)steamGridDbDestroyPreview();
@@ -2546,21 +2552,13 @@ void steamGridDbUpdatePreview(const std::string& path,std::uint64_t revision,
     }
     if(steamGridDbPreviewTexture&&steamGridDbPreviewLoadedPath==path&&
        steamGridDbPreviewRevision==revision)return;
+    if(!snapshot.previewSurface) {
+        if(steamGridDbPreviewLoadedPath!=path)steamGridDbDestroyPreview();
+        return;
+    }
     steamGridDbDestroyPreview();
-    if(!IconCache::validateImagePath(path))return;
-    SDL_Surface* surface=IMG_Load(path.c_str());
-    if(!surface)return;
-    if(transient&&!storageGenerationIsCurrent(storageGeneration)) {
-        SDL_FreeSurface(surface);
-        return;
-    }
-    if(surface->w<=0||surface->h<=0||
-       static_cast<std::uint64_t>(surface->w)*static_cast<std::uint64_t>(surface->h)>3000000u) {
-        SDL_FreeSurface(surface);
-        return;
-    }
-    steamGridDbPreviewTexture=SDL_CreateTextureFromSurface(renderer,surface);
-    SDL_FreeSurface(surface);
+    steamGridDbPreviewTexture=SDL_CreateTextureFromSurface(renderer,
+        snapshot.previewSurface.get());
     if(steamGridDbPreviewTexture) {
         steamGridDbPreviewLoadedPath=path;
         steamGridDbPreviewRevision=revision;
@@ -2652,11 +2650,8 @@ void pumpSteamGridDbPicker() {
             }
         }
 
-        if(state.previewRevision>0&&!state.previewPath.empty()&&!steamGridDbOfflineFallback)
-            steamGridDbUpdatePreview(state.previewPath,state.previewRevision,
-                state.previewStorageGeneration);
-        else if(!steamGridDbPreviewLoadedPath.empty()&&!steamGridDbPreviewTexture)
-            steamGridDbUpdatePreview(steamGridDbPreviewLoadedPath,0);
+        if(state.previewRevision>0&&!state.previewPath.empty())
+            steamGridDbUpdatePreview(state);
     }
 
     if(steamGridDbApplyPending&&state.status==desknx::steamgriddb::ServiceStatus::Applying&&
