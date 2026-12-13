@@ -231,7 +231,8 @@ int SteamGridDbService::workerLoop(){
   }
   if(j.type==JobType::ActivateCached||j.type==JobType::RestoreSystem) {
    const bool succeeded=j.type==JobType::ActivateCached
-       ?cache_.activateCachedArtwork(j.titleId,j.kind,j.storage)
+       ?cache_.activateCachedArtwork(j.titleId,
+           static_cast<SteamGridDbCache::ArtworkKind>(j.kind),j.storage)
        :cache_.restoreSystemArtwork(j.titleId,j.storage);
    SDL_LockMutex(mutex_);
    if(state_.cacheMutationPending) {
