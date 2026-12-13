@@ -2473,7 +2473,8 @@ void steamGridDbChangeKind(int direction) {
         steamGridDbCacheInspectUsesSelectedKind=false;
         steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
             steamGridDbCurrentTitleId,steamGridDbStorageContext(),false,
-            steamGridDbCacheKind(steamGridDbKindIndex));
+            static_cast<desknx::steamgriddb::ArtworkKind>(
+                steamGridDbCacheKind(steamGridDbKindIndex)));
         if(!steamGridDbCacheInspectRequested)
             setStatus("COULD NOT LOAD CACHED ARTWORK TYPE",2200);
         return;
@@ -2636,7 +2637,7 @@ void pumpSteamGridDbCacheCleanup() {
         steamGridDbStartupPruned=true;
 }
 void pumpSteamGridDbPicker() {
-    const state=gSteamGridDbService.snapshot();
+    const auto state=gSteamGridDbService.snapshot();
 
     if(state.cacheSnapshotReady&&
        state.cacheSnapshotRevision>steamGridDbCacheSnapshotHandledRevision&&
@@ -10531,7 +10532,8 @@ void touchInput(const SDL_Event&e) {
                         steamGridDbDestroyPreview();
                         steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
                             steamGridDbCurrentTitleId,steamGridDbStorageContext(),false,
-                            steamGridDbCacheKind(index));
+                            static_cast<desknx::steamgriddb::ArtworkKind>(
+                                steamGridDbCacheKind(index)));
                     }
                 } else {
                     const auto state=gSteamGridDbService.snapshot();
