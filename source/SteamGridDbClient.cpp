@@ -16,10 +16,21 @@ size_t receive(char* p,size_t s,size_t n,void* u){
  const size_t z=s*n;if(z>MaxApiBytes||b->value.size()>MaxApiBytes-z){b->overflow=true;return 0;}
  b->value.append(p,z);return z;
 }
-struct FileSink{FILE* f{nullptr};size_t bytes{0};bool overflow{false};};
+struct FileSink{
+ FILE* f{nullptr};
+ size_t bytes{0};
+ bool overflow{false};
+ CancelCheck shouldCancel{nullptr};
+ void* cancelContext{nullptr};
+};
 size_t receiveFile(char* p,size_t s,size_t n,void* u){
- auto* b=static_cast<FileSink*>(u);if(!b||!b->f||(n&&s>static_cast<std::size_t>(-1)/n))return 0;
- const size_t z=s*n;if(z>MaxImageBytes||b->bytes>MaxImageBytes-z){b->overflow=true;return 0;}
+ auto* b=static_cast<FileSink*>(u);
+ if(!b||!b->f||(n&&s>static_cast<std::size_t>(-1)/n))return 0;
+ const size_t z=s*n;
+ if(z>MaxImageBytes||b->bytes>MaxImageBytes-z){b->overflow=true;return 0;}
+ // libcurl can deliver body chunks between progress callbacks. Recheck the
+ // captured mount generation for every write, not only on its timer callback.
+ if(b->shouldCancel&&b->shouldCancel(b->cancelContext))return 0;
  const size_t w=std::fwrite(p,1,z,b->f);b->bytes+=w;return w;
 }
 std::string encode(const std::string& in){
@@ -182,7 +193,8 @@ bool downloadImage(const std::string& url,const std::string& destination,std::st
  // This layer owns only the transfer stream. The service worker owns any
  // failed partial-file cleanup and routes it through the captured SD generation.
  CURL* c=curl_easy_init();if(!c){std::fclose(f);error="HTTP client unavailable";return false;}
- FileSink sink;sink.f=f;CancelInfo cancellation{shouldCancel,cancelContext};
+ FileSink sink;sink.f=f;sink.shouldCancel=shouldCancel;sink.cancelContext=cancelContext;
+ CancelInfo cancellation{shouldCancel,cancelContext};
  curl_easy_setopt(c,CURLOPT_URL,url.c_str());curl_easy_setopt(c,CURLOPT_USERAGENT,"Transwitch/DeskNX");
  curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,1L);curl_easy_setopt(c,CURLOPT_MAXREDIRS,3L);curl_easy_setopt(c,CURLOPT_NOSIGNAL,1L);
  curl_easy_setopt(c,CURLOPT_CONNECTTIMEOUT_MS,6000L);curl_easy_setopt(c,CURLOPT_TIMEOUT_MS,30000L);
