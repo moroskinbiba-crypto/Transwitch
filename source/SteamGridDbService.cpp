@@ -200,8 +200,9 @@ std::string SteamGridDbService::previewPath(std::uint64_t titleId,std::uint64_t 
 void SteamGridDbService::publishError(std::uint64_t rev,const std::string& message){
  if(!mutex_)return;SDL_LockMutex(mutex_);if(rev==revision_){state_.status=ServiceStatus::Error;state_.message=message;++state_.revision;}SDL_UnlockMutex(mutex_);
 }
-bool SteamGridDbService::publishPreview(std::uint64_t rev,int index,const std::string& path){
- if(!mutex_)return false;
+bool SteamGridDbService::publishPreview(std::uint64_t rev,int index,const std::string& path,
+    std::uint64_t storageGeneration){
+ if(!mutex_||storageGeneration==0)return false;
  SDL_LockMutex(mutex_);
  const bool accepted=rev==revision_&&state_.selectedAsset==index&&index>=0&&
      index<static_cast<int>(state_.assets.size());
@@ -319,7 +320,7 @@ int SteamGridDbService::workerLoop(){
     const std::string path=previewPath(j.titleId,first.id,j.storage.generation,j.revision);
     if(downloadImage(first.thumb,path,error,&SteamGridDbService::cancelNetwork,&cancelContext)&&
        j.storage.current()) {
-     if(!publishPreview(j.revision,0,path))
+     if(!publishPreview(j.revision,0,path,j.storage.generation))
       (void)removeSteamGridDbTemporary(path,j.storage);
     } else {
      (void)removeSteamGridDbTemporary(path,j.storage);
@@ -338,7 +339,7 @@ int SteamGridDbService::workerLoop(){
     (void)removeSteamGridDbTemporary(path,j.storage);
     publishError(j.revision,error.empty()?"SD storage changed during preview download":error);continue;
    }
-   if(!publishPreview(j.revision,j.assetIndex,path))
+   if(!publishPreview(j.revision,j.assetIndex,path,j.storage.generation))
     (void)removeSteamGridDbTemporary(path,j.storage);
    continue;
   }
