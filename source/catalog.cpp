@@ -1304,7 +1304,7 @@ ScanResult Scan(ProgressCallback progress,void* context,bool forceRefresh,
     // than replacing it with an empty catalogue. The UI reports the NS error,
     // and stale entries remain launch-attemptable until the service recovers.
     const bool staleCacheAvailable=
-        (!nsReady || result.nsErrorCode != 0) && ReadCache(sig,result,true);
+        (!nsReady || result.nsErrorCode != 0) && ReadCache(sig,result,true,cancel,cancelContext);
     if(cancellationRequested())return cancelledResult();
     if (staleCacheAvailable) {
         result.gameCount = static_cast<size_t>(std::count_if(result.items.begin(), result.items.end(),
