@@ -48,7 +48,10 @@ bool SteamGridDbService::enqueue(Job job){
  }
  const bool queued=desknx::jobs::enqueueWithMaintenancePriority(
      jobs_,std::move(job),MaxQueuedJobs,
-     [](const Job& queuedJob){return queuedJob.type==JobType::Cleanup;});
+     [](const Job& queuedJob){
+      return queuedJob.type==JobType::Cleanup||
+             queuedJob.type==JobType::CleanupPreview;
+     });
  if(queued)SDL_CondSignal(condition_);
  SDL_UnlockMutex(mutex_);
  return queued;
@@ -66,7 +69,7 @@ bool SteamGridDbService::search(std::uint64_t id,const std::string& title,
  state_=ServiceSnapshot{};state_.status=ServiceStatus::Searching;state_.message="Searching SteamGridDB...";
  state_.titleId=id;state_.title=title;state_.kind=ArtworkKind::Grid;state_.revision=revision_;
  jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),
-     [](const Job& queued){return queued.type!=JobType::Cleanup;}),jobs_.end());
+     [](const Job& queued){return queued.type!=JobType::Cleanup&&queued.type!=JobType::CleanupPreview;}),jobs_.end());
  const auto requestRevision=job.revision;
  SDL_UnlockMutex(mutex_);
  if(!enqueue(std::move(job))){publishError(requestRevision,"SteamGridDB worker could not queue request");return false;}
@@ -86,7 +89,7 @@ bool SteamGridDbService::loadAssets(std::uint64_t id,std::uint64_t gameId,const 
  state_.previewApplied=false;state_.fullResolutionApplied=false;
  state_.previewRevision=0;state_.revision=revision_;
  jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),
-     [](const Job& queued){return queued.type!=JobType::Cleanup;}),jobs_.end());
+     [](const Job& queued){return queued.type!=JobType::Cleanup&&queued.type!=JobType::CleanupPreview;}),jobs_.end());
  const auto requestRevision=job.revision;
  SDL_UnlockMutex(mutex_);
  if(!enqueue(std::move(job))){publishError(requestRevision,"SteamGridDB could not queue artwork request");return false;}return true;
@@ -117,6 +120,23 @@ bool SteamGridDbService::pruneCache(std::uint64_t maximumBytes,
  job.installedTitleIds=installedTitleIds;
  return enqueue(std::move(job));
 }
+bool SteamGridDbService::removePreviewFile(const std::string& path,
+    std::uint64_t expectedGeneration,RemovePreviewCallback callback,void* context) {
+ if(path.empty()||path.size()>512||!callback||!ensureWorker())return false;
+ const std::string prefix=std::string(SteamGridDbCache::kCacheRoot)+"/.preview-";
+ if(path.compare(0,prefix.size(),prefix)!=0||
+    path.find('/',prefix.size())!=std::string::npos||
+    path.find("..")!=std::string::npos||
+    path.size()<prefix.size()+5||path.compare(path.size()-4,4,".tmp")!=0)
+  return false;
+ Job job;
+ job.type=JobType::CleanupPreview;
+ job.previewPath=path;
+ job.expectedStorageGeneration=expectedGeneration;
+ job.removePreviewCallback=callback;
+ job.removePreviewContext=context;
+ return enqueue(std::move(job));
+}
 bool SteamGridDbService::applySelected(){
  if(!mutex_)return false;Job job;SDL_LockMutex(mutex_);
  if(state_.status!=ServiceStatus::Browsing||state_.selectedAsset<0||
@@ -145,7 +165,7 @@ void SteamGridDbService::cancelBrowsing(){
  }
  ++revision_;
  jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),
-     [](const Job& job){return job.type!=JobType::Cleanup;}),jobs_.end());
+     [](const Job& job){return job.type!=JobType::Cleanup&&job.type!=JobType::CleanupPreview;}),jobs_.end());
  state_=ServiceSnapshot{};
  state_.revision=revision_;
  SDL_UnlockMutex(mutex_);
