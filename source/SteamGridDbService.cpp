@@ -507,7 +507,7 @@ if(j.type==JobType::Cleanup) {
        "-r"+std::to_string(j.revision)+".tmp";
    if(!downloadImage(j.asset.url,temp,error,&SteamGridDbService::cancelNetwork,&cancelContext)){
     (void)removeSteamGridDbTemporary(temp,j.storage);
-    if(saved)refreshCacheTitle(j.titleId,j.storage);
+
     SDL_LockMutex(mutex_);
     if(j.revision==revision_){
      state_.status=previewSaved?ServiceStatus::Applied:ServiceStatus::Error;
@@ -522,6 +522,7 @@ if(j.type==JobType::Cleanup) {
     static_cast<SteamGridDbCache::ArtworkKind>(j.kind),temp,
     j.gameId,j.asset.id,j.gameName,j.storage,true);
    (void)removeSteamGridDbTemporary(temp,j.storage);
+   if(saved)refreshCacheTitle(j.titleId,j.storage);
    SDL_LockMutex(mutex_);
    if(j.revision==revision_){
     state_.status=saved||previewSaved?ServiceStatus::Applied:ServiceStatus::Error;
