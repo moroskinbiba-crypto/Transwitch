@@ -2460,6 +2460,7 @@ void steamGridDbChooseMatch(int index) {
     steamGridDbKindIndex=1;
     steamGridDbAssetOffset=0;
     steamGridDbPickerView=SteamGridDbPickerView::Assets;
+    steamGridDbDestroyPreview();
     steamGridDbOfflineFallback=false;
     if(!gSteamGridDbService.loadAssets(state.titleId,match.id,state.title,match.name,
         steamGridDbKindFromIndex(steamGridDbKindIndex),steamGridDbApiKey,
@@ -2483,6 +2484,7 @@ void steamGridDbChangeKind(int direction) {
     if(state.titleId==0||state.gameId==0)return;
     steamGridDbKindIndex=(steamGridDbKindIndex+direction+4)%4;
     steamGridDbAssetOffset=0;
+    steamGridDbDestroyPreview();
     if(!gSteamGridDbService.loadAssets(state.titleId,state.gameId,state.title,state.gameName,
         steamGridDbKindFromIndex(steamGridDbKindIndex),steamGridDbApiKey,
         steamGridDbStorageContext()))
@@ -2729,6 +2731,8 @@ void pumpSteamGridDbPicker() {
             if(state.cacheSnapshotReady&&state.cacheSnapshotRevision==
                steamGridDbCacheSnapshotHandledRevision)
                 steamGridDbUpdateCachedPreview(state);
+        } else if(state.status==desknx::steamgriddb::ServiceStatus::PreviewLoading) {
+            steamGridDbDestroyPreview();
         } else if(state.previewRevision>0&&!state.previewPath.empty()) {
             steamGridDbUpdatePreview(state);
         }
