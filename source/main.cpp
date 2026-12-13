@@ -73,6 +73,7 @@
 #include <ctime>
 #include <dirent.h>
 #include <fstream>
+#include <filesystem>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
@@ -841,6 +842,86 @@ bool removeSteamGridDbPreviewForGeneration(std::uint64_t expectedGeneration,
             static_cast<unsigned int>(removed.finishStatus),
             removed.attempted?1:0);
     return removed.success;
+}
+
+bool steamGridDbStorageCurrent(std::uint64_t generation,void*) {
+    return storageGenerationIsCurrent(generation);
+}
+
+bool steamGridDbEnsureDirectory(std::uint64_t generation,const char* path,void*) {
+    if(!path||!path[0]||!storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
+        return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto result=desknx::storage::createDirectoriesForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),generation,path);
+    SDL_UnlockMutex(storageCommitMutex);
+    return result.success;
+}
+
+bool steamGridDbReplaceFile(std::uint64_t generation,const char* temporary,
+    const char* destination,const char* backup,bool keepBackup,void*) {
+    if(!temporary||!destination||!backup||!storageCommitMutex||
+       SDL_LockMutex(storageCommitMutex)!=0)return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto result=desknx::storage::replaceFileForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),generation,
+        temporary,destination,backup,keepBackup);
+    SDL_UnlockMutex(storageCommitMutex);
+    return result.success;
+}
+
+bool steamGridDbRemoveFile(std::uint64_t generation,const char* path,void*) {
+    if(!path||!path[0]||!storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
+        return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto result=desknx::storage::removeFileForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),generation,path);
+    SDL_UnlockMutex(storageCommitMutex);
+    return result.success;
+}
+
+bool steamGridDbRemoveTree(std::uint64_t generation,const char* path,void*) {
+    if(!path||!path[0]||!storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
+        return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto result=desknx::storage::removeTreeForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),generation,path);
+    SDL_UnlockMutex(storageCommitMutex);
+    return result.success;
+}
+
+bool steamGridDbRestoreBackup(std::uint64_t generation,const char* destination,
+    const char* backup,void*) {
+    if(!destination||!backup||!storageCommitMutex||
+       SDL_LockMutex(storageCommitMutex)!=0)return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto result=desknx::storage::restoreBackupForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),generation,destination,backup);
+    SDL_UnlockMutex(storageCommitMutex);
+    return result.success;
+}
+
+desknx::steamgriddb::CacheStorageContext steamGridDbStorageContext() {
+    std::uint64_t generation=0;
+    if(!captureStorageGeneration(generation))return {};
+    return {generation,steamGridDbStorageCurrent,steamGridDbEnsureDirectory,
+        steamGridDbReplaceFile,steamGridDbRemoveFile,steamGridDbRemoveTree,
+        steamGridDbRestoreBackup,nullptr};
 }
 
 const char* auxiliarySaveSlotName(AuxiliarySaveSlot slot) {
@@ -2247,7 +2328,8 @@ void steamGridDbSearch(const std::string& title,bool useSavedMapping=true) {
     steamGridDbMatchIndex=steamGridDbMatchOffset=0;
     steamGridDbAssetOffset=0;
     steamGridDbKindIndex=1;
-    if(!gSteamGridDbService.search(id,title,steamGridDbApiKey,useSavedMapping))
+    if(!gSteamGridDbService.search(id,title,steamGridDbApiKey,
+        steamGridDbStorageContext(),useSavedMapping))
         setStatus("STEAMGRIDDB REQUEST COULD NOT START",2500);
 }
 void steamGridDbEditSearchTitle() {
@@ -2290,8 +2372,7 @@ void steamGridDbOpenPicker() {
     steamGridDbKindIndex=1;
     steamGridDbMatchIndex=steamGridDbMatchOffset=steamGridDbAssetOffset=0;
     steamGridDbDestroyPreview();
-    (void)gSteamGridDbService.cache().ensureDirectories();
-    std::string cached=gSteamGridDbService.cache().selectedPath(id);
+        std::string cached=gSteamGridDbService.cache().selectedPath(id);
     if(steamGridDbApiKey.empty()) {
         if(cached.empty()) {
             const auto fallbackKind=gSteamGridDbService.cache().selectedKind(id);
@@ -2323,7 +2404,8 @@ void steamGridDbChooseMatch(int index) {
     steamGridDbPickerView=SteamGridDbPickerView::Assets;
     steamGridDbOfflineFallback=false;
     if(!gSteamGridDbService.loadAssets(state.titleId,match.id,state.title,match.name,
-        steamGridDbKindFromIndex(steamGridDbKindIndex),steamGridDbApiKey))
+        steamGridDbKindFromIndex(steamGridDbKindIndex),steamGridDbApiKey,
+        steamGridDbStorageContext()))
         setStatus("STEAMGRIDDB ARTWORK REQUEST FAILED",2500);
 }
 void steamGridDbChangeKind(int direction) {
@@ -2372,11 +2454,9 @@ void steamGridDbRestoreSystem() {
         steamGridDbClosePicker();
         return;
     }
-    if(cache.restoreSystemArtwork(id)) {
-        gIconCache.invalidate(Kind::Game,tile.data);
-        setStatus("SYSTEM GAME COVER RESTORED",3000);
-    } else setStatus("NO CUSTOM COVER TO RESTORE",2400);
-    steamGridDbClosePicker();
+    if(gSteamGridDbService.restoreSystemArtwork(id,steamGridDbStorageContext())) {
+        setStatus("RESTORING SYSTEM GAME COVER...",3000);
+    } else setStatus("SYSTEM COVER RESTORE COULD NOT BE QUEUED",2400);
 }
 void steamGridDbUpdatePreview(const std::string& path,std::uint64_t revision) {
     if(path.empty())return;
@@ -2401,13 +2481,10 @@ void steamGridDbUpdatePreview(const std::string& path,std::uint64_t revision) {
 void steamGridDbApplyCurrentCached() {
     if(!steamGridDbCurrentTitleId)return;
     const auto kind=steamGridDbCacheKind(steamGridDbKindIndex);
-    if(gSteamGridDbService.cache().activateCachedArtwork(steamGridDbCurrentTitleId,kind)) {
-        Tile tile;
-        std::uint64_t id=0;
-        if(steamGridDbGetSelectedGame(tile,id))gIconCache.invalidate(Kind::Game,tile.data);
-        setStatus("CACHED "+std::string(steamGridDbKindLabel(steamGridDbKindIndex))+" ARTWORK SELECTED",3000);
-        steamGridDbClosePicker();
-    } else setStatus("THIS ARTWORK TYPE IS NOT CACHED",2200);
+    if(gSteamGridDbService.activateCachedArtwork(
+        steamGridDbCurrentTitleId,kind,steamGridDbStorageContext())) {
+        setStatus("UPDATING CACHED "+std::string(steamGridDbKindLabel(steamGridDbKindIndex))+" ARTWORK...",3000);
+    } else setStatus("THIS ARTWORK TYPE IS NOT CACHED OR STORAGE IS BUSY",2200);
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
                         bool* nsAvailable=nullptr,std::uint32_t* nsError=nullptr,
@@ -2430,12 +2507,28 @@ void pumpSteamGridDbCacheCleanup() {
     }
     SDL_UnlockMutex(catalogueMutex);
     if(gSteamGridDbService.pruneCache(
-        desknx::steamgriddb::SteamGridDbCache::kDefaultMaximumBytes,installed))
+        desknx::steamgriddb::SteamGridDbCache::kDefaultMaximumBytes,installed,
+        steamGridDbStorageContext()))
         steamGridDbStartupPruned=true;
 }
 void pumpSteamGridDbPicker() {
     if(!steamGridDbPickerOpen&&!steamGridDbApplyPending)return;
     const auto state=gSteamGridDbService.snapshot();
+
+    if(state.cacheMutationRevision>steamGridDbCacheMutationHandledRevision) {
+        steamGridDbCacheMutationHandledRevision=state.cacheMutationRevision;
+        Tile tile;
+        std::uint64_t id=0;
+        if(state.cacheMutationSucceeded) {
+            if(steamGridDbGetSelectedGame(tile,id))
+                gIconCache.invalidate(Kind::Game,tile.data);
+            setStatus(state.message=="System artwork restored"
+                ?"SYSTEM GAME COVER RESTORED":"CACHED ARTWORK SELECTED",3000);
+        } else {
+            setStatus("STEAMGRIDDB CACHE OPERATION FAILED",2800);
+        }
+        if(steamGridDbPickerOpen)steamGridDbClosePicker();
+    }
 
     if(steamGridDbPickerOpen) {
         if(state.status==desknx::steamgriddb::ServiceStatus::MatchesReady&&
