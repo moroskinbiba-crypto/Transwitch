@@ -112,6 +112,7 @@ private:
                         std::shared_ptr<SDL_Surface> surface);
     std::shared_ptr<SDL_Surface> decodePreview(const std::string& path,
                         const CacheStorageContext& storage)const;
+    void refreshCacheTitle(std::uint64_t titleId,const CacheStorageContext& storage);
     void publishCacheSnapshot(const Job& job,SteamGridDbCache::TitleSnapshot snapshot,
                         const std::string& previewPath,
                         std::shared_ptr<SDL_Surface> surface);
