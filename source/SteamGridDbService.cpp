@@ -406,30 +406,56 @@ int SteamGridDbService::workerLoop(){
 }
 bool SteamGridDbService::activateCachedArtwork(std::uint64_t titleId,ArtworkKind kind,
  const CacheStorageContext& storage) {
- if(!titleId||!ensureWorker()||!storage.valid()||!storage.current())return false;
+ if(!titleId||!storage.valid()||!storage.current()||!ensureWorker())return false;
  Job job;job.type=JobType::ActivateCached;job.titleId=titleId;job.kind=kind;job.storage=storage;
  SDL_LockMutex(mutex_);
  if(stopWorker_||state_.cacheMutationPending||state_.status==ServiceStatus::Applying){
   SDL_UnlockMutex(mutex_);return false;
  }
- state_.cacheMutationPending=true;state_.cacheMutationSucceeded=false;
+ // Supersede queued/in-flight network browsing before publishing cache metadata.
+ ++revision_;
+ job.revision=revision_;
+ jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),[](const Job& queued){
+  return queued.type!=JobType::Cleanup&&queued.type!=JobType::CleanupPreview;
+ }),jobs_.end());
+ state_.cacheMutationPending=true;
+ state_.cacheMutationSucceeded=false;
+ state_.message="Updating cached artwork...";
+ state_.revision=revision_;
  SDL_UnlockMutex(mutex_);
  if(enqueue(std::move(job)))return true;
- SDL_LockMutex(mutex_);state_.cacheMutationPending=false;SDL_UnlockMutex(mutex_);
+ SDL_LockMutex(mutex_);
+ state_.cacheMutationPending=false;
+ state_.message="Cached artwork update could not be queued";
+ ++state_.revision;
+ SDL_UnlockMutex(mutex_);
  return false;
 }
 bool SteamGridDbService::restoreSystemArtwork(std::uint64_t titleId,
  const CacheStorageContext& storage) {
- if(!titleId||!ensureWorker()||!storage.valid()||!storage.current())return false;
+ if(!titleId||!storage.valid()||!storage.current()||!ensureWorker())return false;
  Job job;job.type=JobType::RestoreSystem;job.titleId=titleId;job.storage=storage;
  SDL_LockMutex(mutex_);
  if(stopWorker_||state_.cacheMutationPending||state_.status==ServiceStatus::Applying){
   SDL_UnlockMutex(mutex_);return false;
  }
- state_.cacheMutationPending=true;state_.cacheMutationSucceeded=false;
+ // Prevent an old preview/search result from racing the system-cover metadata update.
+ ++revision_;
+ job.revision=revision_;
+ jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),[](const Job& queued){
+  return queued.type!=JobType::Cleanup&&queued.type!=JobType::CleanupPreview;
+ }),jobs_.end());
+ state_.cacheMutationPending=true;
+ state_.cacheMutationSucceeded=false;
+ state_.message="Restoring the system artwork...";
+ state_.revision=revision_;
  SDL_UnlockMutex(mutex_);
  if(enqueue(std::move(job)))return true;
- SDL_LockMutex(mutex_);state_.cacheMutationPending=false;SDL_UnlockMutex(mutex_);
+ SDL_LockMutex(mutex_);
+ state_.cacheMutationPending=false;
+ state_.message="System artwork restore could not be queued";
+ ++state_.revision;
+ SDL_UnlockMutex(mutex_);
  return false;
 }
 void SteamGridDbService::shutdown(){
