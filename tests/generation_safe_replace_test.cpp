@@ -106,6 +106,43 @@ int main(){
     assert(removeFailedControl.consecutiveFailures()==1&&removeFailedControl.retryPending());
     assert(!removeFailedControl.commitInFlight());
 
+    // Multi-file artwork rollback restores the previous bytes through its
+    // own generation lease; a stale request must not touch the new mount.
+    ControlPlane restoreControl;restoreControl.setMounted(true);
+    FakeFileSystem restoreFs;
+    restoreFs.files["artwork.img"]="new-artwork";
+    restoreFs.files["artwork.img.bak"]="previous-artwork";
+    auto restore=restoreBackupForGeneration(restoreControl,850,851,
+        restoreControl.mountGeneration(),"artwork.img","artwork.img.bak",operations(restoreFs));
+    assert(restore.attempted&&restore.success);
+    assert(restoreFs.files.at("artwork.img")=="previous-artwork");
+    assert(restoreFs.files.count("artwork.img.bak")==0);
+
+    ControlPlane staleRestoreControl;staleRestoreControl.setMounted(true);
+    FakeFileSystem staleRestoreFs;
+    staleRestoreFs.files["artwork.img"]="new-artwork";
+    staleRestoreFs.files["artwork.img.bak"]="previous-artwork";
+    auto staleRestore=restoreBackupForGeneration(staleRestoreControl,860,861,0,
+        "artwork.img","artwork.img.bak",operations(staleRestoreFs));
+    assert(staleRestore.beginStatus==CommitBeginStatus::StaleGeneration);
+    assert(!staleRestore.attempted&&!staleRestore.success);
+    assert(staleRestoreFs.files.at("artwork.img")=="new-artwork");
+    assert(staleRestoreFs.files.at("artwork.img.bak")=="previous-artwork");
+
+    ControlPlane failedRestoreControl;failedRestoreControl.setMounted(true);
+    FakeFileSystem failedRestoreFs;
+    failedRestoreFs.files["artwork.img"]="new-artwork";
+    failedRestoreFs.files["artwork.img.bak"]="recoverable-artwork";
+    failedRestoreFs.failRenameCall=1;
+    auto failedRestore=restoreBackupForGeneration(failedRestoreControl,870,871,
+        failedRestoreControl.mountGeneration(),"artwork.img","artwork.img.bak",
+        operations(failedRestoreFs));
+    assert(!failedRestore.success);
+    assert(failedRestoreFs.files.count("artwork.img")==0);
+    assert(failedRestoreFs.files.at("artwork.img.bak")=="recoverable-artwork");
+    assert(failedRestoreControl.consecutiveFailures()==1&&failedRestoreControl.retryPending());
+    assert(!failedRestoreControl.commitInFlight());
+
     // Directory mutations use the same expected-generation lease as files.
     const std::string directoryPath="/tmp/desknx-generation-safe-mutation-test";
     std::error_code directoryError;
