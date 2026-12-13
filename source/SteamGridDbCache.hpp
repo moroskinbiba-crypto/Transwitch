@@ -39,6 +39,35 @@ struct CacheStorageContext {
 class SteamGridDbCache {
 public:
     enum class ArtworkKind { Hero,Grid,Logo,Icon };
+    struct TitleSnapshot {
+        std::uint64_t titleId{0},gameId{0};
+        std::string gameName;
+        bool metadataAvailable{false};
+        bool hasHero{false},hasGrid{false},hasLogo{false},hasIcon{false};
+        ArtworkKind selectedKind{ArtworkKind::Grid};
+        std::string heroPath,gridPath,logoPath,iconPath,selectedPath;
+        bool hasAnyArtwork() const noexcept {
+            return hasHero||hasGrid||hasLogo||hasIcon;
+        }
+        bool hasArtwork(ArtworkKind kind) const noexcept {
+            switch(kind) {
+                case ArtworkKind::Hero:return hasHero;
+                case ArtworkKind::Grid:return hasGrid;
+                case ArtworkKind::Logo:return hasLogo;
+                case ArtworkKind::Icon:return hasIcon;
+            }
+            return false;
+        }
+        const std::string& pathFor(ArtworkKind kind) const noexcept {
+            switch(kind) {
+                case ArtworkKind::Hero:return heroPath;
+                case ArtworkKind::Grid:return gridPath;
+                case ArtworkKind::Logo:return logoPath;
+                case ArtworkKind::Icon:return iconPath;
+            }
+            return gridPath;
+        }
+    };
     static constexpr const char* kCacheRoot="sdmc:/switch/DeskNX/steamgriddb";
     static constexpr std::uint64_t kDefaultMaximumBytes=256u*1024u*1024u;
 
@@ -51,6 +80,7 @@ public:
     static std::string metadataPath(std::uint64_t id);
     static std::string pathFor(std::uint64_t id,ArtworkKind kind);
 
+    TitleSnapshot inspectTitle(std::uint64_t id)const;
     bool hasArtwork(std::uint64_t id,ArtworkKind kind)const;
     bool hasHero(std::uint64_t id)const;
     bool hasGrid(std::uint64_t id)const;
