@@ -92,6 +92,7 @@ public:
     static std::shared_lock<std::shared_mutex> tryLockArtworkRead();
     ArtworkKind selectedKind(std::uint64_t id)const;
     std::uint64_t mappedGameId(std::uint64_t id)const;
+    std::uint64_t mappedGameId(std::uint64_t id,const CacheStorageContext& storage)const;
 
     bool saveGameMapping(std::uint64_t titleId,std::uint64_t gameId,
                         const std::string& gameName,const CacheStorageContext& storage);
