@@ -871,8 +871,12 @@ bool steamGridDbCacheFilePath(const char* path) {
     const std::string value(path);
     const std::string relative=value.substr(root.size()+1);
     const auto slash=relative.find('/');
-    if(slash==std::string::npos)
-        return !relative.empty()&&relative[0]=='.'&&relative.find('/')==std::string::npos;
+    if(slash==std::string::npos) {
+        const bool preview=relative.rfind(".preview-",0)==0;
+        const bool download=relative.rfind(".download-",0)==0;
+        return (preview||download)&&relative.size()>4&&
+            relative.compare(relative.size()-4,4,".tmp")==0;
+    }
     const std::string titleDirectory=std::string(root)+"/"+relative.substr(0,slash);
     return steamGridDbCacheTitleDirectory(titleDirectory.c_str())&&
         relative.find('/',slash+1)==std::string::npos&&
@@ -886,7 +890,8 @@ bool steamGridDbCacheSiblingFiles(const char* temporary,const char* destination,
     const std::filesystem::path tempPath(temporary),destinationPath(destination),
         backupPath(backup);
     return tempPath.parent_path()==destinationPath.parent_path()&&
-        backupPath.parent_path()==destinationPath.parent_path();
+        backupPath.parent_path()==destinationPath.parent_path()&&
+        std::string(backup)==std::string(destination)+".bak";
 }
 
 bool steamGridDbStorageCurrent(std::uint64_t generation,void*) {
