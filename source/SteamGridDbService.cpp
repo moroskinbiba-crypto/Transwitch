@@ -237,6 +237,12 @@ void SteamGridDbService::publishError(std::uint64_t rev,const std::string& messa
 std::shared_ptr<SDL_Surface> SteamGridDbService::decodePreview(
     const std::string& path,const CacheStorageContext& storage)const {
  if(path.empty()||!storage.valid()||!storage.current())return {};
+ // Cache files were written under a strict 16 MiB transfer limit. Apply the
+ // same bound to legacy/corrupt files before handing them to the image decoder.
+ std::error_code fileError;
+ if(!std::filesystem::is_regular_file(path,fileError)||fileError)return {};
+ const auto fileBytes=std::filesystem::file_size(path,fileError);
+ if(fileError||fileBytes==0||fileBytes>16u*1024u*1024u||!storage.current())return {};
  auto artworkLock=SteamGridDbCache::tryLockArtworkRead();
  if(!artworkLock.owns_lock()||!storage.current())return {};
  SDL_Surface* decoded=IMG_Load(path.c_str());
