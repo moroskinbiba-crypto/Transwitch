@@ -92,13 +92,13 @@
 | #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; отдельная старая цепочка |
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
-| #90 | Backend lifecycle hardening + SD scan cancellation | `runtime/backend-machine-idempotency-20261211` / `49118c647e3c8e70f206b84dd57737b4313b7d34` (current branch HEAD before this log update; documentation-only commits after code HEAD) | PR #89 branch | open, draft |
+| #90 | Backend lifecycle hardening + SD scan cancellation | `runtime/backend-machine-idempotency-20261211` / `df8958e2626c8a02a419aacb2c73168a40f63a80` (HEAD before this journal refresh; documentation-only commits after code HEAD) | PR #89 branch | open, draft |
 
 Цепочка интеграции основного направления: **PR #88 → PR #89 → PR #90**. PR #86 существует в отдельной более ранней цепочке и должен быть отдельно reconciled; его нельзя считать уже перенесённым в #89/#90.
 
 На момент контрольного среза:
 - PR #89: 34 changed files, 45 commits, open/draft.
-- PR #90: 14 changed files, 44 commits, open/draft. По сравнению с code-bearing HEAD `1fa16df5...` добавлены этот progress log и ссылки из двух исторических AI handoff docs; functional source head остаётся `1fa16df5...`.
+- PR #90: 13 changed files, 48 commits, open/draft. По сравнению с code-bearing HEAD `1fa16df5...` functional source не менялся в последующих documentation-only commits. В PR оставлен один канонический журнал DEVELOPMENT_PROGRESS.md; отдельный дублирующий DEVELOPMENT_LOG.md удалён.
 - `main` находился на `670876495a91cd62416fd0328a0b4c9568e60ac0`, commit message: `Remove misplaced clock calendar test from default branch`.
 - Наши изменения в рамках последней работы делались в stacked PR #90, не напрямую в `main`.
 
@@ -106,7 +106,7 @@
 
 ## 1.2. CI на точном HEAD PR #90
 
-Последний проверенный code-bearing HEAD: `1fa16df5b6ab1e281fbabd1f1556bee1127fc0bf`. После него в PR добавлены только документы. Текущий branch HEAD перед этой записью: `49118c647e3c8e70f206b84dd57737b4313b7d34`.
+Последний проверенный code-bearing HEAD: `1fa16df5b6ab1e281fbabd1f1556bee1127fc0bf`. Текущий branch HEAD перед этим journal refresh: `df8958e2626c8a02a419aacb2c73168a40f63a80`; после code-bearing HEAD добавлялись только документы.
 
 | Workflow | Run ID | Результат | Что подтверждено |
 |---|---:|---|---|
@@ -127,7 +127,7 @@
 - Atmosphère libstratosphere;
 - qlaunch backend.
 
-Это хороший CI checkpoint для функционального code-bearing HEAD `1fa16df5...`. На docs-only HEAD `49118c64...` push run `49154345846` уже создан со статусом **queued**; exact-head PR runs ещё нужно перепроверить после публикации текущего журнала. Эти результаты **не** доказывают корректную работу на физической Nintendo Switch.
+Это хороший CI checkpoint для функционального code-bearing HEAD `1fa16df5...`. На docs-only HEAD `df8958e2...` при обновлении журнала выполнялись exact-head workflows: Build DeskNX PR run 49154602559 — **in progress**; experimental HOME backend PR run 49154602615 — **in progress**; experimental HOME backend push run 49154596640 — **in progress**. Это не success. Сохранение этой записи создаст новый docs-only HEAD и новые Actions runs; перепроверь их по exact SHA. CI не доказывает работу на физическом Switch.
 
 ## 1.3. CI PR #89
 
@@ -469,6 +469,20 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 Новые записи добавляй **в начало этого раздела**, сразу после заголовка. Старые записи не удаляй.
 
+### 2026-12-13 — Сведение журнала к одному источнику истины
+
+- PR / branch: PR #90, runtime/backend-machine-idempotency-20261211.
+- HEAD перед этим обновлением: df8958e2626c8a02a419aacb2c73168a40f63a80; 48 commits, 13 changed files, open/draft.
+- Выяснено, что в PR уже существует подробный docs/DEVELOPMENT_PROGRESS.md с обязательной инструкцией на каждое обновление, статусом, историей, списком незавершённых задач и дальнейшим планом. Именно он является каноническим журналом.
+- Удалён созданный в параллельной работе дублирующий docs/DEVELOPMENT_LOG.md, чтобы не было двух расходящихся журналов.
+- docs/AI_HANDOVER_2026-12-13.md и docs/AI_SESSION_HANDOFF_2026-12-13.md направляют следующий агент к DEVELOPMENT_PROGRESS.md; docs/RELEASE_CONSOLIDATION_PLAN.md также ссылается на него.
+- Functional code HEAD остаётся 1fa16df5b6ab1e281fbabd1f1556bee1127fc0bf. На нём Build DeskNX 49097768278, experimental HOME backend PR 49097768280 и push 49097763845 прошли SUCCESS.
+- На docs-only HEAD df8958e2... три exact-head workflow runs были in progress: 49154602559, 49154602615, 49154596640. Следующий journal commit создаёт новый HEAD; его CI требуется перепроверить.
+- Functional source в этой операции не менялся. PR #90 остаётся OPEN/DRAFT, main напрямую не изменён.
+- Не завершено: все открытые P0/P1 пункты в разделах 3–4 остаются без изменений; в особенности generation-safe cache writer transactions в source/catalog.cpp, shutdown/cancellation остальных workers, production BackendMachine adapter, theme extraction, widget completion и физическая Switch acceptance.
+- Следующий инженерный шаг: P0-A — довести catalogue cache writers до generation-aware atomic commit/publish contract и добавить race/failure tests.
+
+---
 ### 2026-12-13 — Канонический progress log и синхронизация handoff-документов
 
 - PR / branch: PR #90, `runtime/backend-machine-idempotency-20261211`.
