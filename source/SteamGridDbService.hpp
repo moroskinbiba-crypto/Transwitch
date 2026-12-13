@@ -31,6 +31,9 @@ struct ServiceSnapshot {
     std::string previewPath;
     std::uint64_t previewStorageGeneration{0};
     std::shared_ptr<SDL_Surface> previewSurface;
+    std::string cachePreviewPath;
+    std::uint64_t cachePreviewStorageGeneration{0};
+    std::shared_ptr<SDL_Surface> cachePreviewSurface;
     SteamGridDbCache::TitleSnapshot cacheTitle;
     bool cacheSnapshotPending{false},cacheSnapshotReady{false};
     std::uint64_t cacheSnapshotRevision{0};
@@ -69,8 +72,6 @@ public:
     void cancelBrowsing();
     ServiceSnapshot snapshot() const;
     void shutdown();
-    SteamGridDbCache& cache(){return cache_;}
-    const SteamGridDbCache& cache()const{return cache_;}
 
 private:
     enum class JobType : unsigned char {
