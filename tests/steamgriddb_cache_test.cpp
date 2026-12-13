@@ -136,8 +136,8 @@ int main() {
     assert(cache.saveGameMapping(titleA,sgdbGameId,"Test Game",storage));
     assert(cache.mappedGameId(titleA,storage)==sgdbGameId);
     const std::string metadataJson=readFile(Cache::metadataPath(titleA));
-    assert(metadataJson.find('\\n')!=std::string::npos);
-    assert(metadataJson.find("\\\\n")==std::string::npos);
+    assert(metadataJson.find('\n')!=std::string::npos);
+    assert(metadataJson.find("\\n")==std::string::npos);
     StorageFixture staleMappingFixture;
     Storage staleMappingStorage=context(staleMappingFixture);
     ++staleMappingFixture.generation;
