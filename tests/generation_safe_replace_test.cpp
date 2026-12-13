@@ -9,6 +9,7 @@ namespace {
 struct FakeFileSystem {
     std::map<std::string,std::string> files;
     int renameCalls{0},failRenameCall{0},secondFailRenameCall{0};
+    int removeCalls{0};
 };
 int fakeStat(void* context,const char* path,struct stat* out) {
     auto& fs=*static_cast<FakeFileSystem*>(context);
@@ -18,6 +19,7 @@ int fakeStat(void* context,const char* path,struct stat* out) {
 }
 int fakeRemove(void* context,const char* path) {
     auto& fs=*static_cast<FakeFileSystem*>(context);
+    ++fs.removeCalls;
     if(fs.files.erase(path)==0){errno=ENOENT;return -1;}return 0;
 }
 int fakeRename(void* context,const char* from,const char* to) {
@@ -67,5 +69,40 @@ int main(){
     assert(!rollback.success&&rollback.replaceStatus==desknx::safeio::ReplaceStatus::RollbackFailed);
     assert(rollbackFs.files.find("cache.tsv")==rollbackFs.files.end()&&rollbackFs.files.at("cache.bak")=="old");
     assert(!rollbackControl.commitInFlight());
+
+    // Stale generations cannot remove even disposable preview files.
+    ControlPlane staleRemoveControl;staleRemoveControl.setMounted(true);
+    FakeFileSystem staleRemoveFs;staleRemoveFs.files["preview.tmp"]="old-preview";
+    auto staleRemove=removeFileForGeneration(staleRemoveControl,600,601,0,
+        "preview.tmp",operations(staleRemoveFs));
+    assert(staleRemove.beginStatus==CommitBeginStatus::StaleGeneration);
+    assert(!staleRemove.attempted&&!staleRemove.success);
+    assert(staleRemoveFs.removeCalls==0&&staleRemoveFs.files.count("preview.tmp")==1);
+
+    // Cleanup is idempotent when a preview has already disappeared.
+    ControlPlane removeControl;removeControl.setMounted(true);
+    FakeFileSystem removeFs;removeFs.files["preview.tmp"]="preview";
+    auto removed=removeFileForGeneration(removeControl,700,701,
+        removeControl.mountGeneration(),"preview.tmp",operations(removeFs));
+    assert(removed.attempted&&removed.success);
+    assert(removeFs.removeCalls==1&&removeFs.files.count("preview.tmp")==0);
+    auto alreadyGone=removeFileForGeneration(removeControl,702,703,
+        removeControl.mountGeneration(),"preview.tmp",operations(removeFs));
+    assert(alreadyGone.success&&removeFs.removeCalls==1);
+    assert(!removeControl.commitInFlight());
+
+    // An actual filesystem error fails closed and feeds retry backoff.
+    ControlPlane removeFailedControl;removeFailedControl.setMounted(true);
+    FakeFileSystem removeFailedFs;removeFailedFs.files["preview.tmp"]="preview";
+    removeFailedFs.failRenameCall=0;
+    auto removeFailedOps=operations(removeFailedFs);
+    removeFailedOps.removePath=[](void* context,const char*) {
+        (void)context;errno=EIO;return -1;
+    };
+    auto removeFailed=removeFileForGeneration(removeFailedControl,800,801,
+        removeFailedControl.mountGeneration(),"preview.tmp",removeFailedOps);
+    assert(!removeFailed.success&&removeFailed.finishStatus==CommitFinishStatus::Accepted);
+    assert(removeFailedControl.consecutiveFailures()==1&&removeFailedControl.retryPending());
+    assert(!removeFailedControl.commitInFlight());
     return 0;
 }
