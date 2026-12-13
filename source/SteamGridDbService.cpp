@@ -254,13 +254,23 @@ void SteamGridDbService::refreshCacheTitle(std::uint64_t titleId,
     const CacheStorageContext& storage) {
  if(!titleId||!storage.current())return;
  auto snapshot=cache_.inspectTitle(titleId,storage);
- if(!storage.current()||!mutex_)return;
+ std::string previewPath;
+ std::shared_ptr<SDL_Surface> previewSurface;
+ if(snapshot.hasAnyArtwork()&&!snapshot.selectedPath.empty()) {
+  previewPath=snapshot.selectedPath;
+  previewSurface=decodePreview(previewPath,storage);
+ }
+ const bool current=storage.current();
+ if(!current||!mutex_)return;
  SDL_LockMutex(mutex_);
  if(state_.titleId==titleId) {
   state_.cacheTitle=std::move(snapshot);
   state_.cacheSnapshotPending=false;
   state_.cacheSnapshotReady=true;
   state_.cacheSnapshotRevision=++cacheRequestRevision_;
+  state_.cachePreviewPath=std::move(previewPath);
+  state_.cachePreviewStorageGeneration=storage.generation;
+  state_.cachePreviewSurface=std::move(previewSurface);
   ++state_.revision;
  }
  SDL_UnlockMutex(mutex_);
