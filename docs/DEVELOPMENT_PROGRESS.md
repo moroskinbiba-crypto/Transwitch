@@ -92,11 +92,11 @@
 | #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; отдельная старая цепочка |
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
-| #90 | Backend lifecycle hardening + generation-safe catalogue persistence | `runtime/backend-machine-idempotency-20261211` / `bdf8a99fd2c5ac9d05ed51211b3752942704b7cf` | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
+| #90 | Backend lifecycle hardening + generation-safe catalogue persistence | `runtime/backend-machine-idempotency-20261211` / `241ded4455f124c420cddb1d1561380e341edb6f` (latest branch HEAD; code-bearing checkpoint `bdf8a99fd2c5ac9d05ed51211b3752942704b7cf`) | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
 
 Основная интеграционная цепочка остаётся **PR #88 → PR #89 → PR #90**. PR #86 по-прежнему отдельная старая цепочка: его Network/Controller widgets не считаются автоматически включёнными в #89/#90 и требуют отдельного reconciliation.
 
-Текущие числа по GitHub: PR #88 — 15 files / 30 commits; PR #89 — 34 files / 45 commits; PR #90 — 17 files / 56 commits. Все три открыты и остаются Draft. Ветви #88 и #89 не менялись в этой работе.
+Текущие числа по GitHub: PR #88 — 15 files / 30 commits; PR #89 — 34 files / 45 commits; PR #90 — 17 files / 58 commits. Все три открыты и остаются Draft. Ветви #88 и #89 не менялись в этой работе. После source checkpoint `bdf8a99...` в PR #90 добавлены только документационные коммиты: `73cc3e2678d2fc6f11b129596cf9b760602e8230` (обновлён этот журнал) и `241ded4455f124c420cddb1d1561380e341edb6f` (синхронизирован release consolidation plan).
 
 Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. После прежнего контрольного SHA `670876495a91cd62416fd0328a0b4c9568e60ac0` в `main` появились два документационных коммита `9cd88933e5e80bfc5ab64c4a4222e9e4295ee6b3` и `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` для release plan/backend event map. Это upstream-изменения только документации; текущая работа велась в stacked PR #90, `main` нами не изменялся.
 
@@ -104,19 +104,24 @@
 
 ## 1.2. CI на точном HEAD PR #90
 
-Точный проверяемый source HEAD: `bdf8a99fd2c5ac9d05ed51211b3752942704b7cf`. На момент записи три workflow для этого SHA ещё выполняются:
+Последний code-bearing HEAD: `bdf8a99fd2c5ac9d05ed51211b3752942704b7cf`. Текущий branch HEAD: `241ded4455f124c420cddb1d1561380e341edb6f`; два коммита после source checkpoint меняли только `DEVELOPMENT_PROGRESS.md` и `RELEASE_CONSOLIDATION_PLAN.md`.
 
-| Workflow | Run ID | Результат на момент проверки | Уже подтверждено |
-|---|---:|---|---|
-| Build DeskNX (pull_request) | `49170056871` | **IN_PROGRESS** | NRO scanner test — SUCCESS; generation-safe cache publication/rollback test — SUCCESS; остальные host/native steps ещё выполняются |
-| Build experimental DeskNX HOME backend (pull_request) | `49170056994` | **IN_PROGRESS** | NRO scanner test — SUCCESS; generation-safe cache publication/rollback test — SUCCESS; compatible libnx build выполняется |
-| Build experimental DeskNX HOME backend (push) | `49170050232` | **IN_PROGRESS** | NRO scanner test — SUCCESS; generation-safe cache publication/rollback test — SUCCESS; compatible libnx build выполняется |
+На текущем exact branch HEAD `241ded445...` новые workflow созданы, но ещё не завершились:
 
-На exact HEAD `bdf8a99...` проверены следующие факты:
-- Новый host test `generation_safe_replace_test.cpp` проходит в обоих HOME backend workflows и в DeskNX PR workflow.
-- NRO scanner regression test также прошёл в трёх workflow.
-- В текущих job snapshots ошибок не было; итоговые conclusion native NRO, HOME applet, Atmosphère/libnx и qlaunch ещё нельзя объявлять успешными, пока workflow не завершились.
-- Предыдущие промежуточные HEAD имели исправленные ошибки CI: неверный include path SafeReplace, затем недостающий include path в test command, затем неквалифицированный namespace `safeio`. Все три устранены до текущего HEAD. Старые failed runs не переносить на текущий SHA.
+| Workflow | Run ID | Результат на момент проверки |
+|---|---:|---|
+| Build DeskNX (pull_request) | `49170350035` | **QUEUED** |
+| Build experimental DeskNX HOME backend (pull_request) | `49170350022` | **QUEUED** |
+| Build experimental DeskNX HOME backend (push) | `49170345107` | **PENDING** |
+
+На code-bearing HEAD `bdf8a99...` предыдущие exact-SHA runs дали следующие результаты:
+- Build DeskNX PR `49170056871`: **IN_PROGRESS** на момент последней полной проверки; NRO scanner и новый generation-safe cache test уже SUCCESS.
+- Experimental HOME backend PR `49170056994`: **IN_PROGRESS**, затем отменён новым commit; scanner и generation-safe cache test уже SUCCESS, compatible libnx build начинался.
+- Experimental HOME backend push `49170050232`: **IN_PROGRESS**, затем отменён новым commit; scanner и generation-safe cache test уже SUCCESS, compatible libnx build начинался.
+
+Это подтверждает прохождение двух релевантных host test steps на code-bearing HEAD, но **не** подтверждает завершение полного native NRO/HOME/qlaunch workflow. Для текущего branch HEAD `241ded...` окончательный exact-head CI ещё ожидает выполнения.
+
+Предыдущие промежуточные HEAD имели исправленные ошибки CI: неверный include path SafeReplace, затем недостающий include path в test command, затем неквалифицированный namespace `safeio`. Все три исправлены до code-bearing HEAD `bdf8a99...`; старые failed runs не переносить на него.
 
 CI не доказывает установку/работу экспериментального system bundle или проверку на физическом Nintendo Switch.
 
@@ -505,6 +510,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - PR / branch: PR #90, `runtime/backend-machine-idempotency-20261211`; open/draft, base PR #89.
 - Previous HEAD перед серией: `aea1e98bea8797e8961187107e72069ae0fd2d39`.
 - New source HEAD на момент этой записи: `bdf8a99fd2c5ac9d05ed51211b3752942704b7cf`.
+- Документационные follow-up commits в этой же ветке: `73cc3e2678d2fc6f11b129596cf9b760602e8230` (этот журнал) и `241ded4455f124c420cddb1d1561380e341edb6f` (release plan); текущий branch HEAD после них — `241ded4455f124c420cddb1d1561380e341edb6f`.
 - Изменено: добавлен `include/desknx/GenerationSafeReplace.hpp`; обновлены `source/catalog.hpp`, `source/catalog.cpp`, `source/main.cpp`; добавлен `tests/generation_safe_replace_test.cpp`; в обоих native/backend workflows добавлен отдельный host-test step.
 - Реализовано: все catalogue cache writers (catalogue, game names/timestamps, NRO metadata/directory manifests, icons) используют generation callback и scan-specific temp paths; final replace/backup/rollback выполняется при удерживаемом `storageCommitMutex` и проверке ControlPlane lease. Удалены unguarded corrupt-icon unlink paths. Catalogue logger переведён на central async diagnostics writer. Cache readers получили bounded cancellation с шагом 64 записи, включая offline stale-cache fallback.
 - Тесты: `generation_safe_replace_test.cpp` проверяет stale rejection до rename, success/backup, backup cleanup, failed publish + rollback, rollback failure с recoverable backup. На exact HEAD `bdf8a99...` test шаг SUCCESS: Build DeskNX PR run `49170056871`; experimental HOME backend PR run `49170056994`; experimental HOME backend push run `49170050232`. NRO scanner test также SUCCESS в этих же трёх runs.
