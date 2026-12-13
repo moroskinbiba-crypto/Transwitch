@@ -303,6 +303,7 @@ AuxiliarySaveOutcome auxiliarySaveOutcome{};
 
 bool enqueueLayoutSave(bool markerOnly=false);
 void pumpAuxiliarySaves(bool waitForCompletion=false);
+desknx::steamgriddb::CacheStorageContext steamGridDbStorageContext();
 void drainAuxiliarySaves();
 void pumpAsyncLayoutSaver(bool waitForCompletion=false);
 void drainAsyncLayoutSaver();
@@ -11387,6 +11388,7 @@ int main(int,char**) {
 #endif
     IMG_Init(IMG_INIT_JPG|IMG_INIT_PNG);
     gWorkspaceBackgroundCache.setRenderer(renderer);
+    gIconCache.setSteamGridDbStorageContextProvider(&steamGridDbStorageContext);
     gIconCache.setRenderer(renderer);
     // The nine authored SVG controls are parsed/rasterized once at startup;
     // thereafter they are ordinary cached SDL textures with no per-frame work.
