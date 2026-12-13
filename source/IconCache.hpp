@@ -124,6 +124,12 @@ public:
             imageDimensionsWithinLimit(path);
     }
 
+    using StorageContextProvider =
+        desknx::steamgriddb::CacheStorageContext (*)();
+    void setSteamGridDbStorageContextProvider(StorageContextProvider provider) {
+        steamGridStorageContextProvider_=provider;
+    }
+
     void setRenderer(SDL_Renderer* renderer) {
         renderer_ = renderer;
         if (renderer_ && !ensureWorker())
@@ -379,6 +385,7 @@ private:
         std::string key;
         std::string customDirectory;
         std::string gameOverrideDirectory;
+        desknx::steamgriddb::CacheStorageContext steamGridStorage{};
         std::uint64_t generation{0};
         std::uint64_t keyGeneration{0};
         std::uint64_t prefetchGeneration{0};
@@ -549,6 +556,9 @@ private:
         request.key = key;
         request.customDirectory = customIconPackDir_;
         request.gameOverrideDirectory = gameIconOverridesDir_;
+        if(tile.kind==desknx::model::Kind::Game&&
+           desknx::model::isTitleId(tile.data)&&steamGridStorageContextProvider_)
+            request.steamGridStorage=steamGridStorageContextProvider_();
         request.priority = priority;
         request.prefetched = prefetched;
 
@@ -558,6 +568,9 @@ private:
         const auto queued = std::find_if(requests_.begin(), requests_.end(),
             [&](const Request& item) { return item.key == key; });
         if (queued != requests_.end()) {
+            // Refresh the mount capability even when the duplicate only
+            // promotes an existing request; stale-generation reads fail closed.
+            queued->steamGridStorage=request.steamGridStorage;
             if (priority > queued->priority || (!prefetched && queued->prefetched)) {
                 Request promoted = std::move(*queued);
                 requests_.erase(queued);
@@ -623,14 +636,15 @@ private:
         const std::string customPath=customPathFor(request.kind,request.data,
             request.customDirectory,std::string{});
 
-        auto artworkReadLock=desknx::steamgriddb::SteamGridDbCache::tryLockArtworkRead();
         std::string steamGridPath;
-        if(artworkReadLock.owns_lock()&&request.kind==desknx::model::Kind::Game&&desknx::model::isTitleId(request.data)){
+        if(request.steamGridStorage.valid()&&request.kind==desknx::model::Kind::Game&&
+           desknx::model::isTitleId(request.data)&&request.steamGridStorage.current()) {
             char* end=nullptr;
             const unsigned long long id=std::strtoull(request.data.c_str(),&end,16);
-            if(end==request.data.c_str()+request.data.size()&&id){
+            if(end==request.data.c_str()+request.data.size()&&id) {
                 desknx::steamgriddb::SteamGridDbCache cache;
-                steamGridPath=cache.selectedPath(static_cast<std::uint64_t>(id));
+                steamGridPath=cache.selectedPath(static_cast<std::uint64_t>(id),
+                    request.steamGridStorage);
             }
         }
 
@@ -696,7 +710,13 @@ private:
         // This decoder has read authority, not cache-delete authority. A
         // failed/corrupt image falls through to the next source; cleanup belongs
         // to the generation-aware cache owner, never to this worker.
-        if(artworkReadLock.owns_lock()&&tryLoad(steamGridPath,false))return result;
+        if(!steamGridPath.empty()) {
+            // Hold the artwork read lease across stat/open/decode so a clear,
+            // replacement, or prune cannot race the selected cover file.
+            auto artworkReadLock=desknx::steamgriddb::SteamGridDbCache::tryLockArtworkRead();
+            if(artworkReadLock.owns_lock()&&request.steamGridStorage.current()&&
+               tryLoad(steamGridPath,false))return result;
+        }
         if(tryLoad(gameOverridePath,true))return result;
         if(tryLoad(customPath,true))return result;
         (void)tryLoad(defaultPath,false);
@@ -1122,6 +1142,7 @@ private:
 
     std::string customIconPackDir_;
     std::string gameIconOverridesDir_;
+    StorageContextProvider steamGridStorageContextProvider_{nullptr};
     std::unordered_map<std::string, Uint32> failedUntil_;
     // The cooldown is read/written only on the render thread.
     std::unordered_map<std::string, Uint32> requestRetryAt_;
