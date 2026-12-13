@@ -177,6 +177,12 @@ int SteamGridDbService::workerLoop(){
    (void)cache_.prune(j.maximumCacheBytes,j.installedTitleIds);
    continue;
   }
+  if(j.type==JobType::CleanupPreview) {
+   if(j.removePreviewCallback&&!j.previewPath.empty())
+    (void)j.removePreviewCallback(j.expectedStorageGeneration,
+      j.previewPath.c_str(),j.removePreviewContext);
+   continue;
+  }
   if(!networkReady_)networkReady_=desknx::network::acquire();
   if(!networkReady_){publishError(j.revision,"Network service unavailable; check Wi-Fi");continue;}
   NetworkCancelContext cancelContext{this,j.revision};
