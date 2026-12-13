@@ -92,11 +92,11 @@
 | #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; отдельная старая цепочка |
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
-| #90 | Backend lifecycle hardening + generation-safe catalogue persistence | `runtime/backend-machine-idempotency-20261211` / `241ded4455f124c420cddb1d1561380e341edb6f` (latest branch HEAD; code-bearing checkpoint `bdf8a99fd2c5ac9d05ed51211b3752942704b7cf`) | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
+| #90 | Backend lifecycle hardening + generation-safe catalogue + preview cleanup | `runtime/backend-machine-idempotency-20261211` / `33bfe61d4dca671e02863515d2755a508b91f403` (code-bearing HEAD) | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
 
 Основная интеграционная цепочка остаётся **PR #88 → PR #89 → PR #90**. PR #86 по-прежнему отдельная старая цепочка: его Network/Controller widgets не считаются автоматически включёнными в #89/#90 и требуют отдельного reconciliation.
 
-Текущие числа по GitHub: PR #88 — 15 files / 30 commits; PR #89 — 34 files / 45 commits; PR #90 — 17 files / 58 commits. Все три открыты и остаются Draft. Ветви #88 и #89 не менялись в этой работе. После source checkpoint `bdf8a99...` в PR #90 добавлены только документационные коммиты: `73cc3e2678d2fc6f11b129596cf9b760602e8230` (обновлён этот журнал) и `241ded4455f124c420cddb1d1561380e341edb6f` (синхронизирован release consolidation plan).
+Текущие числа по GitHub после изменений: PR #88 — 15 files / 30 commits; PR #89 — 34 files / 45 commits; PR #90 — 20 files / 69 commits. Все три открыты и остаются Draft. Ветви #88 и #89 не менялись. В PR #90 source checkpoint `33bfe61d4dca671e02863515d2755a508b91f403` включает generation-safe catalogue persistence, catalogue shutdown cancellation, read-only IconCache failure handling и generation-guarded SteamGridDB preview cleanup. main в этой работе не изменялся.
 
 Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. После прежнего контрольного SHA `670876495a91cd62416fd0328a0b4c9568e60ac0` в `main` появились два документационных коммита `9cd88933e5e80bfc5ab64c4a4222e9e4295ee6b3` и `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` для release plan/backend event map. Это upstream-изменения только документации; текущая работа велась в stacked PR #90, `main` нами не изменялся.
 
@@ -104,24 +104,17 @@
 
 ## 1.2. CI на точном HEAD PR #90
 
-Последний code-bearing HEAD: `bdf8a99fd2c5ac9d05ed51211b3752942704b7cf`. Текущий branch HEAD: `241ded4455f124c420cddb1d1561380e341edb6f`; два коммита после source checkpoint меняли только `DEVELOPMENT_PROGRESS.md` и `RELEASE_CONSOLIDATION_PLAN.md`.
-
-На текущем exact branch HEAD `241ded445...` новые workflow созданы, но ещё не завершились:
+Точный текущий code-bearing HEAD: `33bfe61d4dca671e02863515d2755a508b91f403`. Последние workflow именно на этом SHA:
 
 | Workflow | Run ID | Результат на момент проверки |
 |---|---:|---|
-| Build DeskNX (pull_request) | `49170350035` | **QUEUED** |
-| Build experimental DeskNX HOME backend (pull_request) | `49170350022` | **QUEUED** |
-| Build experimental DeskNX HOME backend (push) | `49170345107` | **PENDING** |
+| Build DeskNX (pull_request) | `49171324715` | **IN_PROGRESS** |
+| Build experimental DeskNX HOME backend (pull_request) | `49171324733` | **IN_PROGRESS** |
+| Build experimental DeskNX HOME backend (push) | `49171319462` | **IN_PROGRESS** |
 
-На code-bearing HEAD `bdf8a99...` предыдущие exact-SHA runs дали следующие результаты:
-- Build DeskNX PR `49170056871`: **IN_PROGRESS** на момент последней полной проверки; NRO scanner и новый generation-safe cache test уже SUCCESS.
-- Experimental HOME backend PR `49170056994`: **IN_PROGRESS**, затем отменён новым commit; scanner и generation-safe cache test уже SUCCESS, compatible libnx build начинался.
-- Experimental HOME backend push `49170050232`: **IN_PROGRESS**, затем отменён новым commit; scanner и generation-safe cache test уже SUCCESS, compatible libnx build начинался.
+На момент последней проверки все три job ещё находились на инициализации контейнеров; NRO scanner test, generation-safe replacement/removal test, NRO/HOME/qlaunch build steps имели статус Pending. Failures на этом SHA не наблюдалось, но ни один workflow ещё не закончен. Не переносить SUCCESS отдельных тестов с предыдущих SHA на текущий.
 
-Это подтверждает прохождение двух релевантных host test steps на code-bearing HEAD, но **не** подтверждает завершение полного native NRO/HOME/qlaunch workflow. Для текущего branch HEAD `241ded...` окончательный exact-head CI ещё ожидает выполнения.
-
-Предыдущие промежуточные HEAD имели исправленные ошибки CI: неверный include path SafeReplace, затем недостающий include path в test command, затем неквалифицированный namespace `safeio`. Все три исправлены до code-bearing HEAD `bdf8a99...`; старые failed runs не переносить на него.
+На предыдущем code-bearing HEAD `bdf8a99...` host tests NRO scanner и generation-safe replacement уже прошли, но полные workflow были отменены последующими коммитами до завершения libnx/native stages. Это не является полным CI success.
 
 CI не доказывает установку/работу экспериментального system bundle или проверку на физическом Nintendo Switch.
 
@@ -305,6 +298,29 @@ Host test `generation_safe_replace_test.cpp` проверяет:
 
 ---
 
+## 2.7. Worker shutdown и безопасная очистка SteamGridDB preview — 2026-12-14
+
+Файлы:
+- source/main.cpp;
+- source/IconCache.hpp;
+- source/SteamGridDbService.hpp и source/SteamGridDbService.cpp;
+- include/desknx/GenerationSafeReplace.hpp;
+- tests/generation_safe_replace_test.cpp.
+
+Исправлено:
+1. Каталоговый worker получил отдельный catalogueStop. Shutdown ставит его до закрытия NS/account services; cancellation predicate проверяется на bounded checkpoints; прогресс/final snapshot больше не публикуются после начала shutdown. Worker join остаётся до catalog::ShutdownServices().
+2. IconCache decoder стал read-only: ошибочный/повреждённый image больше не удаляется из файла непосредственно из reader/decode worker. Он возвращает failure/fallback; cache cleanup должен быть отдельной mutation operation.
+3. steamGridDbDestroyPreview() больше не вызывает std::remove из UI/render/input path. Он захватывает SD mount generation и ставит preview cleanup job в SteamGridDB worker.
+4. Финальное удаление preview-файла выполняется callback-ом через removeFileForGeneration под storageCommitMutex и ControlPlane generation lease. Удаление idempotent: уже отсутствующий файл считается успешной очисткой; stale generation не начинает delete.
+5. SteamGridDB service сохраняет только generation-guarded preview cleanup jobs при shutdown и исполняет их после join worker-а. Удалён старый shutdown sweep, который без generation ownership обходил cache directory и удалял произвольные preview files.
+6. В host test добавлены stale-generation delete rejection, successful/idempotent removal и injected remove failure/backoff.
+
+Важная граница:
+- Это исправляет lifecycle только для временных .preview-*.tmp файлов, которые принадлежат конкретному picker preview. Оно не делает всю SteamGridDB cache транзакционной.
+- SteamGridDbCache всё ещё содержит прямые metadata/artwork temp writes + rename, clear/remove и prune/remove_all; network worker jobs пока не несут общий storage generation везде. Это следующий P0-B этап.
+- Orphan preview/download temp files, оставшиеся после аварийного завершения/старых версий, намеренно не удаляются без отдельного generation-aware maintenance pass.
+- Нет аппаратной проверки на физическом Switch.
+
 # 3. ЧТО ЕЩЁ НЕ ЗАВЕРШЕНО
 
 Здесь перечислено то, что нельзя выдавать за готовое. Статус обновляй по мере реальной реализации.
@@ -313,21 +329,19 @@ Host test `generation_safe_replace_test.cpp` проверяет:
 
 **Сделано в PR #90:**
 - async persistence generation checks и generation-aware publication catalogue/workspace/auxiliary snapshots;
-- catalogue scan generation, bounded NRO traversal cancellation и stale snapshot rejection;
-- все catalogue cache writers теперь идут через общий generation-aware replacement callback: catalogue snapshot, game-name/timestamp caches, NRO metadata/directory manifests и Game/Homebrew icons;
-- каждый scan использует отдельные temp path, содержащие mount generation и scan sequence;
-- generation lease охватывает проверку generation + SafeReplace rename/rollback, пока удерживается `storageCommitMutex`;
-- catalogue cache readers имеют bounded cancellation checkpoints каждые 64 lines/entries, включая offline stale-cache fallback;
-- corrupt cache icons не удаляются напрямую из scan path; replacement идёт через guarded writer.
+- catalogue scan generation, bounded NRO traversal/cache-read cancellation и stale snapshot rejection;
+- catalogue cache writers (catalogue, game names/timestamps, NRO metadata/directory manifests, Games/Homebrew icons) публикуются через один generation-aware replacement callback и unique generation+scan-sequence temp paths;
+- generation lease охватывает final SafeReplace rename/backup/rollback под storageCommitMutex;
+- catalogueStop cooperatively cancels scan при orderly shutdown до закрытия NS/account services; bounded worker joins остаются частью shutdown order;
+- IconCache decoder больше не удаляет corrupt files из read/decode worker;
+- SteamGridDB picker preview delete переведён с UI/render thread на worker queue и generation-guarded remove callback. Shutdown сохраняет и дренирует только эти owned cleanup jobs.
 
 **Остаётся:**
-- generation-aware prepare/open для temp files и отдельная защита идемпотентных `mkdir` в `EnsureCacheDirectories()`; сейчас temp writes выполняются вне mount lock, а stale generation блокируется на final publish. Это соответствует текущему fail-closed no-auto-remount режиму, но не должно считаться достаточным для будущего auto-remount;
-- провести отдельный audit всех SD read/write операций, backup/temp cleanup и ошибочных/частичных read paths;
-- не все Horizon NS calls можно прервать мгновенно; измерить worst-case latency и дождаться завершения корректно;
-- Artwork/SteamGridDB workers: cancellation, stale completion, generation/revision ownership;
-- font asset/file loading and cache worker lifecycle;
-- widget provider snapshots: discard stale completion после удаления/переноса widget, изменения workspace/config или SD;
-- Nextendo/network worker shutdown и порядок join всех workers;
+- SteamGridDB full storage contract: SteamGridDbCache всё ещё имеет direct metadata/artwork temp writes + rename, clear/remove, prune/remove_all; service/network jobs пока не несут единый SD generation и cancellation context на всех путях;
+- generation-aware prepare/open для catalogue temp files и отдельная защита идемпотентных mkdir в EnsureCacheDirectories(); current final publish защищён, но temp writes вне mount lock не дают права на будущий auto-remount;
+- orphan preview/download temp files требуют отдельного generation-aware maintenance pass; они не удаляются небезопасным sweep при shutdown;
+- проверить stale completion и bounded cancellation в IconCache/WorkspaceBackgroundCache, font custom-load worker, widget providers и Nextendo/network; проверить shutdown join/quiescence и worst-case in-flight Horizon call latency;
+- не все Horizon NS calls можно прервать мгновенно; проверять cancellation сразу после завершения таких calls;
 - общий shutdown barrier: stop accepting work → cancel → bounded join/quiescence → destroy services/mutexes;
 - SD remove/reinsert/remount: auto-remount не разрешать, пока каждый SD worker не имеет согласованного cancellation/quiesce contract.
 
@@ -426,14 +440,42 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 ## P0-B. Завершить cancellation и shutdown остальных workers
 
-1. Инвентаризировать threads/jobs: catalogue, storage stats, launcher settings, workspace save, auxiliary persistence, artwork/SteamGridDB, fonts, Nextendo/network, widget providers.
-2. Для каждого описать owner, cancellation predicate, revision/generation, completion publication guard, timeout/retry, shutdown join.
-3. Не добавлять бесконечные loops/callbacks. Cancellation bounded и проверяется с ограниченным шагом.
-4. Для UI-bound result использовать revision tokens, чтобы старый результат не перезаписывал новый config/widget/workspace.
-5. Ввести shutdown ordering, доказать отсутствие use-after-destroy mutex/service.
-6. Не вводить auto-remount до полного worker inventory и quiescence.
+**Уже закрытые узкие дефекты:**
+- catalogue scan отменяется при orderly shutdown и joined до catalog::ShutdownServices();
+- IconCache read/decode worker не делает unguarded delete повреждённых файлов;
+- UI/render path только ставит transient SteamGridDB preview cleanup job; actual delete проходит через generation lease под storageCommitMutex;
+- queued preview cleanup не теряется при service shutdown: service joins active worker, затем исполняет сохранённые cleanup callbacks.
 
-**Критерий выхода:** каждый worker либо разделяет безопасную cancel/quiesce модель, либо документированно не касается SD и имеет другой lifecycle contract. Shutdown tests и Switch tests проходят.
+**Дальнейшие задачи — по порядку:**
+
+1. **SteamGridDB cache transaction boundary (следующий P0-B подэтап).**
+   - Ввести общий storage context для service jobs: expected SD generation + revision + cancellation predicate.
+   - Протащить этот context от search/loadAssets/selectAsset/applySelected/pruneCache до worker; network transfer должен прерываться при revision или generation mismatch.
+   - Обернуть все persistent mutation APIs SteamGridDbCache: writeMeta, artwork temp+replace, game mapping, activate/restore, clear, prune/remove_all и directory creation. Final replace/delete должен происходить под shared mount lock + ControlPlane lease; unique temp paths включают generation/job sequence.
+   - Не удалять .download.tmp, .preview-* и backup files из stale worker без generation callback.
+   - Добавить host fault-injection tests для stale worker, write/rename/rollback/remove/prune failures и повторной операции после recovery.
+
+2. **Font / icon / background asset workers.**
+   - Font custom-load: 16 MiB bounded read/chunking есть, но нет cancellation token для SD generation/config revision; протащить revision + generation, discard stale completion и join до TTF/SDL teardown.
+   - IconCache и WorkspaceBackgroundCache: сохранить read-only worker contract; не делать destructive cleanup в decoder; проверять stale request/result generation до texture publication, все texture uploads остаются на render thread.
+   - Для одного in-flight IMG_Load/SDL decode отмена возможна только до/после вызова; bounded size limit и worker join обязательны.
+
+3. **Widgets / Nextendo / telemetry.**
+   - Каждый provider получает immutable input snapshot/revision и обязан discard result после изменения widget/workspace/config/catalogue/SD generation.
+   - Nextendo: отдельно проверить cancellation long network request, cache read/publish и network teardown after join.
+   - SystemTelemetry: join уже есть; измерить максимальную задержку активного Horizon call после stop request.
+
+4. **Global shutdown barrier.**
+   - Перекрыть admission новых jobs;
+   - отменить network/SD workers;
+   - сохранить обязательные persistence jobs либо явно отклонить их до destruction;
+   - join всех threads;
+   - после quiescence закрывать Horizon services, SDL resources, mutexes и SD device.
+   - Добавить host policy tests где возможны; на Switch записать removal/sleep/exit order and timings.
+
+5. Не вводить auto-remount до прохождения всех пунктов выше и отдельной hardware matrix.
+
+**Критерий выхода:** каждый worker имеет owner, cancellation contract, generation/revision guard, completion discard, bounded shutdown/join и failure tests; никаких SD mutations из render/input path. Физические SD removal/reinsert, sleep/wake и normal-exit checks проходят на Switch.
 
 ## P0-C. Backend adapter contract и parity (без ранней миграции)
 
@@ -504,6 +546,21 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
 
 Новые записи добавляй **в начало этого раздела**, сразу после заголовка. Старые записи не удаляй.
+
+### 2026-12-14 — Worker shutdown и безопасная очистка SteamGridDB preview
+
+- PR / branch: PR #90, runtime/backend-machine-idempotency-20261211, OPEN/DRAFT, base PR #89.
+- Previous code HEAD: f84b8e278411db8aeced6f00ce987a7dcaed1930.
+- New code HEAD: 33bfe61d4dca671e02863515d2755a508b91f403.
+- Изменено: source/main.cpp, source/IconCache.hpp, source/SteamGridDbService.hpp/.cpp, include/desknx/GenerationSafeReplace.hpp, tests/generation_safe_replace_test.cpp.
+- Исправлено: catalogue worker cancellation при orderly shutdown; decoder IconCache не удаляет файлы на ошибке чтения; SteamGridDB preview cleanup moved off render/input path; cleanup job carries expected SD generation, удаление защищено ControlPlane lease под storage lock; queued cleanup jobs сохраняются и исполняются после worker join, вместо небезопасного shutdown directory sweep.
+- Regression tests: stale-generation remove rejected before filesystem mutation; successful removal; idempotent ENOENT; injected remove failure enters ControlPlane backoff. В обоих build workflows этот test уже подключён как host test step.
+- CI exact code HEAD 33bfe61...: Build DeskNX PR 49171324715, HOME backend PR 49171324733, HOME backend push 49171319462 — все IN_PROGRESS на момент записи; job ещё инициализировала контейнеры, relevant host tests и native build steps были pending. Ошибок на этом HEAD пока не наблюдалось; green не заявлять.
+- Частично / не завершено: SteamGridDB persistent metadata/artwork cache mutations, clear/prune/remove_all и network jobs всё ещё требуют полной storage-generation transaction contract. Orphan temp files не удаляются без отдельного generation-aware maintenance pass. Font/WorkspaceBackground/IconCache/Widgets/Nextendo/Telemetry worker inventory ещё требует полного audit.
+- Риски / блокеры: нет аппаратной проверки; no-auto-remount остаётся обязательным; SafeReplace/delete helpers не заявляют новый fsync durability barrier; производственная qlaunch state owner не менялась.
+- Следующий шаг: P0-B1 — общий generation/revision/cancellation context для SteamGridDB jobs и транзакционные APIs для cache write/remove/prune, начиная с metadata/artwork writer и затем clear/prune.
+
+---
 
 ### 2026-12-14 — Generation-safe catalogue cache publication и bounded cache-reader cancellation
 
