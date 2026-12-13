@@ -19,6 +19,7 @@ struct StorageFixture {
     std::uint64_t generation{1};
     std::string failReplaceDestination;
     bool failTreeRemoval{false};
+    bool failRestore{false};
 };
 
 bool current(std::uint64_t generation,void* context) {
@@ -76,7 +77,8 @@ bool removeTree(std::uint64_t generation,const char* path,void* context) {
 }
 bool restoreBackup(std::uint64_t generation,const char* destination,const char* backup,
     void* context) {
-    if(!current(generation,context)||!destination||!backup)return false;
+    auto& fixture=*static_cast<StorageFixture*>(context);
+    if(!current(generation,context)||!destination||!backup||fixture.failRestore)return false;
     std::error_code error;
     if(!fs::exists(backup,error)||error)return false;
     if(fs::exists(destination,error)) {
@@ -110,6 +112,7 @@ int main() {
     const std::uint64_t titleA=0x0100000000001000ull;
     const std::uint64_t titleB=0x0100000000002000ull;
     const std::uint64_t titleC=0x0100000000003000ull;
+    const std::uint64_t titleD=0x0100000000004000ull;
     const std::uint64_t sgdbGameId=98765;
     const std::string gridSource="/tmp/desknx-sgdb-grid.bin";
     const std::string heroSource="/tmp/desknx-sgdb-hero.bin";
@@ -156,6 +159,21 @@ int main() {
         heroSource,sgdbGameId+2,445,"Rollback Game",storage,true));
     assert(readFile(titleCGrid)=="grid-artwork-test");
     fixture.failReplaceDestination.clear();
+
+    // If metadata publication and the compensating restore both fail, the
+    // previous artwork remains in the backup rather than being discarded.
+    assert(cache.saveArtworkFromFile(titleD,Cache::ArtworkKind::Grid,
+        gridSource,sgdbGameId+3,555,"Recoverable Game",storage,true));
+    const auto titleDGrid=Cache::gridPath(titleD);
+    const auto titleDBackup=titleDGrid+".bak";
+    fixture.failReplaceDestination=Cache::metadataPath(titleD);
+    fixture.failRestore=true;
+    assert(!cache.saveArtworkFromFile(titleD,Cache::ArtworkKind::Grid,
+        heroSource,sgdbGameId+3,556,"Recoverable Game",storage,true));
+    assert(readFile(titleDGrid)=="replacement-artwork");
+    assert(readFile(titleDBackup)=="grid-artwork-test");
+    fixture.failReplaceDestination.clear();
+    fixture.failRestore=false;
 
     assert(cache.saveGameMapping(titleB,sgdbGameId+1,"Unused Game",storage));
     assert(cache.saveArtworkFromFile(titleB,Cache::ArtworkKind::Grid,
