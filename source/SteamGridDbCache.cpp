@@ -82,12 +82,12 @@ bool writeMeta(const std::string& path,const Meta& m,const CacheStorageContext& 
  {
   std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
   std::ofstream f(tmp,std::ios::binary|std::ios::trunc);if(!f)return false;
-  f<<"{\\n  \\"titleId\\": "<<m.titleId<<",\\n  \\"gameId\\": "<<m.gameId
-   <<",\\n  \\"gameName\\": \\""<<escape(m.gameName)<<"\\",\\n  \\"active\\": \\""<<m.active<<"\\",\\n"
-   <<"  \\"hero\\": "<<(m.hero?"true":"false")<<",\\n  \\"grid\\": "<<(m.grid?"true":"false")
-   <<",\\n  \\"logo\\": "<<(m.logo?"true":"false")<<",\\n  \\"icon\\": "<<(m.icon?"true":"false")<<",\\n"
-   <<"  \\"heroId\\": "<<m.heroId<<",\\n  \\"gridId\\": "<<m.gridId<<",\\n  \\"logoId\\": "<<m.logoId
-   <<",\\n  \\"iconId\\": "<<m.iconId<<",\\n  \\"lastAccess\\": "<<m.lastAccess<<"\\n}\\n";
+  f<<"{\n  \\"titleId\\": "<<m.titleId<<",\n  \\"gameId\\": "<<m.gameId
+   <<",\n  \\"gameName\\": \\""<<escape(m.gameName)<<"\\",\n  \\"active\\": \\""<<m.active<<"\\",\n"
+   <<"  \\"hero\\": "<<(m.hero?"true":"false")<<",\n  \\"grid\\": "<<(m.grid?"true":"false")
+   <<",\n  \\"logo\\": "<<(m.logo?"true":"false")<<",\n  \\"icon\\": "<<(m.icon?"true":"false")<<",\n"
+   <<"  \\"heroId\\": "<<m.heroId<<",\n  \\"gridId\\": "<<m.gridId<<",\n  \\"logoId\\": "<<m.logoId
+   <<",\n  \\"iconId\\": "<<m.iconId<<",\n  \\"lastAccess\\": "<<m.lastAccess<<"\n}\n";
   f.flush();const bool ok=f.good();f.close();
   if(!ok){(void)cleanupStaged(tmp,storage);return false;}
  }
