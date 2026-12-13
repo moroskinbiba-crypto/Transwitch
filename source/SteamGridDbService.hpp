@@ -5,6 +5,7 @@
 #include <SDL2/SDL.h>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,10 @@ struct ServiceSnapshot {
     int selectedAsset{0},previewAsset{-1};
     std::string previewPath;
     std::uint64_t previewStorageGeneration{0};
+    std::shared_ptr<SDL_Surface> previewSurface;
+    SteamGridDbCache::TitleSnapshot cacheTitle;
+    bool cacheSnapshotPending{false},cacheSnapshotReady{false};
+    std::uint64_t cacheSnapshotRevision{0};
     bool previewApplied{false},fullResolutionApplied{false};
     bool cacheMutationPending{false},cacheMutationSucceeded{false};
     std::uint64_t cacheMutationRevision{0};
@@ -45,6 +50,8 @@ public:
     bool loadAssets(std::uint64_t titleId,std::uint64_t gameId,const std::string& title,
                     const std::string& gameName,ArtworkKind kind,const std::string& apiKey,
                     const CacheStorageContext& storage);
+    bool inspectCache(std::uint64_t titleId,const CacheStorageContext& storage,
+                      bool useSelectedKind=true,ArtworkKind kind=ArtworkKind::Grid);
     bool selectAsset(int index);
     bool applySelected();
     bool pruneCache(std::uint64_t maximumBytes,
@@ -67,7 +74,7 @@ public:
 
 private:
     enum class JobType : unsigned char {
-        Search,Assets,Preview,Apply,Cleanup,CleanupPreview,ActivateCached,RestoreSystem
+        Search,Assets,Preview,Apply,Cleanup,CleanupPreview,ActivateCached,RestoreSystem,InspectCache
     };
     struct Job {
         JobType type{JobType::Search};
@@ -77,6 +84,8 @@ private:
         std::string title,gameName,apiKey,previewPath;
         std::vector<std::uint64_t> installedTitleIds;
         std::uint64_t maximumCacheBytes{0};
+        std::uint64_t cacheRequestRevision{0};
+        bool useSelectedPreviewKind{true};
         CacheStorageContext storage{};
         std::uint64_t expectedStorageGeneration{0};
         RemovePreviewCallback removePreviewCallback{nullptr};
@@ -98,7 +107,13 @@ private:
     int workerLoop();
     void publishError(std::uint64_t revision,const std::string& message);
     bool publishPreview(std::uint64_t revision,int index,const std::string& path,
-                        std::uint64_t storageGeneration);
+                        std::uint64_t storageGeneration,
+                        std::shared_ptr<SDL_Surface> surface);
+    std::shared_ptr<SDL_Surface> decodePreview(const std::string& path,
+                        const CacheStorageContext& storage)const;
+    void publishCacheSnapshot(const Job& job,SteamGridDbCache::TitleSnapshot snapshot,
+                        const std::string& previewPath,
+                        std::shared_ptr<SDL_Surface> surface);
     std::string previewPath(std::uint64_t titleId,std::uint64_t assetId,
                             std::uint64_t generation,std::uint64_t revision) const;
 
@@ -111,7 +126,7 @@ private:
     std::deque<Job> jobs_;
     ServiceSnapshot state_;
     CacheStorageContext activeStorage_{};
-    std::uint64_t cacheMutationRevision_{0};
+    std::uint64_t cacheMutationRevision_{0},cacheRequestRevision_{0};
     SteamGridDbCache cache_;
 };
 
