@@ -488,7 +488,8 @@ void SteamGridDbService::shutdown(){
        job.previewPath.c_str(),job.removePreviewContext);
  for(const auto& job:pendingCacheMutations) {
   const bool succeeded=job.type==JobType::ActivateCached
-      ?cache_.activateCachedArtwork(job.titleId,job.kind,job.storage)
+      ?cache_.activateCachedArtwork(job.titleId,
+          static_cast<SteamGridDbCache::ArtworkKind>(job.kind),job.storage)
       :cache_.restoreSystemArtwork(job.titleId,job.storage);
   if(mutex_) {
    SDL_LockMutex(mutex_);
