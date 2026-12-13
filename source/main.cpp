@@ -2560,7 +2560,6 @@ void pumpSteamGridDbCacheCleanup() {
         steamGridDbStartupPruned=true;
 }
 void pumpSteamGridDbPicker() {
-    if(!steamGridDbPickerOpen&&!steamGridDbApplyPending)return;
     const auto state=gSteamGridDbService.snapshot();
 
     if(state.cacheMutationRevision>steamGridDbCacheMutationHandledRevision) {
@@ -2577,6 +2576,8 @@ void pumpSteamGridDbPicker() {
         }
         if(steamGridDbPickerOpen)steamGridDbClosePicker();
     }
+
+    if(!steamGridDbPickerOpen&&!steamGridDbApplyPending)return;
 
     if(steamGridDbPickerOpen) {
         if(state.status==desknx::steamgriddb::ServiceStatus::MatchesReady&&
