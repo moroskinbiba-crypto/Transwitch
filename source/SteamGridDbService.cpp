@@ -81,6 +81,7 @@ bool SteamGridDbService::search(std::uint64_t id,const std::string& title,
  ++revision_;job.revision=revision_;
  state_=ServiceSnapshot{};state_.status=ServiceStatus::Searching;state_.message="Searching SteamGridDB...";
  state_.titleId=id;state_.title=title;state_.kind=ArtworkKind::Grid;state_.revision=revision_;
+ activeStorage_=storage;
  jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),
      [](const Job& queued){return queued.type!=JobType::Cleanup&&queued.type!=JobType::CleanupPreview&&
          queued.type!=JobType::ActivateCached&&queued.type!=JobType::RestoreSystem;}),jobs_.end());
@@ -263,6 +264,7 @@ int SteamGridDbService::workerLoop(){
    }
    std::vector<GameResult> games;
    if(!searchGames(j.apiKey,j.title,games,error,&SteamGridDbService::cancelNetwork,&cancelContext)){publishError(j.revision,error);continue;}
+   if(!j.storage.current()){publishError(j.revision,"SD storage changed while searching");continue;}
    SDL_LockMutex(mutex_);
    if(j.revision==revision_){
     state_.games=std::move(games);
@@ -280,7 +282,7 @@ int SteamGridDbService::workerLoop(){
      // Saved SGDB mappings can become stale; fall back to a fresh title search.
      std::vector<GameResult> games;
      std::string searchError;
-     if(searchGames(j.apiKey,j.title,games,searchError,&SteamGridDbService::cancelNetwork,&cancelContext)) {
+     if(searchGames(j.apiKey,j.title,games,searchError,&SteamGridDbService::cancelNetwork,&cancelContext)&&j.storage.current()) {
       SDL_LockMutex(mutex_);
       if(j.revision==revision_) {
        state_.games=std::move(games);
@@ -297,6 +299,7 @@ int SteamGridDbService::workerLoop(){
     } else publishError(j.revision,error);
     continue;
    }
+   if(!j.storage.current()){publishError(j.revision,"SD storage changed while loading artwork");continue;}
    SDL_LockMutex(mutex_);bool current=j.revision==revision_;
    if(current){state_.gameId=j.gameId;state_.gameName=j.gameName;state_.kind=j.kind;state_.assets=std::move(assets);
     state_.selectedAsset=0;state_.previewAsset=-1;state_.previewPath.clear();state_.status=ServiceStatus::Browsing;
