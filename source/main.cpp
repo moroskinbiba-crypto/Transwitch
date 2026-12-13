@@ -2561,6 +2561,10 @@ void catalogueProgress(const desknx::catalog::ScanResult& snapshot, void* contex
     if(request)(void)publishCatalogue(snapshot,&request->storageGeneration);
     else (void)publishCatalogue(snapshot);
 }
+bool catalogueScanCancelRequested(void* context) {
+    const auto* request=static_cast<const CatalogueScanRequest*>(context);
+    return request && !storageGenerationMatches(request->storageGeneration);
+}
 bool nextendoCancelRequested(void*) {
     return SDL_AtomicGet(&nextendoStop) != 0;
 }
@@ -2883,10 +2887,11 @@ int catalogueThreadMain(void* context) {
     desknx::diag::Write("catalogue", "thread_begin",
         "background scan started force_refresh=%d", forceRefresh ? 1 : 0);
     const auto result = desknx::catalog::Scan(catalogueProgress,
-        const_cast<CatalogueScanRequest*>(request),forceRefresh);
-    const bool generationCurrent=request
+        const_cast<CatalogueScanRequest*>(request),forceRefresh,
+        catalogueScanCancelRequested,const_cast<CatalogueScanRequest*>(request));
+    const bool generationCurrent=!result.cancelled && (request
         ?publishCatalogue(result,&request->storageGeneration)
-        :publishCatalogue(result);
+        :publishCatalogue(result));
     if(!generationCurrent) {
         finishStaleCatalogueScan();
         desknx::diag::Write("catalogue","stale_scan_discarded",
@@ -11124,8 +11129,10 @@ int main(int,char**) {
     if(!catalogueThread){
         desknx::diag::Write("catalogue", "thread_create_failed", "fallback= synchronous_scan");
         setStatus("BACKGROUND SCAN UNAVAILABLE",3000);
-        const auto startupCatalogue=desknx::catalog::Scan();
-        if(!publishCatalogue(startupCatalogue,
+        const auto startupCatalogue=desknx::catalog::Scan(nullptr,
+            &catalogueInitialRequest,false,catalogueScanCancelRequested,
+            &catalogueInitialRequest);
+        if(startupCatalogue.cancelled || !publishCatalogue(startupCatalogue,
             &catalogueInitialRequest.storageGeneration))
             finishStaleCatalogueScan();
     }
