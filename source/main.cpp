@@ -335,6 +335,7 @@ desknx::steamgriddb::SteamGridDbService gSteamGridDbService;
 enum class SteamGridDbPickerView { Matches, Assets };
 bool steamGridDbPickerOpen=false, steamGridDbOfflineFallback=false, steamGridDbApplyPending=false, steamGridDbStartupPruned=false;
 bool steamGridDbPreviewAppliedNotified=false;
+std::uint64_t steamGridDbCacheMutationHandledRevision=0;
 bool steamGridDbTouchTracking=false, steamGridDbTouchDragged=false;
 SDL_FingerID steamGridDbTouchFingerId=0;
 int steamGridDbTouchStartX=0, steamGridDbTouchStartY=0;
