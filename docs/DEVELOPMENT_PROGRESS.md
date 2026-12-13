@@ -83,7 +83,7 @@
 
 ---
 
-# 1. ТЕКУЩИЙ СТАТУС — ПРОВЕРЕНО 2026-12-13
+# 1. ТЕКУЩИЙ СТАТУС — ПРОВЕРЕНО 2026-12-14
 
 ## 1.1. Git topology
 
@@ -92,51 +92,42 @@
 | #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; отдельная старая цепочка |
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
-| #90 | Backend lifecycle hardening + SD scan cancellation | `runtime/backend-machine-idempotency-20261211` / `df8958e2626c8a02a419aacb2c73168a40f63a80` (HEAD before this journal refresh; documentation-only commits after code HEAD) | PR #89 branch | open, draft |
+| #90 | Backend lifecycle hardening + generation-safe catalogue persistence | `runtime/backend-machine-idempotency-20261211` / `bdf8a99fd2c5ac9d05ed51211b3752942704b7cf` | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
 
-Цепочка интеграции основного направления: **PR #88 → PR #89 → PR #90**. PR #86 существует в отдельной более ранней цепочке и должен быть отдельно reconciled; его нельзя считать уже перенесённым в #89/#90.
+Основная интеграционная цепочка остаётся **PR #88 → PR #89 → PR #90**. PR #86 по-прежнему отдельная старая цепочка: его Network/Controller widgets не считаются автоматически включёнными в #89/#90 и требуют отдельного reconciliation.
 
-На момент контрольного среза:
-- PR #89: 34 changed files, 45 commits, open/draft.
-- PR #90: 13 changed files, 48 commits, open/draft. По сравнению с code-bearing HEAD `1fa16df5...` functional source не менялся в последующих documentation-only commits. В PR оставлен один канонический журнал DEVELOPMENT_PROGRESS.md; отдельный дублирующий DEVELOPMENT_LOG.md удалён.
-- `main` находился на `670876495a91cd62416fd0328a0b4c9568e60ac0`, commit message: `Remove misplaced clock calendar test from default branch`.
-- Наши изменения в рамках последней работы делались в stacked PR #90, не напрямую в `main`.
+Текущие числа по GitHub: PR #88 — 15 files / 30 commits; PR #89 — 34 files / 45 commits; PR #90 — 17 files / 56 commits. Все три открыты и остаются Draft. Ветви #88 и #89 не менялись в этой работе.
 
-Перед следующим коммитом обязательно перепроверь все эти сведения. Числа и SHA выше — контрольный снимок, а не вечные константы.
+Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. После прежнего контрольного SHA `670876495a91cd62416fd0328a0b4c9568e60ac0` в `main` появились два документационных коммита `9cd88933e5e80bfc5ab64c4a4222e9e4295ee6b3` и `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` для release plan/backend event map. Это upstream-изменения только документации; текущая работа велась в stacked PR #90, `main` нами не изменялся.
+
+Не менять PR base и не сливать Draft PR ради упрощения графа. Перед следующей работой снова перепроверь все SHA и topology.
 
 ## 1.2. CI на точном HEAD PR #90
 
-Последний проверенный code-bearing HEAD: `1fa16df5b6ab1e281fbabd1f1556bee1127fc0bf`. Текущий branch HEAD перед этим journal refresh: `df8958e2626c8a02a419aacb2c73168a40f63a80`; после code-bearing HEAD добавлялись только документы.
+Точный проверяемый source HEAD: `bdf8a99fd2c5ac9d05ed51211b3752942704b7cf`. На момент записи три workflow для этого SHA ещё выполняются:
 
-| Workflow | Run ID | Результат | Что подтверждено |
+| Workflow | Run ID | Результат на момент проверки | Уже подтверждено |
 |---|---:|---|---|
-| Build DeskNX (pull_request) | `49097768278` | **SUCCESS** | Host tests, NRO scanner test, backend policy tests, native standalone NRO, HOME applet |
-| Build experimental DeskNX HOME backend (pull_request) | `49097768280` | **SUCCESS** | Host tests, compatible libnx master, Atmosphère libstratosphere, NRO/library applet, qlaunch backend |
-| Build experimental DeskNX HOME backend (push) | `49097763845` | **SUCCESS** | Те же backend/qlaunch build stages на том же HEAD |
+| Build DeskNX (pull_request) | `49170056871` | **IN_PROGRESS** | NRO scanner test — SUCCESS; generation-safe cache publication/rollback test — SUCCESS; остальные host/native steps ещё выполняются |
+| Build experimental DeskNX HOME backend (pull_request) | `49170056994` | **IN_PROGRESS** | NRO scanner test — SUCCESS; generation-safe cache publication/rollback test — SUCCESS; compatible libnx build выполняется |
+| Build experimental DeskNX HOME backend (push) | `49170050232` | **IN_PROGRESS** | NRO scanner test — SUCCESS; generation-safe cache publication/rollback test — SUCCESS; compatible libnx build выполняется |
 
-По run details подтверждены успешные этапы:
-- bounded recursive NRO scanner test;
-- signed Nextendo catalogue verification test;
-- BackendMachine host tests;
-- PendingOperationGate tests;
-- application lifecycle completion policy;
-- sleep/wake recovery policy;
-- native standalone NRO;
-- native HOME library applet;
-- compatible libnx master;
-- Atmosphère libstratosphere;
-- qlaunch backend.
+На exact HEAD `bdf8a99...` проверены следующие факты:
+- Новый host test `generation_safe_replace_test.cpp` проходит в обоих HOME backend workflows и в DeskNX PR workflow.
+- NRO scanner regression test также прошёл в трёх workflow.
+- В текущих job snapshots ошибок не было; итоговые conclusion native NRO, HOME applet, Atmosphère/libnx и qlaunch ещё нельзя объявлять успешными, пока workflow не завершились.
+- Предыдущие промежуточные HEAD имели исправленные ошибки CI: неверный include path SafeReplace, затем недостающий include path в test command, затем неквалифицированный namespace `safeio`. Все три устранены до текущего HEAD. Старые failed runs не переносить на текущий SHA.
 
-Это хороший CI checkpoint для функционального code-bearing HEAD `1fa16df5...`. На docs-only HEAD `df8958e2...` при обновлении журнала выполнялись exact-head workflows: Build DeskNX PR run 49154602559 — **in progress**; experimental HOME backend PR run 49154602615 — **in progress**; experimental HOME backend push run 49154596640 — **in progress**. Это не success. Сохранение этой записи создаст новый docs-only HEAD и новые Actions runs; перепроверь их по exact SHA. CI не доказывает работу на физическом Switch.
+CI не доказывает установку/работу экспериментального system bundle или проверку на физическом Nintendo Switch.
 
 ## 1.3. CI PR #89
 
-На точном HEAD PR #89 `a759d4f322736a2e4058e10071b25489f45b7c67` ранее успешно завершились:
+На точном HEAD PR #89 `a759d4f322736a2e4058e10071b25489f45b7c67` ранее завершились SUCCESS:
 - Build DeskNX — run `48728294451`;
 - Build experimental DeskNX HOME backend — run `48728294433`;
 - Build Nextendo Online Overlay — run `48728294448`.
 
-Эти результаты относятся к 2026-12-11 и к тому HEAD. При новых изменениях PR #89 запускай проверки заново.
+Это результаты от 2026-12-11 для того SHA. Ветка #89 в этой сессии не менялась; при её последующих изменениях нужны новые exact-head checks.
 
 ---
 
@@ -269,27 +260,72 @@ Storage monitor:
 
 **Ограничение этой реализации:** cooperative cancellation работает на добавленных checkpoints, а не прерывает синхронный системный вызов посреди его выполнения. Некоторые bounded cache readers/metadata helpers всё ещё могут завершить текущую операцию до следующего checkpoint. Внутренние cache writes из `source/catalog.cpp` ещё требуют generation-aware commit/publish защиты на уровне самих writers. Не считать, что весь SD lifecycle уже закрыт.
 
+## 2.6. Generation-safe catalogue cache writers и bounded cache-read cancellation — 2026-12-14
+
+Файлы:
+- `include/desknx/GenerationSafeReplace.hpp` (новый helper);
+- `source/catalog.hpp`, `source/catalog.cpp`;
+- `source/main.cpp`;
+- `tests/generation_safe_replace_test.cpp` (новый host test);
+- `.github/workflows/build.yml`, `.github/workflows/build-system-backend.yml`.
+
+Реализовано:
+1. В каталог добавлен один `CommitFileCallback` contract. Все cache publishers используют общий `CacheCommitContext` с mount generation и уникальным номером scan.
+2. Temp paths теперь scan-specific и generation-specific: параллельные/устаревшие задачи не перезаписывают общий `.tmp`.
+3. Все внутренние catalogue writers переведены на generation-aware publication:
+   - catalogue snapshot;
+   - game names и timestamps;
+   - NRO metadata и directory stamps;
+   - icons для Games и Homebrew.
+4. Production callback в `source/main.cpp` удерживает `storageCommitMutex`, проверяет, что SD и ControlPlane доступны, затем вызывает `replaceFileForGeneration`. Helper атомарно начинает generation lease, использует существующий backup/rollback replacement и завершает lease. Старое поколение отвергается до rename; порядок lock остаётся `storageCommitMutex` → ControlPlane lease → SafeReplace. Отдельный прямой `replaceFilePreservingOnFailure` из `catalog.cpp` удалён.
+5. Невалидные иконки больше не удаляются без generation guard при scan. Их можно заменить только через тот же guarded writer.
+6. Catalogue logger больше не держит второй прямой SD file writer; он использует централизованный bounded diagnostics writer.
+7. Cache readers `ReadCache`, `ReadGameNameCache`, `ReadGameTimestampCache`, `ReadNroMetadataCache`, `ReadNroDirectoryStampCache` получили bounded cancellation checkpoints с шагом 64 записи. Отмена покрывает и offline stale-cache fallback. Системный вызов, уже находящийся внутри ОС/libnx, всё ещё не прерывается посреди исполнения; результат отбрасывается на следующем checkpoint.
+
+Host test `generation_safe_replace_test.cpp` проверяет:
+- stale generation отвергается без rename;
+- успешную замену и сохранение последней backup-копии;
+- штатную очистку backup;
+- восстановление старого файла после ошибки publish;
+- сохранение backup при отказе rollback.
+
+В обоих build workflows добавлен отдельный шаг для этого теста. На текущем exact HEAD bdf8a99... он уже SUCCESS в PR/push HOME backend workflows и в DeskNX PR workflow; общие build jobs ещё выполняются (см. раздел 1.2).
+
+Ограничения, которые остаются:
+- temp file сначала записывается worker'ом, а generation lease удерживается на финальном replace/publish; уникальный temp не может подменить основной cache, но write самого temp не выполняется под mount-transition lock. Это допустимо только при текущем fail-closed no-auto-remount контракте; при будущей реализации remount потребуется отдельный prepare/open ownership contract.
+- `EnsureCacheDirectories()` выполняет идемпотентные `mkdir` без отдельного generation callback. Оно не заменяет файлы пользователя, но остаётся SD side effect и должно быть включено в последующий worker/mount lifecycle audit.
+- SafeReplace сохраняет backup/rollback, но эта операция не добавляет отдельный `fsdevCommitDevice` durability barrier; не заявлять новую гарантию физической durability выше существовавшей.
+- Bounded cancellation не обрывает системные вызовы посреди исполнения.
+- Нет аппаратной проверки на физическом Switch.
+
 ---
 
 # 3. ЧТО ЕЩЁ НЕ ЗАВЕРШЕНО
 
 Здесь перечислено то, что нельзя выдавать за готовое. Статус обновляй по мере реальной реализации.
 
-## 3.1. SD worker lifecycle — частично
+## 3.1. SD worker lifecycle — частично; catalogue cache publication закрыт на текущем слое
 
-**Сделано:** async persistence generation checks, catalogue scan generation, cancellation callback для traversal/metadata, stale snapshot rejection.
+**Сделано в PR #90:**
+- async persistence generation checks и generation-aware publication catalogue/workspace/auxiliary snapshots;
+- catalogue scan generation, bounded NRO traversal cancellation и stale snapshot rejection;
+- все catalogue cache writers теперь идут через общий generation-aware replacement callback: catalogue snapshot, game-name/timestamp caches, NRO metadata/directory manifests и Game/Homebrew icons;
+- каждый scan использует отдельные temp path, содержащие mount generation и scan sequence;
+- generation lease охватывает проверку generation + SafeReplace rename/rollback, пока удерживается `storageCommitMutex`;
+- catalogue cache readers имеют bounded cancellation checkpoints каждые 64 lines/entries, включая offline stale-cache fallback;
+- corrupt cache icons не удаляются напрямую из scan path; replacement идёт через guarded writer.
 
-**Не сделано полностью:**
-- `source/catalog.cpp`: все SD cache read/write функции не имеют общей generation lease. Особенно проверить `WriteCache`, `WriteGameNameCache`, `WriteGameTimestampCache`, `WriteNroMetadataCache`, `WriteNroDirectoryStampCache`, game/NRO artwork writes и temp/backup rename paths.
-- Некоторые проверки отмены стоят до/после операций, но сам writer не выполняет generation-aware commit под storage lock. Между callback и публикацией файла остаётся race window.
-- Внутренние операции `ReadCache`, `ReadGameNameCache`, `ReadGameTimestampCache`, metadata/cache parse должны иметь понятные bounded read/cancel boundaries либо строгий лимит и итоговую generation validation.
-- Не все Horizon NS calls могут отменяться мгновенно; нужно измерить worst-case latency и корректно дождаться завершения.
-- Artwork/SteamGridDB cache worker: cancellation, stale completion, generation/revision ownership.
-- Font asset/file loading and cache worker lifecycle.
-- Widget provider snapshots: discard stale completion после удаления/переноса widget, смены workspace/config или смены SD.
-- Nextendo worker shutdown и all workers join ordering.
-- Общий shutdown barrier: stop accepting work → cancel → bounded join/quiescence → destroy services/mutexes.
-- SD remove/reinsert/remount: auto-remount не разрешать, пока все SD workers не могут безопасно закончить старую работу.
+**Остаётся:**
+- generation-aware prepare/open для temp files и отдельная защита идемпотентных `mkdir` в `EnsureCacheDirectories()`; сейчас temp writes выполняются вне mount lock, а stale generation блокируется на final publish. Это соответствует текущему fail-closed no-auto-remount режиму, но не должно считаться достаточным для будущего auto-remount;
+- провести отдельный audit всех SD read/write операций, backup/temp cleanup и ошибочных/частичных read paths;
+- не все Horizon NS calls можно прервать мгновенно; измерить worst-case latency и дождаться завершения корректно;
+- Artwork/SteamGridDB workers: cancellation, stale completion, generation/revision ownership;
+- font asset/file loading and cache worker lifecycle;
+- widget provider snapshots: discard stale completion после удаления/переноса widget, изменения workspace/config или SD;
+- Nextendo/network worker shutdown и порядок join всех workers;
+- общий shutdown barrier: stop accepting work → cancel → bounded join/quiescence → destroy services/mutexes;
+- SD remove/reinsert/remount: auto-remount не разрешать, пока каждый SD worker не имеет согласованного cancellation/quiesce contract.
+
 
 ## 3.2. BackendMachine — host policy готовится, production migration не начата
 
@@ -362,31 +398,26 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 Выполнять по порядку, устраняя текущие дефекты до следующего крупного этапа.
 
-## P0-A. Завершить SD persistence generation safety
+## P0-A. Довести и верифицировать generation-safe catalogue persistence
 
-**Следующий конкретный инженерный этап.**
+**Статус:** основной writer/publish слой реализован в PR #90; этап нельзя закрывать до завершения exact-head CI и оставшихся boundary checks.
 
-1. Инвентаризировать все cache read/write операции в `source/catalog.cpp`, включая cache files, temp files, backup files, artwork/icon writes и manifests.
-2. Для каждого writer определить:
-   - кто создаёт job;
-   - где захватывается SD generation;
-   - где выполняется temp write;
-   - где происходит rename/replace;
-   - где выполняется fsync/commit;
-   - как проверяется generation перед publish;
-   - что происходит при отмене и кто удаляет temp files.
-3. Ввести единый generation-aware persistence adapter/callback для catalogue caches. Не плодить разные слегка несовместимые реализации.
-4. Проверять expected generation атомарно с publish/commit под `storageCommitMutex`, а не только отдельным check до записи.
-5. Если операция отменена:
-   - не публиковать частичный manifest;
-   - не заменять последнюю корректную копию;
-   - удалить только принадлежащий текущей операции временный файл;
-   - сохранить recoverable backup;
-   - вернуть cancelled/stale outcome без ложного complete.
-6. Добавить host tests с fake generation provider и injected failures: отмена до temp write, после temp write, перед rename, после replace, перед commit, generation change в процессе чтения.
-7. Проверить, что progress callbacks и last-good snapshot остаются корректными.
+1. Поддерживать один `CommitFileCallback` и `CacheCommitContext` для всех catalogue cache writers. Не добавлять отдельные ad-hoc rename helpers.
+2. Сохранять уникальность временных путей по mount generation + scan sequence; не возвращаться к общим `.tmp`, разделяемым несколькими workers.
+3. Для любой новой cache file операции фиксировать owner, expected generation, temporary path, backup path, cancellation path и failure recovery.
+4. Проверять expected generation атомарно с SafeReplace/rollback под `storageCommitMutex`; порядок блокировок — `storageCommitMutex` → ControlPlane lease → file replacement. Не брать storage mutex внутри cache/catalogue/Nextendo mutex.
+5. При stale/cancel/error:
+   - не публиковать partial manifest;
+   - не заменять last-good destination;
+   - трогать только temp path, принадлежащий текущему scan;
+   - сохранять backup, если replacement/rollback не завершился успешно;
+   - оставлять stale/cancelled outcome отдельным от complete/empty.
+6. Поддерживать bounded cancellation не только на NRO traversal, но и во всех bounded cache reader loops. Каждый новый parser должен иметь лимит размера, строк и cancellation checkpoints.
+7. Уточнить границу durability: SafeReplace обеспечивает последовательность rename/backup/rollback, но не добавляет самостоятельный fsync/fsdevCommit barrier. Не заявлять stronger durability без отдельного дизайна и failure tests.
+8. Дополнить host tests сценариями stale generation, successful publish, backup retention/cleanup, publish failure, rollback failure и recovery следующей транзакцией.
+9. Отдельно решить generation-aware temp prepare/open и `EnsureCacheDirectories()`. Нынешняя схема безопасна только при текущем no-auto-remount contract; не вводить remount, пока это не закрыто либо не доказано безопасным.
 
-**Критерий выхода:** ни один catalogue/cache writer не может успешно опубликовать данные устаревшего mount generation; тесты доказывают stale rejection на всех publish boundaries.
+**Критерий выхода:** exact-head host + native CI полностью зелёные; каждый catalogue cache destination публикуется только через generation-guarded callback; stale work не может затронуть last-good file. После этого P0-A переводится в maintenance, а основным этапом становится P0-B worker lifecycle/shutdown.
 
 ## P0-B. Завершить cancellation и shutdown остальных workers
 
@@ -468,6 +499,22 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
 
 Новые записи добавляй **в начало этого раздела**, сразу после заголовка. Старые записи не удаляй.
+
+### 2026-12-14 — Generation-safe catalogue cache publication и bounded cache-reader cancellation
+
+- PR / branch: PR #90, `runtime/backend-machine-idempotency-20261211`; open/draft, base PR #89.
+- Previous HEAD перед серией: `aea1e98bea8797e8961187107e72069ae0fd2d39`.
+- New source HEAD на момент этой записи: `bdf8a99fd2c5ac9d05ed51211b3752942704b7cf`.
+- Изменено: добавлен `include/desknx/GenerationSafeReplace.hpp`; обновлены `source/catalog.hpp`, `source/catalog.cpp`, `source/main.cpp`; добавлен `tests/generation_safe_replace_test.cpp`; в обоих native/backend workflows добавлен отдельный host-test step.
+- Реализовано: все catalogue cache writers (catalogue, game names/timestamps, NRO metadata/directory manifests, icons) используют generation callback и scan-specific temp paths; final replace/backup/rollback выполняется при удерживаемом `storageCommitMutex` и проверке ControlPlane lease. Удалены unguarded corrupt-icon unlink paths. Catalogue logger переведён на central async diagnostics writer. Cache readers получили bounded cancellation с шагом 64 записи, включая offline stale-cache fallback.
+- Тесты: `generation_safe_replace_test.cpp` проверяет stale rejection до rename, success/backup, backup cleanup, failed publish + rollback, rollback failure с recoverable backup. На exact HEAD `bdf8a99...` test шаг SUCCESS: Build DeskNX PR run `49170056871`; experimental HOME backend PR run `49170056994`; experimental HOME backend push run `49170050232`. NRO scanner test также SUCCESS в этих же трёх runs.
+- CI на exact HEAD: все три workflows ещё выполнялись на момент записи. В Build DeskNX PR run `49170056871` не было failure; в HOME backend PR/push runs `49170056994` / `49170050232` host тесты и generation/cache test прошли; compatible libnx build ещё выполнялся. Не объявлять весь CI green до завершения каждого workflow.
+- Исправления по дороге: исправлены SafeReplace header include, workflow include path и namespace в host test; после ошибок промежуточных SHA были запущены новые exact-head проверки. Промежуточные FAILED runs не относятся к текущему HEAD.
+- Частично / не завершено: temp write и `EnsureCacheDirectories()` ещё не generation-locked; SafeReplace не добавляет fsync/fsdevCommit barrier; один текущий синхронный системный вызов нельзя прервать до следующего checkpoint. Не-аудированные SD workers и shutdown barrier остаются.
+- Риски / блокеры: нет проверки на физическом Switch; no-auto-remount остаётся обязательным до закрытия worker lifecycle. Не менять production qlaunch canonical state owner в рамках этого этапа.
+- Следующий шаг: P0-B — полный inventory cancellation/revision/shutdown всех SD/network/artwork/font/widget workers и проектирование stop-accepting → cancel → join/quiescence barrier. После возврата точных CI результатов обновить статус, затем продолжать P0-B.
+ 
+---
 
 ### 2026-12-13 — Сведение журнала к одному источнику истины
 
