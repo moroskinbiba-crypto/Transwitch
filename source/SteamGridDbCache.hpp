@@ -17,6 +17,7 @@ struct CacheStorageContext {
                                      const char*,bool,void*);
     using PathCallback = bool (*)(std::uint64_t,const char*,void*);
     using RestoreCallback = bool (*)(std::uint64_t,const char*,const char*,void*);
+    using BackupCallback = bool (*)(std::uint64_t,const char*,const char*,void*);
 
     std::uint64_t generation{0};
     CurrentCallback isCurrent{nullptr};
@@ -25,11 +26,12 @@ struct CacheStorageContext {
     PathCallback removeFile{nullptr};
     PathCallback removeTree{nullptr};
     RestoreCallback restoreBackup{nullptr};
+    BackupCallback moveToBackup{nullptr};
     void* context{nullptr};
 
     bool valid() const noexcept {
         return generation!=0 && isCurrent && ensureDirectory &&
-               replaceFile && removeFile && removeTree && restoreBackup;
+               replaceFile && removeFile && removeTree && restoreBackup && moveToBackup;
     }
     bool current() const {
         return valid() && isCurrent(generation,context);
