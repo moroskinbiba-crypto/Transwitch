@@ -338,6 +338,8 @@ bool steamGridDbPreviewAppliedNotified=false;
 std::uint64_t steamGridDbCacheMutationHandledRevision=0;
 std::uint64_t steamGridDbCacheSnapshotHandledRevision=0;
 bool steamGridDbCacheInspectRequested=false;
+bool steamGridDbCacheInspectUsesSelectedKind=true;
+bool steamGridDbRestorePending=false;
 desknx::steamgriddb::SteamGridDbCache::TitleSnapshot steamGridDbCacheSnapshot;
 bool steamGridDbTouchTracking=false, steamGridDbTouchDragged=false;
 SDL_FingerID steamGridDbTouchFingerId=0;
@@ -2424,22 +2426,32 @@ void steamGridDbOpenPicker() {
     steamGridDbApplyPending=false;
     steamGridDbPreviewAppliedNotified=false;
     steamGridDbOfflineFallback=false;
+    steamGridDbRestorePending=false;
     steamGridDbPickerView=SteamGridDbPickerView::Matches;
     steamGridDbKindIndex=1;
     steamGridDbMatchIndex=steamGridDbMatchOffset=steamGridDbAssetOffset=0;
     steamGridDbDestroyPreview();
     steamGridDbCacheSnapshot={};
-    steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
-        id,steamGridDbStorageContext());
+    steamGridDbCacheInspectUsesSelectedKind=true;
     if(steamGridDbApiKey.empty()) {
-        // Wait for the worker-owned cache snapshot and decoded preview before
-        // choosing offline mode. Do not stat/open files in the input handler.
+        // With no API key, wait for the worker-owned cache metadata and decoded
+        // preview. The input/render thread never stats or opens cache files.
         steamGridDbOfflineFallback=true;
         steamGridDbPickerView=SteamGridDbPickerView::Assets;
+        steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+            id,steamGridDbStorageContext(),true);
         setStatus("LOADING CACHED STEAMGRIDDB ARTWORK...",2500);
+        if(!steamGridDbCacheInspectRequested) {
+            steamGridDbClosePicker();
+            steamGridDbEditApiKey();
+        }
         return;
     }
     steamGridDbSearch(tile.title);
+    // Keep this queued after search() so the search reset cannot clear a
+    // cache snapshot that completed just before the state transition.
+    steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+        id,steamGridDbStorageContext(),true);
 }
 void steamGridDbChooseMatch(int index) {
     const auto state=gSteamGridDbService.snapshot();
@@ -2458,9 +2470,12 @@ void steamGridDbChangeKind(int direction) {
     if(steamGridDbOfflineFallback) {
         steamGridDbKindIndex=(steamGridDbKindIndex+direction+4)%4;
         steamGridDbDestroyPreview();
+        steamGridDbCacheInspectUsesSelectedKind=false;
         steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
             steamGridDbCurrentTitleId,steamGridDbStorageContext(),false,
             steamGridDbCacheKind(steamGridDbKindIndex));
+        if(!steamGridDbCacheInspectRequested)
+            setStatus("COULD NOT LOAD CACHED ARTWORK TYPE",2200);
         return;
     }
     const auto state=gSteamGridDbService.snapshot();
@@ -2484,20 +2499,20 @@ void steamGridDbMoveAsset(int direction) {
     }
 }
 void steamGridDbRestoreSystem() {
-    // Restoring the system cover must not race an already-confirmed artwork
-    // apply that is still committing its file and metadata.
-    if(gSteamGridDbService.snapshot().status==
-       desknx::steamgriddb::ServiceStatus::Applying) {
+    const auto serviceState=gSteamGridDbService.snapshot();
+    if(serviceState.status==desknx::steamgriddb::ServiceStatus::Applying) {
         setStatus("WAIT FOR THE CURRENT ARTWORK SAVE TO FINISH",2600);
         return;
     }
     Tile tile;
     std::uint64_t id=0;
     if(!steamGridDbGetSelectedGame(tile,id))return;
-    const auto serviceState=gSteamGridDbService.snapshot();
     if(steamGridDbCacheSnapshot.titleId!=id||!serviceState.cacheSnapshotReady) {
+        steamGridDbRestorePending=true;
+        steamGridDbCacheInspectUsesSelectedKind=true;
         steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
-            id,steamGridDbStorageContext());
+            id,steamGridDbStorageContext(),true);
+        if(!steamGridDbCacheInspectRequested)steamGridDbRestorePending=false;
         setStatus("CHECKING CACHED ARTWORK...",1800);
         return;
     }
@@ -2560,6 +2575,31 @@ void steamGridDbUpdatePreview(
         steamGridDbPreviewStorageGeneration=transient?storageGeneration:0;
     }
 }
+void steamGridDbUpdateCachedPreview(
+    const desknx::steamgriddb::ServiceSnapshot& snapshot) {
+    if(snapshot.cachePreviewStorageGeneration==0||
+       !storageGenerationIsCurrent(snapshot.cachePreviewStorageGeneration)) {
+        steamGridDbDestroyPreview();
+        return;
+    }
+    const std::string& path=snapshot.cachePreviewPath;
+    if(path.empty()||!snapshot.cachePreviewSurface) {
+        steamGridDbDestroyPreview();
+        return;
+    }
+    if(steamGridDbPreviewTexture&&steamGridDbPreviewLoadedPath==path&&
+       steamGridDbPreviewRevision==snapshot.cacheSnapshotRevision)return;
+    steamGridDbDestroyPreview();
+    if(!storageGenerationIsCurrent(snapshot.cachePreviewStorageGeneration))return;
+    steamGridDbPreviewTexture=SDL_CreateTextureFromSurface(renderer,
+        snapshot.cachePreviewSurface.get());
+    if(steamGridDbPreviewTexture) {
+        steamGridDbPreviewLoadedPath=path;
+        steamGridDbPreviewRevision=snapshot.cacheSnapshotRevision;
+        // Cached artwork is persistent data, not a transient preview temp.
+        steamGridDbPreviewStorageGeneration=0;
+    }
+}
 void steamGridDbApplyCurrentCached() {
     if(!steamGridDbCurrentTitleId)return;
     const auto kind=steamGridDbCacheKind(steamGridDbKindIndex);
@@ -2599,16 +2639,36 @@ void pumpSteamGridDbPicker() {
     const state=gSteamGridDbService.snapshot();
 
     if(state.cacheSnapshotReady&&
-       state.cacheSnapshotRevision>steamGridDbCacheSnapshotHandledRevision) {
+       state.cacheSnapshotRevision>steamGridDbCacheSnapshotHandledRevision&&
+       state.titleId==steamGridDbCurrentTitleId) {
         steamGridDbCacheSnapshotHandledRevision=state.cacheSnapshotRevision;
         steamGridDbCacheSnapshot=state.cacheTitle;
         steamGridDbCacheInspectRequested=false;
+
+        if(steamGridDbRestorePending) {
+            steamGridDbRestorePending=false;
+            if(steamGridDbCacheSnapshot.hasAnyArtwork()) {
+                if(gSteamGridDbService.restoreSystemArtwork(
+                    steamGridDbCurrentTitleId,steamGridDbStorageContext()))
+                    setStatus("RESTORING SYSTEM GAME COVER...",3000);
+                else
+                    setStatus("SYSTEM COVER RESTORE COULD NOT BE QUEUED",2400);
+            } else {
+                setStatus("NO CUSTOM COVER TO RESTORE",2400);
+            }
+        }
+
         if(steamGridDbPickerOpen&&steamGridDbOfflineFallback) {
             if(!steamGridDbCacheSnapshot.hasAnyArtwork()) {
                 steamGridDbClosePicker();
                 steamGridDbEditApiKey();
                 return;
             }
+            if(steamGridDbCacheInspectUsesSelectedKind)
+                steamGridDbKindIndex=static_cast<int>(steamGridDbCacheSnapshot.selectedKind);
+            steamGridDbUpdateCachedPreview(state);
+            if(state.cachePreviewPath.empty())
+                setStatus("NO CACHED ARTWORK FOR THIS TYPE",2200);
         }
     }
 
@@ -2650,21 +2710,27 @@ void pumpSteamGridDbPicker() {
                   !steamGridDbOfflineFallback) {
             if(!state.cacheSnapshotReady&&!state.cacheSnapshotPending&&
                !steamGridDbCacheInspectRequested) {
+                steamGridDbCacheInspectUsesSelectedKind=true;
                 steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
-                    state.titleId,steamGridDbStorageContext());
+                    state.titleId,steamGridDbStorageContext(),true);
             } else if(state.cacheSnapshotReady&&
+                      steamGridDbCacheSnapshot.titleId==state.titleId&&
                       steamGridDbCacheSnapshot.hasAnyArtwork()) {
                 steamGridDbOfflineFallback=true;
                 steamGridDbPickerView=SteamGridDbPickerView::Assets;
                 steamGridDbKindIndex=static_cast<int>(steamGridDbCacheSnapshot.selectedKind);
                 setStatus("OFFLINE - USING CACHED STEAMGRIDDB ARTWORK",3500);
-                if(state.previewSurface&&!state.previewPath.empty())
-                    steamGridDbUpdatePreview(state);
+                steamGridDbUpdateCachedPreview(state);
             }
         }
 
-        if(state.previewRevision>0&&!state.previewPath.empty())
+        if(steamGridDbOfflineFallback) {
+            if(state.cacheSnapshotReady&&state.cacheSnapshotRevision==
+               steamGridDbCacheSnapshotHandledRevision)
+                steamGridDbUpdateCachedPreview(state);
+        } else if(state.previewRevision>0&&!state.previewPath.empty()) {
             steamGridDbUpdatePreview(state);
+        }
     }
 
     if(steamGridDbApplyPending&&state.status==desknx::steamgriddb::ServiceStatus::Applying&&
