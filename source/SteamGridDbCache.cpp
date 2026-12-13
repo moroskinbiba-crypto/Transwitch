@@ -414,26 +414,37 @@ bool SteamGridDbCache::clearArtwork(std::uint64_t id,ArtworkKind kind,
     std::unique_lock<std::shared_mutex> artworkLock(gArtworkMutex,std::try_to_lock);
     if(!artworkLock.owns_lock()||!id||!storage.valid()||!storage.current())return false;
     std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
+
     Meta meta;
     (void)readMeta(metadataPath(id),meta);
     const std::string path=pathFor(id,kind);
-    const bool removed=storage.removeFile(storage.generation,path.c_str(),storage.context);
-    if(!removed)return false;
+    const std::string backup=path+".bak";
+    if(!storage.moveToBackup(storage.generation,path.c_str(),backup.c_str(),
+                             storage.context))return false;
 
     if(kind==ArtworkKind::Hero){meta.hero=false;meta.heroId=0;}
     else if(kind==ArtworkKind::Grid){meta.grid=false;meta.gridId=0;}
     else if(kind==ArtworkKind::Logo){meta.logo=false;meta.logoId=0;}
     else {meta.icon=false;meta.iconId=0;}
+
     if(meta.active==kindKey(kind)) {
         meta.active.clear();
         if(meta.grid)meta.active="grid";
         else if(meta.hero)meta.active="hero";
         else if(meta.icon)meta.active="icon";
         else if(meta.logo)meta.active="logo";
+        else meta.active="system";
     }
-    if(meta.hero||meta.grid||meta.logo||meta.icon)
-        return writeMeta(metadataPath(id),meta,storage);
-    return storage.removeFile(storage.generation,metadataPath(id).c_str(),storage.context);
+    // Keep game mapping and a small metadata record even when all artwork
+    // types are cleared; this is also the commit marker for the removal.
+    if(!writeMeta(metadataPath(id),meta,storage)) {
+        if(storage.current())
+            (void)storage.restoreBackup(storage.generation,path.c_str(),
+                                         backup.c_str(),storage.context);
+        return false;
+    }
+    (void)removeIfCurrent(backup,storage);
+    return true;
 }
 
 bool SteamGridDbCache::restoreSystemArtwork(std::uint64_t id,
