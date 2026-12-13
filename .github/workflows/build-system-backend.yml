@@ -108,7 +108,7 @@ jobs:
 
       - name: Test SteamGridDB cache read and prune coordination
         run: |
-          c++ -std=c++17 -pthread -Isource tests/steamgriddb_cache_test.cpp source/SteamGridDbCache.cpp -o /tmp/desknx-steamgriddb-cache-test
+          c++ -std=c++17 -Wall -Wextra -Werror -pthread -Iinclude -Isource tests/steamgriddb_cache_test.cpp source/SteamGridDbCache.cpp -o /tmp/desknx-steamgriddb-cache-test
           /tmp/desknx-steamgriddb-cache-test
 
       - name: Test modal surface stack ownership and navigation restoration
