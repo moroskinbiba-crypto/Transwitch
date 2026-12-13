@@ -1305,7 +1305,10 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh,
     // If NS is unavailable, keep the last known-good game list visible rather
     // than replacing it with an empty catalogue. The UI reports the NS error,
     // and stale entries remain launch-attemptable until the service recovers.
-    if ((!nsReady || result.nsErrorCode != 0) && ReadCache(sig, result, true)) {
+    const bool staleCacheAvailable=
+        (!nsReady || result.nsErrorCode != 0) && ReadCache(sig,result,true);
+    if(cancellationRequested())return cancelledResult();
+    if (staleCacheAvailable) {
         result.gameCount = static_cast<size_t>(std::count_if(result.items.begin(), result.items.end(),
             [](const Candidate& item) { return item.kind == Kind::Game; }));
         result.nroCount = static_cast<size_t>(std::count_if(result.items.begin(), result.items.end(),
@@ -1405,6 +1408,7 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh,
     std::uint32_t firstControlDataError = 0;
     size_t colorIndex = 0;
     for (size_t i = 0; i < games.size() && i < gameLimit; ++i) {
+        if(cancellationRequested())return cancelledResult();
         if (i >= gameLimit) { result.truncated = true; break; }
         const u64 id = games[i].id;
         char hex[32]{};
@@ -1594,10 +1598,11 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh,
             item.title = cached->second.title;
             const std::string iconPath =
                 desknx::model::iconCachePath(Kind::Nro, nro.path);
-            if (!IsUsableCachedImage(iconPath))
+            if (!IsUsableCachedImage(iconPath)) {
                 if(cancellationRequested())return cancelledResult();
-            CacheNroIconAndMetadata(nro, item, false, false);
-            if(cancellationRequested())return cancelledResult();
+                CacheNroIconAndMetadata(nro, item, false, false);
+                if(cancellationRequested())return cancelledResult();
+            }
             ++nroMetadataReused;
         } else {
             if(cancellationRequested())return cancelledResult();
