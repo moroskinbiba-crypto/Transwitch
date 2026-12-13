@@ -138,15 +138,15 @@ bool writeMeta(const std::string& path,const Meta& meta,
     std::ofstream file(temporary,std::ios::binary|std::ios::trunc);
     if(!file)return false;
 
-    file<<"{\\n  \"titleId\": "<<meta.titleId<<",\\n  \"gameId\": "<<meta.gameId
-        <<",\\n  \"gameName\": \""<<escape(meta.gameName)<<"\",\\n  \"active\": \""
-        <<meta.active<<"\",\\n"
-        <<"  \"hero\": "<<(meta.hero?"true":"false")<<",\\n  \"grid\": "
-        <<(meta.grid?"true":"false")<<",\\n  \"logo\": "<<(meta.logo?"true":"false")
-        <<",\\n  \"icon\": "<<(meta.icon?"true":"false")<<",\\n"
-        <<"  \"heroId\": "<<meta.heroId<<",\\n  \"gridId\": "<<meta.gridId
-        <<",\\n  \"logoId\": "<<meta.logoId<<",\\n  \"iconId\": "<<meta.iconId
-        <<",\\n  \"lastAccess\": "<<meta.lastAccess<<"\\n}\\n";
+    file<<"{\n  \"titleId\": "<<meta.titleId<<",\n  \"gameId\": "<<meta.gameId
+        <<",\n  \"gameName\": \""<<escape(meta.gameName)<<"\",\n  \"active\": \""
+        <<meta.active<<"\",\n"
+        <<"  \"hero\": "<<(meta.hero?"true":"false")<<",\n  \"grid\": "
+        <<(meta.grid?"true":"false")<<",\n  \"logo\": "<<(meta.logo?"true":"false")
+        <<",\n  \"icon\": "<<(meta.icon?"true":"false")<<",\n"
+        <<"  \"heroId\": "<<meta.heroId<<",\n  \"gridId\": "<<meta.gridId
+        <<",\n  \"logoId\": "<<meta.logoId<<",\n  \"iconId\": "<<meta.iconId
+        <<",\n  \"lastAccess\": "<<meta.lastAccess<<"\n}\n";
     file.flush();
     bool written=file.good();
     file.close();
@@ -419,6 +419,11 @@ std::uint64_t SteamGridDbCache::mappedGameId(std::uint64_t id)const {
     std::lock_guard<std::recursive_mutex> guard(gMetadataMutex);
     Meta meta;
     return readMeta(metadataPath(id),meta)?meta.gameId:0;
+}
+std::uint64_t SteamGridDbCache::mappedGameId(std::uint64_t id,
+    const CacheStorageContext& storage)const {
+    const auto snapshot=inspectTitle(id,storage);
+    return snapshot.titleId==id?snapshot.gameId:0;
 }
 
 bool SteamGridDbCache::saveGameMapping(std::uint64_t id,std::uint64_t gameId,
