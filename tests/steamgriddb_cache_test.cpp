@@ -189,6 +189,13 @@ int main() {
 
     assert(cache.clearArtwork(titleA,Cache::ArtworkKind::Hero,storage));
     assert(!cache.hasHero(titleA));
+    assert(cache.saveArtworkFromFile(titleC,Cache::ArtworkKind::Grid,
+        gridSource,sgdbGameId+2,446,"Rollback Game",storage,true));
+    fixture.generation++;
+    assert(!cache.clearArtwork(titleC,Cache::ArtworkKind::Grid,storage));
+    assert(fs::exists(Cache::titleDirectory(titleC)));
+    fixture.generation--;
+
     (void)cache.prune(0,{titleA,titleC},storage);
     assert(!fs::exists(Cache::titleDirectory(titleA)));
 
@@ -198,11 +205,6 @@ int main() {
     assert(!cache.hasHero(titleA));
     assert(!cache.hasGrid(titleA));
     assert(cache.selectedPath(titleA).empty());
-
-    // A generation change blocks further deletes, including recursive pruning.
-    fixture.generation++;
-    assert(!cache.clearArtwork(titleC,Cache::ArtworkKind::Grid,storage));
-    assert(fs::exists(Cache::titleDirectory(titleC)));
 
     std::remove(gridSource.c_str());
     std::remove(heroSource.c_str());
