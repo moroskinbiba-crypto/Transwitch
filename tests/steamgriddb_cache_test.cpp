@@ -32,7 +32,7 @@ bool ensureDirectory(std::uint64_t generation,const char* path,void* context) {
 bool replaceFile(std::uint64_t generation,const char* temporary,const char* destination,
     const char* backup,bool keepBackup,void* context) {
     auto& fixture=*static_cast<StorageFixture*>(context);
-    if(!current(generation)||!temporary||!destination||!backup||
+    if(!current(generation,context)||!temporary||!destination||!backup||
        fixture.failReplaceDestination==destination)return false;
     std::error_code error;
     const bool hadDestination=fs::exists(destination,error)&&!error;
@@ -61,21 +61,21 @@ bool replaceFile(std::uint64_t generation,const char* temporary,const char* dest
     return true;
 }
 bool removeFile(std::uint64_t generation,const char* path,void* context) {
-    if(!current(generation)||!path||!path[0])return false;
+    if(!current(generation,context)||!path||!path[0])return false;
     std::error_code error;
     (void)fs::remove(path,error);
     return !error;
 }
 bool removeTree(std::uint64_t generation,const char* path,void* context) {
     auto& fixture=*static_cast<StorageFixture*>(context);
-    if(!current(generation)||!path||!path[0]||fixture.failTreeRemoval)return false;
+    if(!current(generation,context)||!path||!path[0]||fixture.failTreeRemoval)return false;
     std::error_code error;
     (void)fs::remove_all(path,error);
     return !error;
 }
 bool restoreBackup(std::uint64_t generation,const char* destination,const char* backup,
     void* context) {
-    if(!current(generation)||!destination||!backup)return false;
+    if(!current(generation,context)||!destination||!backup)return false;
     std::error_code error;
     if(!fs::exists(backup,error)||error)return false;
     if(fs::exists(destination,error)) {
