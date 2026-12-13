@@ -2428,25 +2428,15 @@ void steamGridDbOpenPicker() {
     steamGridDbKindIndex=1;
     steamGridDbMatchIndex=steamGridDbMatchOffset=steamGridDbAssetOffset=0;
     steamGridDbDestroyPreview();
-        std::string cached=gSteamGridDbService.cache().selectedPath(id);
+    steamGridDbCacheSnapshot={};
+    steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+        id,steamGridDbStorageContext());
     if(steamGridDbApiKey.empty()) {
-        if(cached.empty()) {
-            const auto fallbackKind=gSteamGridDbService.cache().selectedKind(id);
-            if(gSteamGridDbService.cache().hasArtwork(id,fallbackKind)) {
-                steamGridDbKindIndex=static_cast<int>(fallbackKind);
-                cached=gSteamGridDbService.cache().pathFor(id,fallbackKind);
-            }
-        }
-        if(cached.empty()) {
-            steamGridDbClosePicker();
-            steamGridDbEditApiKey();
-            return;
-        }
+        // Wait for the worker-owned cache snapshot and decoded preview before
+        // choosing offline mode. Do not stat/open files in the input handler.
         steamGridDbOfflineFallback=true;
         steamGridDbPickerView=SteamGridDbPickerView::Assets;
-        steamGridDbKindIndex=static_cast<int>(gSteamGridDbService.cache().selectedKind(id));
-        steamGridDbPreviewLoadedPath=cached;
-        setStatus("OFFLINE - CACHED ARTWORK",2500);
+        setStatus("LOADING CACHED STEAMGRIDDB ARTWORK...",2500);
         return;
     }
     steamGridDbSearch(tile.title);
@@ -2468,10 +2458,9 @@ void steamGridDbChangeKind(int direction) {
     if(steamGridDbOfflineFallback) {
         steamGridDbKindIndex=(steamGridDbKindIndex+direction+4)%4;
         steamGridDbDestroyPreview();
-        if(gSteamGridDbService.cache().hasArtwork(steamGridDbCurrentTitleId,
-                                                   steamGridDbCacheKind(steamGridDbKindIndex)))
-            steamGridDbPreviewLoadedPath=gSteamGridDbService.cache().pathFor(
-                steamGridDbCurrentTitleId,steamGridDbCacheKind(steamGridDbKindIndex));
+        steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+            steamGridDbCurrentTitleId,steamGridDbStorageContext(),false,
+            steamGridDbCacheKind(steamGridDbKindIndex));
         return;
     }
     const auto state=gSteamGridDbService.snapshot();
@@ -2505,8 +2494,14 @@ void steamGridDbRestoreSystem() {
     Tile tile;
     std::uint64_t id=0;
     if(!steamGridDbGetSelectedGame(tile,id))return;
-    auto& cache=gSteamGridDbService.cache();
-    if(!cache.hasHero(id)&&!cache.hasGrid(id)&&!cache.hasLogo(id)&&!cache.hasIcon(id)) {
+    const auto serviceState=gSteamGridDbService.snapshot();
+    if(steamGridDbCacheSnapshot.titleId!=id||!serviceState.cacheSnapshotReady) {
+        steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+            id,steamGridDbStorageContext());
+        setStatus("CHECKING CACHED ARTWORK...",1800);
+        return;
+    }
+    if(!steamGridDbCacheSnapshot.hasAnyArtwork()) {
         setStatus("NO CUSTOM COVER TO RESTORE",2400);
         steamGridDbClosePicker();
         return;
@@ -2601,7 +2596,21 @@ void pumpSteamGridDbCacheCleanup() {
         steamGridDbStartupPruned=true;
 }
 void pumpSteamGridDbPicker() {
-    const auto state=gSteamGridDbService.snapshot();
+    const state=gSteamGridDbService.snapshot();
+
+    if(state.cacheSnapshotReady&&
+       state.cacheSnapshotRevision>steamGridDbCacheSnapshotHandledRevision) {
+        steamGridDbCacheSnapshotHandledRevision=state.cacheSnapshotRevision;
+        steamGridDbCacheSnapshot=state.cacheTitle;
+        steamGridDbCacheInspectRequested=false;
+        if(steamGridDbPickerOpen&&steamGridDbOfflineFallback) {
+            if(!steamGridDbCacheSnapshot.hasAnyArtwork()) {
+                steamGridDbClosePicker();
+                steamGridDbEditApiKey();
+                return;
+            }
+        }
+    }
 
     if(state.cacheMutationRevision>steamGridDbCacheMutationHandledRevision) {
         steamGridDbCacheMutationHandledRevision=state.cacheMutationRevision;
@@ -2639,14 +2648,18 @@ void pumpSteamGridDbPicker() {
             steamGridDbPickerView=SteamGridDbPickerView::Assets;
         } else if(state.status==desknx::steamgriddb::ServiceStatus::Error&&
                   !steamGridDbOfflineFallback) {
-            const std::string cached=gSteamGridDbService.cache().selectedPath(state.titleId);
-            if(!cached.empty()) {
+            if(!state.cacheSnapshotReady&&!state.cacheSnapshotPending&&
+               !steamGridDbCacheInspectRequested) {
+                steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+                    state.titleId,steamGridDbStorageContext());
+            } else if(state.cacheSnapshotReady&&
+                      steamGridDbCacheSnapshot.hasAnyArtwork()) {
                 steamGridDbOfflineFallback=true;
                 steamGridDbPickerView=SteamGridDbPickerView::Assets;
-                steamGridDbKindIndex=static_cast<int>(
-                    gSteamGridDbService.cache().selectedKind(state.titleId));
-                steamGridDbPreviewLoadedPath=cached;
+                steamGridDbKindIndex=static_cast<int>(steamGridDbCacheSnapshot.selectedKind);
                 setStatus("OFFLINE - USING CACHED STEAMGRIDDB ARTWORK",3500);
+                if(state.previewSurface&&!state.previewPath.empty())
+                    steamGridDbUpdatePreview(state);
             }
         }
 
@@ -2681,8 +2694,9 @@ void pumpSteamGridDbPicker() {
         // the mounted FAT volume before the icon worker reopens the active file.
         scheduleAuxiliaryCommit(AuxiliarySaveSlot::SteamGridArtwork,
             "steamgriddb-artwork",steamGridDbCurrentGameData);
-        const std::string activePath=gSteamGridDbService.cache().selectedPath(
-            steamGridDbCurrentTitleId);
+        const std::string activePath=
+            steamGridDbCacheSnapshot.titleId==steamGridDbCurrentTitleId
+                ?steamGridDbCacheSnapshot.selectedPath:std::string{};
         desknx::diag::Write("steamgriddb","artwork_commit_queued",
             "active_path=%s title=%016llX",activePath.c_str(),
             static_cast<unsigned long long>(steamGridDbCurrentTitleId));
@@ -8068,7 +8082,8 @@ void drawScreen() {
             for(int i=0;i<4;++i) {
                 const auto tab=desknx::ui::SteamGridDbLayout::artworkTab(i);
                 const auto kind=steamGridDbCacheKind(i);
-                const bool cached=gSteamGridDbService.cache().hasArtwork(steamGridDbCurrentTitleId,kind);
+                const bool cached=steamGridDbCacheSnapshot.titleId==steamGridDbCurrentTitleId&&
+                    steamGridDbCacheSnapshot.hasArtwork(kind);
                 roundRect(tab.x,tab.y,tab.width,tab.height,10,i==steamGridDbKindIndex?
                     Color{42,82,126,255}:Color{29,39,54,255});
                 text(steamGridDbKindLabel(i),tab.x+18,tab.y+17,1,
@@ -8079,8 +8094,8 @@ void drawScreen() {
             if(steamGridDbOfflineFallback) {
                 text(languageRussian?"СОХРАНЁННЫЕ ФАЙЛЫ":"CACHED FILES",132,260,1,BLUE,465);
                 for(int i=0;i<4;++i) {
-                    const bool cached=gSteamGridDbService.cache().hasArtwork(
-                        steamGridDbCurrentTitleId,steamGridDbCacheKind(i));
+                    const bool cached=steamGridDbCacheSnapshot.titleId==steamGridDbCurrentTitleId&&
+                        steamGridDbCacheSnapshot.hasArtwork(steamGridDbCacheKind(i));
                     const auto row=desknx::ui::SteamGridDbLayout::cachedTypeRow(i);
                     if(i==steamGridDbKindIndex)
                         roundRect(row.x,row.y,row.width,row.height,9,Color{40,68,101,255});
@@ -10448,10 +10463,9 @@ void touchInput(const SDL_Event&e) {
                     if(index>=0&&index!=steamGridDbKindIndex) {
                         steamGridDbKindIndex=index;
                         steamGridDbDestroyPreview();
-                        if(gSteamGridDbService.cache().hasArtwork(steamGridDbCurrentTitleId,
-                            steamGridDbCacheKind(index)))
-                            steamGridDbPreviewLoadedPath=gSteamGridDbService.cache().pathFor(
-                                steamGridDbCurrentTitleId,steamGridDbCacheKind(index));
+                        steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+                            steamGridDbCurrentTitleId,steamGridDbStorageContext(),false,
+                            steamGridDbCacheKind(index));
                     }
                 } else {
                     const auto state=gSteamGridDbService.snapshot();
