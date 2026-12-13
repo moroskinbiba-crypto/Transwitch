@@ -148,4 +148,37 @@ inline GenerationRemoveResult restoreBackupForGeneration(
     return result;
 }
 
+
+inline GenerationMutationResult moveFileToBackupForGeneration(
+    ControlPlane& control,std::uint32_t beginNow,std::uint32_t finishNow,
+    std::uint64_t expectedGeneration,const char* source,const char* backup,
+    const safeio::ReplaceOperations& operations =
+        safeio::defaultReplaceOperations()) noexcept {
+    GenerationMutationResult result{};
+    const auto begin=control.beginCommitForGeneration(beginNow,expectedGeneration);
+    result.beginStatus=begin.status;
+    if(begin.status!=CommitBeginStatus::Acquired)return result;
+    result.attempted=true;
+    bool moved=false;
+    if(source&&source[0]&&backup&&backup[0]&&
+       operations.statPath&&operations.removePath&&operations.renamePath) {
+        struct stat sourceStat{};
+        if(operations.statPath(operations.context,source,&sourceStat)==0) {
+            struct stat backupStat{};
+            if(operations.statPath(operations.context,backup,&backupStat)==0) {
+                if(operations.removePath(operations.context,backup)==0)
+                    moved=operations.renamePath(operations.context,source,backup)==0;
+            } else if(errno==ENOENT) {
+                moved=operations.renamePath(operations.context,source,backup)==0;
+            }
+        } else {
+            moved=errno==ENOENT;
+        }
+    }
+    result.success=moved;
+    result.finishStatus=control.finishCommit(begin.lease,moved,finishNow);
+    result.success=moved&&result.finishStatus==CommitFinishStatus::Accepted;
+    return result;
+}
+
 } // namespace desknx::storage
