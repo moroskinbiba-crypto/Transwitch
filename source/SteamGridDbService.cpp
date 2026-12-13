@@ -250,6 +250,21 @@ std::shared_ptr<SDL_Surface> SteamGridDbService::decodePreview(
   if(surface)SDL_FreeSurface(surface);
  });
 }
+void SteamGridDbService::refreshCacheTitle(std::uint64_t titleId,
+    const CacheStorageContext& storage) {
+ if(!titleId||!storage.current())return;
+ auto snapshot=cache_.inspectTitle(titleId,storage);
+ if(!storage.current()||!mutex_)return;
+ SDL_LockMutex(mutex_);
+ if(state_.titleId==titleId) {
+  state_.cacheTitle=std::move(snapshot);
+  state_.cacheSnapshotPending=false;
+  state_.cacheSnapshotReady=true;
+  state_.cacheSnapshotRevision=++cacheRequestRevision_;
+  ++state_.revision;
+ }
+ SDL_UnlockMutex(mutex_);
+}
 void SteamGridDbService::publishCacheSnapshot(const Job& job,
     SteamGridDbCache::TitleSnapshot snapshot,const std::string& path,
     std::shared_ptr<SDL_Surface> surface) {
@@ -321,17 +336,26 @@ if(j.type==JobType::Cleanup) {
    continue;
   }
   if(j.type==JobType::ActivateCached||j.type==JobType::RestoreSystem) {
-   const bool succeeded=j.type==JobType::ActivateCached
-       ?cache_.activateCachedArtwork(j.titleId,
-           static_cast<SteamGridDbCache::ArtworkKind>(j.kind),j.storage)
-       :cache_.restoreSystemArtwork(j.titleId,j.storage);
+   bool succeeded=false;
+   std::string completionMessage;
+   if(j.type==JobType::ActivateCached) {
+    succeeded=cache_.activateCachedArtwork(j.titleId,
+        static_cast<SteamGridDbCache::ArtworkKind>(j.kind),j.storage);
+    completionMessage=succeeded?"Cached artwork selected":"Cached artwork selection failed";
+   } else {
+    const auto before=cache_.inspectTitle(j.titleId,j.storage);
+    if(!before.hasAnyArtwork())completionMessage="No custom cover to restore";
+    else {
+     succeeded=cache_.restoreSystemArtwork(j.titleId,j.storage);
+     completionMessage=succeeded?"System artwork restored":"System artwork restore failed";
+    }
+   }
+   refreshCacheTitle(j.titleId,j.storage);
    SDL_LockMutex(mutex_);
    if(state_.cacheMutationPending) {
     state_.cacheMutationPending=false;
     state_.cacheMutationSucceeded=succeeded;
-    state_.message=j.type==JobType::RestoreSystem
-        ?(succeeded?"System artwork restored":"System artwork restore failed")
-        :(succeeded?"Cached artwork selected":"Cached artwork selection failed");
+    state_.message=completionMessage;
     state_.cacheMutationRevision=++cacheMutationRevision_;
     ++state_.revision;
    }
@@ -467,11 +491,13 @@ if(j.type==JobType::Cleanup) {
      SDL_UnlockMutex(mutex_);
     }
    }
-   const std::string temp=std::string(SteamGridDbCache::kCacheRoot)+"/.download-"+
+   if(previewSaved)refreshCacheTitle(j.titleId,j.storage);
+    const std::string temp=std::string(SteamGridDbCache::kCacheRoot)+"/.download-"+
        std::to_string(j.titleId)+"-g"+std::to_string(j.storage.generation)+
        "-r"+std::to_string(j.revision)+".tmp";
    if(!downloadImage(j.asset.url,temp,error,&SteamGridDbService::cancelNetwork,&cancelContext)){
     (void)removeSteamGridDbTemporary(temp,j.storage);
+    if(saved)refreshCacheTitle(j.titleId,j.storage);
     SDL_LockMutex(mutex_);
     if(j.revision==revision_){
      state_.status=previewSaved?ServiceStatus::Applied:ServiceStatus::Error;
