@@ -93,7 +93,7 @@
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
 | #90 | Backend lifecycle hardening + SD scan cancellation | `runtime/backend-machine-idempotency-20261211` / `aea1e98bea8797e8961187107e72069ae0fd2d39` | PR #89 branch | open, draft |
-| #93 | Global product / backend / UI-UX specification | `product/global-technical-spec-20261214` / `6e3cdd0ae87649eba51ca9b0d07b4e7e2b1390ef` | PR #90 branch | open, draft; specification-only |
+| #93 | Global product / backend / UI-UX specification | `product/global-technical-spec-20261214` / `28da3bf7174900913bfef26939d55e5af6a112b5` | PR #90 branch | open, draft; specification-only |
 
 Цепочка интеграции основного направления: **PR #88 → PR #89 → PR #90 → PR #93**. PR #93 содержит целевое глобальное ТЗ и зависит от PR #90; это не реализация описанных функций. PR #86 существует в отдельной более ранней цепочке и должен быть отдельно reconciled; его нельзя считать уже перенесённым в #89/#90/#93.
 
@@ -108,28 +108,15 @@
 
 ## 1.2. CI на точном HEAD PR #90
 
-Последний проверенный code-bearing HEAD: `1fa16df5b6ab1e281fbabd1f1556bee1127fc0bf`. Текущий branch HEAD перед этим journal refresh: `df8958e2626c8a02a419aacb2c73168a40f63a80`; после code-bearing HEAD добавлялись только документы.
+На точном PR #90 HEAD `aea1e98bea8797e8961187107e72069ae0fd2d39` (base PR #93) завершились успешно:
 
-| Workflow | Run ID | Результат | Что подтверждено |
-|---|---:|---|---|
-| Build DeskNX (pull_request) | `49097768278` | **SUCCESS** | Host tests, NRO scanner test, backend policy tests, native standalone NRO, HOME applet |
-| Build experimental DeskNX HOME backend (pull_request) | `49097768280` | **SUCCESS** | Host tests, compatible libnx master, Atmosphère libstratosphere, NRO/library applet, qlaunch backend |
-| Build experimental DeskNX HOME backend (push) | `49097763845` | **SUCCESS** | Те же backend/qlaunch build stages на том же HEAD |
+| Workflow | Run ID | Результат |
+|---|---:|---|
+| Build DeskNX (pull_request) | `49154704127` | **SUCCESS** |
+| Build experimental DeskNX HOME backend (pull_request) | `49154704082` | **SUCCESS** |
+| Build experimental DeskNX HOME backend (push) | `49154697889` | **SUCCESS** |
 
-По run details подтверждены успешные этапы:
-- bounded recursive NRO scanner test;
-- signed Nextendo catalogue verification test;
-- BackendMachine host tests;
-- PendingOperationGate tests;
-- application lifecycle completion policy;
-- sleep/wake recovery policy;
-- native standalone NRO;
-- native HOME library applet;
-- compatible libnx master;
-- Atmosphère libstratosphere;
-- qlaunch backend.
-
-Это хороший CI checkpoint для функционального code-bearing HEAD `1fa16df5...`. На docs-only HEAD `df8958e2...` при обновлении журнала выполнялись exact-head workflows: Build DeskNX PR run 49154602559 — **in progress**; experimental HOME backend PR run 49154602615 — **in progress**; experimental HOME backend push run 49154596640 — **in progress**. Это не success. Сохранение этой записи создаст новый docs-only HEAD и новые Actions runs; перепроверь их по exact SHA. CI не доказывает работу на физическом Switch.
+Это подтверждает CI только на exact HEAD `aea1e98...`; физический Switch acceptance не выполнялся. Более ранний functional checkpoint `1fa16df5...` и его detailed test results сохранены в истории ниже.
 
 ## 1.3. CI PR #89
 
@@ -139,6 +126,17 @@
 - Build Nextendo Online Overlay — run `48728294448`.
 
 Эти результаты относятся к 2026-12-11 и к тому HEAD. При новых изменениях PR #89 запускай проверки заново.
+
+## 1.4. CI новой спецификации PR #93
+
+На exact PR #93 HEAD `28da3bf7174900913bfef26939d55e5af6a112b5`:
+
+| Workflow | Run ID | Результат |
+|---|---:|---|
+| Build experimental DeskNX HOME backend (pull_request) | `49167491142` | **IN PROGRESS** |
+| Build experimental DeskNX HOME backend (push) | `49167485556` | **IN PROGRESS** |
+
+Предыдущие runs на spec-only HEAD `6e3cdd0...` были cancelled после появления нового commit и не являются ошибками тестов. Не объявлять новый HEAD проверенным до завершения его собственных runs. PR #93 остаётся draft; hardware validation отсутствует.
 
 ---
 
@@ -577,7 +575,8 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - `docs/RELEASE_CONSOLIDATION_PLAN.md` — общий dependency/release roadmap.
 - `docs/BACKEND_RUNTIME_EVENT_MAP.md` — production backend event ownership и безопасный migration sequence.
 - `docs/THEME_MODULE_ARCHITECTURE.md` — ThemeModule contract.
-- `docs/WIDGETS_CATALOG_FULL_SPEC.md` — полная спецификация 21 виджета.
+- `docs/GLOBAL_PRODUCT_TECHNICAL_UI_UX_SPEC.md` — главный целевой product/backend/UI-UX контракт; после удаления Nextendo целевой каталог содержит 20 типов виджетов.
+- `docs/WIDGETS_CATALOG_FULL_SPEC.md` — supporting/historical catalog; первоначальные 21 тип включали Nextendo и больше не являются целевым product count.
 - `docs/WIDGETS_IMPLEMENTATION_ROADMAP.md` — реальные widget implementation waves и exit criteria.
 - `docs/AI_HANDOVER_2026-12-13.md` и `docs/AI_SESSION_HANDOFF_2026-12-13.md` — исторические handoff snapshots. Сверяй их с этим файлом и актуальным GitHub; при расхождении они не authoritative.
 - Код и тесты на текущем точном HEAD — окончательная истина по реализации.
