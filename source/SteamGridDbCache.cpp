@@ -278,6 +278,51 @@ bool SteamGridDbCache::ensureDirectories(const CacheStorageContext& storage) {
     return storage.current()&&storage.ensureDirectory(
         storage.generation,kCacheRoot,storage.context);
 }
+SteamGridDbCache::TitleSnapshot SteamGridDbCache::inspectTitle(
+    std::uint64_t id,const CacheStorageContext& storage)const {
+    TitleSnapshot snapshot;
+    if(!id||!storage.valid()||!storage.current())return snapshot;
+    auto artworkLock=tryLockArtworkRead();
+    if(!artworkLock.owns_lock()||!storage.current())return snapshot;
+
+    snapshot.titleId=id;
+    snapshot.heroPath=heroPath(id);
+    snapshot.gridPath=gridPath(id);
+    snapshot.logoPath=logoPath(id);
+    snapshot.iconPath=iconPath(id);
+    Meta meta;
+    snapshot.metadataAvailable=readMeta(metadataPath(id),meta);
+    if(snapshot.metadataAvailable) {
+        snapshot.gameId=meta.gameId;
+        snapshot.gameName=meta.gameName;
+    }
+    snapshot.hasHero=regular(snapshot.heroPath);
+    snapshot.hasGrid=regular(snapshot.gridPath);
+    snapshot.hasLogo=regular(snapshot.logoPath);
+    snapshot.hasIcon=regular(snapshot.iconPath);
+
+    if(snapshot.metadataAvailable&&meta.active=="hero"&&snapshot.hasHero)
+        snapshot.selectedKind=ArtworkKind::Hero;
+    else if(snapshot.metadataAvailable&&meta.active=="grid"&&snapshot.hasGrid)
+        snapshot.selectedKind=ArtworkKind::Grid;
+    else if(snapshot.metadataAvailable&&meta.active=="logo"&&snapshot.hasLogo)
+        snapshot.selectedKind=ArtworkKind::Logo;
+    else if(snapshot.metadataAvailable&&meta.active=="icon"&&snapshot.hasIcon)
+        snapshot.selectedKind=ArtworkKind::Icon;
+    else if(snapshot.hasGrid)snapshot.selectedKind=ArtworkKind::Grid;
+    else if(snapshot.hasHero)snapshot.selectedKind=ArtworkKind::Hero;
+    else if(snapshot.hasIcon)snapshot.selectedKind=ArtworkKind::Icon;
+    else snapshot.selectedKind=ArtworkKind::Logo;
+
+    const bool systemSelected=snapshot.metadataAvailable&&meta.active=="system";
+    if(!systemSelected) {
+        const auto& selected=snapshot.pathFor(snapshot.selectedKind);
+        if(snapshot.hasArtwork(snapshot.selectedKind))snapshot.selectedPath=selected;
+    }
+    if(!storage.current())return TitleSnapshot{};
+    return snapshot;
+}
+
 bool SteamGridDbCache::hasArtwork(std::uint64_t id,ArtworkKind kind)const {
     return regular(pathFor(id,kind));
 }
