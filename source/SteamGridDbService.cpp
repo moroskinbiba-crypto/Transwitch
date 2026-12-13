@@ -151,7 +151,8 @@ bool SteamGridDbService::selectAsset(int index){
      [](const Job& queued){return queued.type==JobType::Preview;}),jobs_.end());
  state_.selectedAsset=index;state_.previewAsset=-1;state_.previewPath.clear();
   state_.previewSurface.reset();state_.previewStorageGeneration=0;
-  state_.message="Loading preview...";job.type=JobType::Preview;job.revision=revision_;
+  state_.status=ServiceStatus::PreviewLoading;state_.message="Loading preview...";
+  job.type=JobType::Preview;job.revision=revision_;
  state_.revision=revision_;
  job.titleId=state_.titleId;job.assetIndex=index;job.asset=state_.assets[static_cast<size_t>(index)];job.storage=activeStorage_;
  const auto requestRevision=job.revision;
