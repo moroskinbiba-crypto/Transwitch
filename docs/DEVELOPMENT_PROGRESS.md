@@ -92,7 +92,7 @@
 | #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; отдельная старая цепочка |
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
-| #90 | Backend lifecycle hardening + generation-safe catalogue + preview cleanup | `runtime/backend-machine-idempotency-20261211` / `33bfe61d4dca671e02863515d2755a508b91f403` (code-bearing HEAD) | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
+| #90 | Backend lifecycle hardening + generation-safe catalogue + preview cleanup | `runtime/backend-machine-idempotency-20261211` / `33bfe61d4dca671e02863515d2755a508b91f403` (code-bearing HEAD; docs-only branch HEAD `546e576ca6358ba926f4ab2794d1f50f596c0810`) | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
 
 Основная интеграционная цепочка остаётся **PR #88 → PR #89 → PR #90**. PR #86 по-прежнему отдельная старая цепочка: его Network/Controller widgets не считаются автоматически включёнными в #89/#90 и требуют отдельного reconciliation.
 
@@ -104,17 +104,21 @@
 
 ## 1.2. CI на точном HEAD PR #90
 
-Точный текущий code-bearing HEAD: `33bfe61d4dca671e02863515d2755a508b91f403`. Последние workflow именно на этом SHA:
+Последний code-bearing HEAD: `33bfe61d4dca671e02863515d2755a508b91f403`. После него исходный код не менялся; текущий branch HEAD `546e576ca6358ba926f4ab2794d1f50f596c0810` содержит только обновление этого журнала и release consolidation plan.
 
-| Workflow | Run ID | Результат на момент проверки |
-|---|---:|---|
-| Build DeskNX (pull_request) | `49171324715` | **IN_PROGRESS** |
-| Build experimental DeskNX HOME backend (pull_request) | `49171324733` | **IN_PROGRESS** |
-| Build experimental DeskNX HOME backend (push) | `49171319462` | **IN_PROGRESS** |
+На code-bearing HEAD `33bfe61...`:
+- Build DeskNX PR run `49171324715` — **SUCCESS**. Host tests прошли, NRO scanner и generation-safe replacement/removal test прошли; standalone NRO и HOME library applet собраны.
+- HOME backend PR run `49171324733` и push run `49171319462` были отменены следующими commits до завершения libnx/Atmosphère/qlaunch build. Для этого code HEAD полный experimental HOME backend build не подтверждён.
 
-На момент последней проверки все три job ещё находились на инициализации контейнеров; NRO scanner test, generation-safe replacement/removal test, NRO/HOME/qlaunch build steps имели статус Pending. Failures на этом SHA не наблюдалось, но ни один workflow ещё не закончен. Не переносить SUCCESS отдельных тестов с предыдущих SHA на текущий.
+Текущие exact-head workflow runs на branch HEAD `546e576...` (same code, docs-only changes после 33b):
 
-На предыдущем code-bearing HEAD `bdf8a99...` host tests NRO scanner и generation-safe replacement уже прошли, но полные workflow были отменены последующими коммитами до завершения libnx/native stages. Это не является полным CI success.
+| Workflow | Run ID | Результат на момент проверки | Уже подтверждено |
+|---|---:|---|---|
+| Build DeskNX (pull_request) | `49171531492` | **IN_PROGRESS** | NRO scanner + generation-safe cache test — SUCCESS; standalone NRO — IN_PROGRESS |
+| Build experimental DeskNX HOME backend (pull_request) | `49171531483` | **IN_PROGRESS** | NRO scanner + generation-safe cache test — SUCCESS; compatible libnx master — IN_PROGRESS |
+| Build experimental DeskNX HOME backend (push) | `49171527139` | **IN_PROGRESS** | NRO scanner + generation-safe cache test — SUCCESS; compatible libnx master — IN_PROGRESS |
+
+На этих текущих runs failures не наблюдалось. Atmosphère, final native NRO/library applet and qlaunch backend steps ещё не завершились. Не заявлять полный experimental backend CI success до завершения всех трёх workflow. Любой следующий docs commit запустит новый exact-head цикл.
 
 CI не доказывает установку/работу экспериментального system bundle или проверку на физическом Nintendo Switch.
 
@@ -555,7 +559,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Изменено: source/main.cpp, source/IconCache.hpp, source/SteamGridDbService.hpp/.cpp, include/desknx/GenerationSafeReplace.hpp, tests/generation_safe_replace_test.cpp.
 - Исправлено: catalogue worker cancellation при orderly shutdown; decoder IconCache не удаляет файлы на ошибке чтения; SteamGridDB preview cleanup moved off render/input path; cleanup job carries expected SD generation, удаление защищено ControlPlane lease под storage lock; queued cleanup jobs сохраняются и исполняются после worker join, вместо небезопасного shutdown directory sweep.
 - Regression tests: stale-generation remove rejected before filesystem mutation; successful removal; idempotent ENOENT; injected remove failure enters ControlPlane backoff. В обоих build workflows этот test уже подключён как host test step.
-- CI exact code HEAD 33bfe61...: Build DeskNX PR 49171324715, HOME backend PR 49171324733, HOME backend push 49171319462 — все IN_PROGRESS на момент записи; job ещё инициализировала контейнеры, relevant host tests и native build steps были pending. Ошибок на этом HEAD пока не наблюдалось; green не заявлять.
+- CI exact code HEAD 33bfe61...: Build DeskNX PR 49171324715 завершился SUCCESS (host tests, NRO scanner, generation-safe replacement/removal test, standalone NRO, HOME library applet). HOME backend PR 49171324733 и push 49171319462 отменены последующими docs-only commits до libnx/qlaunch завершения. На текущем docs-only branch HEAD 546e576... runs 49171531492 / 49171531483 / 49171527139 выполняются; scanner и generation-safe host tests уже SUCCESS, standalone NRO и compatible libnx ещё выполняются.
 - Частично / не завершено: SteamGridDB persistent metadata/artwork cache mutations, clear/prune/remove_all и network jobs всё ещё требуют полной storage-generation transaction contract. Orphan temp files не удаляются без отдельного generation-aware maintenance pass. Font/WorkspaceBackground/IconCache/Widgets/Nextendo/Telemetry worker inventory ещё требует полного audit.
 - Риски / блокеры: нет аппаратной проверки; no-auto-remount остаётся обязательным; SafeReplace/delete helpers не заявляют новый fsync durability barrier; производственная qlaunch state owner не менялась.
 - Следующий шаг: P0-B1 — общий generation/revision/cancellation context для SteamGridDB jobs и транзакционные APIs для cache write/remove/prune, начиная с metadata/artwork writer и затем clear/prune.
