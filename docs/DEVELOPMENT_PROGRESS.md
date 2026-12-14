@@ -924,3 +924,5 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Rebuilt SteamGridDB picker styling around LibraryHeader, LibraryToolbarChip, LibraryListSurface, LibraryDetailSurface, SettingsRow and ToolsMenuCard. Match rows, asset lists, offline cache states, preview panel and actions no longer depend on dark fixed fills that conflict with Windows 98.
 
 - Migrated workspace picker header/rows/cancel and workspace deletion danger/cancel actions to theme chrome; Recent and Favorites received a shared LibraryHeader-style title band.
+
+- Reworked custom-font I/O handoff to an explicit immutable worker-local snapshot (path/revision/SD generation/validator). The worker copies request identity once and no longer rereads the owner request fields during the file read; owner replacement and shutdown remain gated by thread join.

@@ -239,3 +239,8 @@ The SteamGridDB picker now uses the same theme chrome as Library: a dedicated he
 ## Screen-pass checkpoint — Workspace picker, delete confirmation, Recent and Favorites headers
 
 Workspace selection now uses role-driven header, selected/current rows and cancel action. Workspace deletion uses the semantic danger/cancel chrome and theme text tokens. Recent and Favorites lists gained a consistent themed title band. Data, action semantics, list navigation and geometry remain unchanged.
+
+
+## P0 font worker snapshot — explicit immutable request
+
+The custom-font worker now copies the complete request identity once at startup: path, revision, SD mount generation and validator. All reads and cancellation checks after that point use the local snapshot plus the cancellation/revision atomics. The owner does not mutate request identity while a worker is alive, refuses a second request until join, revalidates the captured snapshot on completion, and joins before shutdown cleanup.

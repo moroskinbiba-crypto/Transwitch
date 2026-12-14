@@ -22,6 +22,13 @@ class FontRenderer {
 public:
     using StorageGenerationValidator = bool (*)(std::uint64_t);
 
+    struct FontLoadRequestSnapshot {
+        std::string path;
+        std::uint32_t revision{0};
+        std::uint64_t storageGeneration{0};
+        StorageGenerationValidator storageValidator{nullptr};
+    };
+
     struct FrameStats {
         std::uint32_t drawCalls{0};
         std::uint32_t customFontFallbackDraws{0};
@@ -239,7 +246,10 @@ public:
             std::vector<Uint8> candidateData;
             std::string candidatePath;
             bool loaded = false;
-            const std::uint32_t completedRevision=fontLoadExpectedRevision_;
+            FontLoadRequestSnapshot completedRequest{};
+            completedRequest.revision=fontLoadExpectedRevision_;
+            completedRequest.storageGeneration=fontLoadStorageGeneration_;
+            completedRequest.storageValidator=fontLoadStorageGenerationValidator_;
             if (fontLoadMutex_ && SDL_LockMutex(fontLoadMutex_) == 0) {
                 candidateData = std::move(fontLoadData_);
                 candidatePath = fontLoadResultPath_;
@@ -252,7 +262,7 @@ public:
             // The font bytes are not promoted to the active renderer until
             // both the request revision and captured SD mount generation are
             // revalidated by the owner thread.
-            if (!fontLoadRequestIsCurrent(completedRevision)) {
+            if (!fontLoadRequestIsCurrent(completedRequest)) {
                 loaded=false;
                 candidateData.clear();
             }
@@ -533,11 +543,11 @@ private:
     double lastCacheClearMs_{0.0};
     std::uint32_t lastCacheClearTextures_{0};
 
-    bool fontLoadRequestIsCurrent(std::uint32_t expectedRevision) {
-        const bool generationCurrent=fontLoadStorageGenerationValidator_ &&
-            fontLoadStorageGenerationValidator_(fontLoadStorageGeneration_);
+    bool fontLoadRequestIsCurrent(const FontLoadRequestSnapshot& request) {
+        const bool generationCurrent=request.storageValidator &&
+            request.storageValidator(request.storageGeneration);
         return desknx::font_load::IsCurrent(
-            expectedRevision,
+            request.revision,
             static_cast<std::uint32_t>(SDL_AtomicGet(&fontLoadRevision_)),
             SDL_AtomicGet(&fontLoadCancel_)!=0,
             generationCurrent);
@@ -550,50 +560,53 @@ private:
             SDL_AtomicSet(&self->fontLoadDone_, 1);
             return 1;
         }
-        std::string path;
+        FontLoadRequestSnapshot request{};
         if (SDL_LockMutex(self->fontLoadMutex_) != 0) {
             SDL_AtomicSet(&self->fontLoadDone_, 1);
             return 1;
         }
-        path = self->fontLoadRequestedPath_;
+        request.path = self->fontLoadRequestedPath_;
         SDL_UnlockMutex(self->fontLoadMutex_);
+        request.revision = self->fontLoadExpectedRevision_;
+        request.storageGeneration = self->fontLoadStorageGeneration_;
+        request.storageValidator = self->fontLoadStorageGenerationValidator_;
 
-        const std::uint32_t expectedRevision=self->fontLoadExpectedRevision_;
+        // The worker retains this immutable request snapshot until it exits.
         std::vector<Uint8> bytes;
         bool success=false;
-        SDL_RWops* file=self->fontLoadRequestIsCurrent(expectedRevision)
-            ?SDL_RWFromFile(path.c_str(),"rb"):nullptr;
+        SDL_RWops* file=self->fontLoadRequestIsCurrent(request)
+            ?SDL_RWFromFile(request.path.c_str(),"rb"):nullptr;
         if (file) {
             const Sint64 fileSize = SDL_RWsize(file);
             if (fileSize >= 12 &&
                 fileSize <= static_cast<Sint64>(desknx::font_load::MaxCustomFontBytes) &&
-                self->fontLoadRequestIsCurrent(expectedRevision)) {
+                self->fontLoadRequestIsCurrent(request)) {
                 bytes.resize(static_cast<std::size_t>(fileSize));
                 std::size_t offset = 0;
                 while (offset < bytes.size()) {
-                    if(!self->fontLoadRequestIsCurrent(expectedRevision))break;
+                    if(!self->fontLoadRequestIsCurrent(request))break;
                     const std::size_t chunk=desknx::font_load::NextReadChunk(
                         bytes.size()-offset);
                     const std::size_t got=SDL_RWread(
                         file,bytes.data()+offset,1,chunk);
                     if(got==0)break;
                     offset+=got;
-                    if(!self->fontLoadRequestIsCurrent(expectedRevision))break;
+                    if(!self->fontLoadRequestIsCurrent(request))break;
                 }
                 success=offset==bytes.size() &&
-                    self->fontLoadRequestIsCurrent(expectedRevision) &&
+                    self->fontLoadRequestIsCurrent(request) &&
                     desknx::font_file::validate(bytes.data(),bytes.size()) &&
-                    self->fontLoadRequestIsCurrent(expectedRevision);
+                    self->fontLoadRequestIsCurrent(request);
                 if (!success) bytes.clear();
             }
             SDL_RWclose(file);
         }
-        if(success && self->fontLoadRequestIsCurrent(expectedRevision) &&
+        if(success && self->fontLoadRequestIsCurrent(request) &&
            SDL_LockMutex(self->fontLoadMutex_)==0) {
             // The owner thread performs one last SD-generation check in
             // pumpWarmup() before this candidate becomes the active font.
             self->fontLoadData_=std::move(bytes);
-            self->fontLoadResultPath_=path;
+            self->fontLoadResultPath_=request.path;
             self->fontLoadSuccess_=true;
             SDL_UnlockMutex(self->fontLoadMutex_);
         }
