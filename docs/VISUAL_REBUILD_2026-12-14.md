@@ -208,3 +208,6 @@ A first live-painter review found and fixed four integration gaps that token-onl
 - Geometry, hit-targets, grid placement, data, and controller/touch routing are unchanged.
 
 This is a targeted screen slice, not yet acceptance of all screens.
+
+
+The header band, brand badge, profile panel and dock surface now also use their exact role-provided `ThemeChromeStyle` through the shared chrome painter. The old generic-panel shortcuts are retained only as a failure fallback; they no longer define the normal path for these theme-owned surfaces.

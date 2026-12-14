@@ -5843,21 +5843,26 @@ void drawScreen() {
         const int hy=headerChrome.bevel?8:layout.unit*2;
         const int hw=headerChrome.bevel?SW-16:SW-layout.unit*8;
         const int hh=headerChrome.bevel?76:layout.headerHeight;
-        if(headerChrome.bevel)
-            classicPanel(hx,hy,hw,hh,false,Color{headerChrome.fill.r,headerChrome.fill.g,
-                headerChrome.fill.b,headerChrome.fill.a});
-        else
-            softCard(hx,hy,hw,hh,
-                Color{headerChrome.fill.r,headerChrome.fill.g,headerChrome.fill.b,headerChrome.fill.a},
-                Color{headerChrome.edge.r,headerChrome.edge.g,headerChrome.edge.b,headerChrome.edge.a});
+        const SDL_Rect headerBounds{hx,hy,hw,hh};
+        if(!gUiComponents.chromeSurface(headerBounds,headerChrome,surfaceOpacity)) {
+            if(headerChrome.bevel)
+                classicPanel(hx,hy,hw,hh,false,Color{headerChrome.fill.r,headerChrome.fill.g,
+                    headerChrome.fill.b,headerChrome.fill.a});
+            else
+                softCard(hx,hy,hw,hh,
+                    Color{headerChrome.fill.r,headerChrome.fill.g,headerChrome.fill.b,headerChrome.fill.a},
+                    Color{headerChrome.edge.r,headerChrome.edge.g,headerChrome.edge.b,headerChrome.edge.a});
+        }
         (void)gUiComponents.chromeAccentLine(SDL_Rect{hx,hy,hw,hh},headerChrome);
     }
     // Header layout and hit targets remain shared, while badge treatment is theme-owned.
     const auto brandChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderBrand);
     if(brandChrome.drawSurface) {
-        softCard(10,12,44,56,
-            Color{brandChrome.fill.r,brandChrome.fill.g,brandChrome.fill.b,brandChrome.fill.a},
-            Color{brandChrome.edge.r,brandChrome.edge.g,brandChrome.edge.b,brandChrome.edge.a});
+        const SDL_Rect brandBounds{10,12,44,56};
+        if(!gUiComponents.chromeSurface(brandBounds,brandChrome,surfaceOpacity))
+            softCard(brandBounds.x,brandBounds.y,brandBounds.w,brandBounds.h,
+                Color{brandChrome.fill.r,brandChrome.fill.g,brandChrome.fill.b,brandChrome.fill.a},
+                Color{brandChrome.edge.r,brandChrome.edge.g,brandChrome.edge.b,brandChrome.edge.a});
         text("DN",19,22,2,BLUE,50);
         text("NX",19,47,1,MUTED,50);
     }
@@ -5907,16 +5912,21 @@ void drawScreen() {
     text("...",overflow.x+11,overflow.y+18,2,WHITE,overflow.x+overflow.width-5);
     const auto profile=HeaderLayout::userProfileButton;
     const auto profileChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderProfile);
-    if(profileChrome.bevel)
-        classicPanel(profile.x,profile.y,profile.width,profile.height,false,
-            Color{profileChrome.fill.r,profileChrome.fill.g,
-                  profileChrome.fill.b,profileChrome.fill.a});
-    else if(profileChrome.drawSurface)
-        softCard(profile.x,profile.y,profile.width,profile.height,
-            Color{profileChrome.fill.r,profileChrome.fill.g,
-                  profileChrome.fill.b,profileChrome.fill.a},
-            Color{profileChrome.edge.r,profileChrome.edge.g,
-                  profileChrome.edge.b,profileChrome.edge.a});
+    if(profileChrome.drawSurface) {
+        const SDL_Rect profileBounds{profile.x,profile.y,profile.width,profile.height};
+        if(!gUiComponents.chromeSurface(profileBounds,profileChrome,surfaceOpacity)) {
+            if(profileChrome.bevel)
+                classicPanel(profile.x,profile.y,profile.width,profile.height,false,
+                    Color{profileChrome.fill.r,profileChrome.fill.g,
+                          profileChrome.fill.b,profileChrome.fill.a});
+            else
+                softCard(profile.x,profile.y,profile.width,profile.height,
+                    Color{profileChrome.fill.r,profileChrome.fill.g,
+                          profileChrome.fill.b,profileChrome.fill.a},
+                    Color{profileChrome.edge.r,profileChrome.edge.g,
+                          profileChrome.edge.b,profileChrome.edge.a});
+        }
+    }
     drawSystemIcon(desknx::ui::IconId::User,profile.x+16,profile.y+10,27,
         Color{profileChrome.icon.r,profileChrome.icon.g,
               profileChrome.icon.b,profileChrome.icon.a});
@@ -6189,20 +6199,8 @@ void drawScreen() {
         rect(0,620,SW,1,Color{255,255,255,255});
         rect(0,621,SW,2,Color{223,223,223,255});
     }
-    if(dockChrome.bevel)
-        classicPanel(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            false,Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a});
-    else if(dockChrome.drawSurface) {
-        const Color dockFillColor=themeSurfaceTint(Color{dockChrome.fill.r,
-            dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a});
-        const Color dockEdgeColor=themeEdgeTint(Color{dockChrome.edge.r,
-            dockChrome.edge.g,dockChrome.edge.b,dockChrome.edge.a});
-        const SDL_Color dockFill{dockFillColor.r,dockFillColor.g,
-                                 dockFillColor.b,dockFillColor.a};
-        const SDL_Color dockEdge{dockEdgeColor.r,dockEdgeColor.g,
-                                 dockEdgeColor.b,dockEdgeColor.a};
-        if(!gUiComponents.materialSurface(dockBounds,dockFill,dockEdge,
-            dockChrome.material,dockChrome.radius,true,surfaceOpacity))
+    if(dockChrome.drawSurface) {
+        if(!gUiComponents.chromeSurface(dockBounds,dockChrome,surfaceOpacity))
             softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
                 Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a},
                 Color{dockChrome.edge.r,dockChrome.edge.g,dockChrome.edge.b,dockChrome.edge.a});
