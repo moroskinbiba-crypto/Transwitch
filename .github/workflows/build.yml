@@ -152,6 +152,15 @@ jobs:
             source/themes/SOCOMA/SocomaTheme.cpp \
             -lSDL2 -o /tmp/desknx-tile-renderer-pixel-test
           /tmp/desknx-tile-renderer-pixel-test
+      - name: Test rebuilt Windows 98 and SOCOMA surface pixels
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -Isource \
+            tests/theme_surface_pixel_test.cpp \
+            source/themes/ThemeRegistry.cpp \
+            source/themes/Windows98/Windows98Theme.cpp \
+            source/themes/SOCOMA/SocomaTheme.cpp \
+            -lSDL2 -o /tmp/desknx-theme-surface-pixel-test
+          /tmp/desknx-theme-surface-pixel-test
 
       - name: Test artwork prefetch priority policy
         run: |
