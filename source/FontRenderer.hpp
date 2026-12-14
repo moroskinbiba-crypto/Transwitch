@@ -35,6 +35,7 @@ public:
         std::uint32_t rasterFailures{0};
         std::uint32_t uploadFailures{0};
         std::uint32_t copyFailures{0};
+        std::uint32_t retryDeferred{0};
         std::uint32_t missingGlyphFallbacks{0};
         double textPreparationMs{0.0};
         double rasterizationMs{0.0};
@@ -806,7 +807,10 @@ private:
     bool enqueueRaster(const std::string& key, const std::string& value,
                        int scale, int maxWidth, SDL_Color color,
                        bool customFace) {
-        if (!rasterRetryAllowed(key)) return false;
+        if (!rasterRetryAllowed(key)) {
+            ++frameStats_.retryDeferred;
+            return false;
+        }
         auto pending = pendingRasterFrames_.find(key);
         if (pending != pendingRasterFrames_.end()) {
             pending->second = frameSerial_;

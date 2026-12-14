@@ -899,3 +899,14 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Updated `docs/DESIGN_SYSTEM.md` to replace the previous palette/material specification.
 
 **Not complete / not claimed:** this V0 replaces the two theme profiles and their reusable component contracts. It does not yet migrate every legacy painter in `source/main.cpp`, prove that every screen uses the new styles, close font flicker, validate renderer reset, provide the four-way screenshot matrix or pass physical Switch acceptance. Those are explicit next gates, not silently closed work.
+
+
+## 2026-12-14 — Font/render-target recovery hardening (P0, verification open)
+
+- Added a renderer-generation identity to font raster jobs and an explicit texture-cache invalidation entry point for SDL device reset. Validated font bytes and TTF faces are retained; renderer-owned text textures and queued jobs are invalidated.
+- Added bounded, per-cache-key cooldown/terminal handling for TTF rasterization, SDL texture upload and SDL texture copy failures. Copy failures now remove the invalid cached texture instead of retaining it indefinitely.
+- Added retry policy host tests to the build workflow and exposed retry/failure counters in Runtime Diagnostics.
+- Added an SDL_RENDER_DEVICE_RESET recovery fan-out for VisualEngine, tile-mask, font, artwork, workspace-background, vector-icon and SteamGridDB preview textures. Rebuild and rebind occur before the next frame is drawn.
+- Updated the old design-system unit test to assert the new SOCOMA geometry tokens (16/18/20/10 px).
+
+**Still not claimed:** no proof of flicker-free behavior, no completed worker race/failure-injection matrix, no four-way screenshot acceptance and no physical Switch confirmation. The CI run must pass at the final branch head; runtime evidence is still required.

@@ -7543,10 +7543,12 @@ void drawScreen() {
             fontStats.rasterizationMs);
         text(perfText,176,628,1,BLUE,1060);
         std::snprintf(perfText,sizeof(perfText),
-            "UPLOAD %.2F / DESTROY %.2F / CLEAR %.2F / EVICT %u / OLD %u",
+            "UPLOAD %.2F / DESTROY %.2F / CLEAR %.2F / EVICT %u / OLD %u / FAIL R%u U%u C%u / HOLD %u",
             fontStats.textureUploadMs,fontStats.textureDestroyMs,
             gFontRenderer.lastCacheClearMs(),fontStats.cacheEvictions,
-            fontStats.obsoleteTexturesPruned);
+            fontStats.obsoleteTexturesPruned,fontStats.rasterFailures,
+            fontStats.uploadFailures,fontStats.copyFailures,
+            fontStats.retryDeferred);
         text(perfText,176,652,1,MUTED,1060);
     }
     if(gSurfaceManager.contains(SurfaceId::MediaPicker)) {

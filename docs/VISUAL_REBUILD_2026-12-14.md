@@ -184,3 +184,12 @@ This workstream is not complete until:
 - physical hardware results are separately recorded.
 
 A green build is a build result, not visual acceptance or proof that font flicker is fixed.
+
+
+## 10. P0 implementation checkpoint — renderer/font recovery
+
+The implementation branch now adds bounded retry state for failed glyph rasterization, SDL texture upload and texture copy. Raster jobs carry a renderer generation; a failed texture is removed from the cache rather than retried every frame. A third consecutive failure is held terminal for that key until the renderer generation changes. The failure/cooldown policy has a host unit test in CI.
+
+The native update loop also handles `SDL_RENDER_DEVICE_RESET` at the event boundary. It invalidates the artwork/background/font/tile/vector-icon/preview texture owners, rebuilds the shared VisualEngine resources, rebinds the shared painters and restores logical-size/blend state before the next frame. The font texture invalidation deliberately preserves validated font bytes and TTF faces; those are not renderer-owned.
+
+This is a lifecycle hardening step, **not evidence that the font flicker is resolved**. The remaining proof is an exact-head green host/NRO/HOME CI run, forced failure/device-reset coverage (including repeated and failed uploads), RU/EN visual fixtures and physical Switch testing through font selection, warmup, theme switch, sleep/wake, renderer reset, SD unmount/remount and shutdown while a font request is in flight.
