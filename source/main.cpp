@@ -6266,9 +6266,14 @@ void drawScreen() {
         const auto create=EmptyLayout::createWorkspaceButton;
         softCard(surface.x,surface.y,surface.width,surface.height,
             Color{19,29,43,250},Color{255,255,255,38});
-        roundRect(icon.x,icon.y,icon.width,icon.height,15,Color{38,76,119,255});
+        const auto emptyIconChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuIconBadge);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{icon.x,icon.y,icon.width,icon.height},
+            emptyIconChrome,surfaceOpacity);
         drawSystemIcon(desknx::ui::IconId::Library,icon.x+13,icon.y+13,24,
-            Color{255,255,255,255});
+            Color{emptyIconChrome.icon.r,emptyIconChrome.icon.g,
+                  emptyIconChrome.icon.b,emptyIconChrome.icon.a});
         textRole(languageRussian?"РАБОЧИЙ СТОЛ ПУСТ":"THIS DESKTOP IS EMPTY",
             EmptyLayout::titleX,EmptyLayout::titleY,
             desknx::ui::TextRole::Subheading,WHITE,EmptyLayout::titleRight);
@@ -6277,12 +6282,16 @@ void drawScreen() {
                 :"Add games, homebrew or widgets to build your workspace.",
             EmptyLayout::descriptionX,EmptyLayout::descriptionY,
             desknx::ui::TextRole::Body,MUTED,EmptyLayout::descriptionRight);
-        uiButton(add.x,add.y,add.width,add.height,13,
-            desknx::ui::ButtonVariant::Solid,Color{43,111,190,255},
-            Color{255,255,255,35},true,false,BLUE);
+        const auto emptyAddChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{add.x,add.y,add.width,add.height},
+            emptyAddChrome,surfaceOpacity);
         textRole(languageRussian?"Y  ДОБАВИТЬ":"Y  ADD APPS",
-            add.x+22,add.y+11,desknx::ui::TextRole::Body,
-            WHITE,add.x+add.width-12);
+            add.x+22,add.y+8,desknx::ui::TextRole::Body,
+            Color{emptyAddChrome.primaryText.r,emptyAddChrome.primaryText.g,
+                  emptyAddChrome.primaryText.b,emptyAddChrome.primaryText.a},
+            add.x+add.width-12);
         uiButton(create.x,create.y,create.width,create.height,13,
             desknx::ui::ButtonVariant::Chip,Color{32,45,63,255},
             Color{255,255,255,20});
@@ -6683,9 +6692,16 @@ void drawScreen() {
                  mx+800,my+438,1,MUTED,mx+mw-30);
             using DetailLayout=desknx::ui::LibraryDetailLayout;
             const auto add=DetailLayout::addButton;
-            roundRect(add.x,add.y,add.width,add.height,11,Color{49,119,199,255});
-            text("A  ADD TO WORKSPACE",add.x+31,add.y+13,1,
-                Color{255,255,255,255},mx+mw-30);
+            const auto libraryAddChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{add.x,add.y,add.width,add.height},
+                libraryAddChrome,surfaceOpacity);
+            textRole("A  ADD TO WORKSPACE",add.x+24,add.y+7,
+                desknx::ui::TextRole::Body,
+                Color{libraryAddChrome.primaryText.r,libraryAddChrome.primaryText.g,
+                      libraryAddChrome.primaryText.b,libraryAddChrome.primaryText.a},
+                mx+mw-30);
             if(selected.kind==Kind::Game) {
                 const bool selectedFavorite=isFavoriteTitleId(selected.data);
                 const auto star=DetailLayout::favoriteButton;
@@ -6730,7 +6746,16 @@ void drawScreen() {
     if(gSurfaceManager.contains(SurfaceId::WorkspaceMenu)) {
 
         modalCard(340,176,600,370,Color{18,25,37,255},Color{255,255,255,26});
-        textRole(languageRussian?"ПАРАМЕТРЫ РАБОЧЕГО СТОЛА":"WORKSPACE OPTIONS",390,194,desknx::ui::TextRole::Heading,WHITE,900);
+        const auto workspaceMenuHeader=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect workspaceMenuHeaderBounds{374,184,532,46};
+        (void)gUiComponents.chromeSurface(
+            workspaceMenuHeaderBounds,workspaceMenuHeader,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(workspaceMenuHeaderBounds,workspaceMenuHeader);
+        textRole(languageRussian?"ПАРАМЕТРЫ РАБОЧЕГО СТОЛА":"WORKSPACE OPTIONS",
+            390,190,desknx::ui::TextRole::Heading,
+            Color{workspaceMenuHeader.primaryText.r,workspaceMenuHeader.primaryText.g,
+                  workspaceMenuHeader.primaryText.b,workspaceMenuHeader.primaryText.a},900);
         const Workspace& current=desks[static_cast<size_t>(deskIndex)];
         const bool canMoveTile=editing&&itemAt(current,selectedX,selectedY)>=0;
         const char* actions[]={
@@ -6743,27 +6768,62 @@ void drawScreen() {
         };
         for(int i=0;i<desknx::ui::WorkspaceMenuLayout::ActionCount;++i) {
             const auto row=desknx::ui::WorkspaceMenuLayout::row(i);
-            if(i==workspaceMenuIndex)
-                roundRect(row.x,row.y,row.width,row.height,10,Color{45,61,82,255});
-            const Color labelColor=(i==1&&!canMoveTile)?Color{91,101,118,255}:
-                                   (i==workspaceMenuIndex?Color{255,255,255,255}:MUTED);
-            text(actions[i],row.x+22,row.y+13,1,labelColor,row.x+row.width-12);
+            const bool disabled=i==1&&!canMoveTile;
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,i==workspaceMenuIndex);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y,row.width,row.height},rowChrome,surfaceOpacity);
+            const auto& labelToken=disabled?themeDesign.colors.textTertiary:
+                (i==workspaceMenuIndex?themeDesign.colors.textPrimary:
+                                      themeDesign.colors.textSecondary);
+            textRole(actions[i],row.x+22,row.y+7,desknx::ui::TextRole::Body,
+                Color{labelToken.r,labelToken.g,labelToken.b,labelToken.a},
+                row.x+row.width-12);
         }
-        text(languageRussian?"РЕЖИМ РЕДАКТИРОВАНИЯ: ВЫБЕРИТЕ ПЛИТКУ ДЛЯ ПЕРЕМЕЩЕНИЯ":
-             "EDIT MODE: SELECT A TILE BEFORE MOVING IT",390,520,1,MUTED,900);
-        text(languageRussian?"ПРИ ПЕРЕТАСКИВАНИИ L/R МЕНЯЮТ РАБОЧИЙ СТОЛ":
+        textRole(languageRussian?"РЕЖИМ РЕДАКТИРОВАНИЯ: ВЫБЕРИТЕ ПЛИТКУ ДЛЯ ПЕРЕМЕЩЕНИЯ":
+             "EDIT MODE: SELECT A TILE BEFORE MOVING IT",390,514,
+             desknx::ui::TextRole::Caption,
+             Color{themeDesign.colors.textSecondary.r,themeDesign.colors.textSecondary.g,
+                   themeDesign.colors.textSecondary.b,themeDesign.colors.textSecondary.a},900);
+        textRole(languageRussian?"ПРИ ПЕРЕТАСКИВАНИИ L/R МЕНЯЮТ РАБОЧИЙ СТОЛ":
              "D-PAD + L/R WHILE DRAGGING ALSO MOVES BETWEEN WORKSPACES",
-             390,536,1,BLUE,920);
+             390,532,desknx::ui::TextRole::Caption,
+             Color{themeDesign.colors.accent.r,themeDesign.colors.accent.g,
+                   themeDesign.colors.accent.b,themeDesign.colors.accent.a},920);
     }
     if(gSurfaceManager.contains(SurfaceId::WorkspaceSettings)) {
 
         modalCard(300,104,680,520,Color{17,24,36,255},Color{255,255,255,28});
         const Workspace& desk=desks[static_cast<size_t>(deskIndex)];
-        textRole(languageRussian?"НАСТРОЙКА РАБОЧЕГО СТОЛА":"CUSTOMIZE DESKTOP",344,130,desknx::ui::TextRole::Heading,WHITE,930);
-        text(desk.name+(languageRussian?"  /  ОФОРМЛЕНИЕ":"  /  PERSONAL APPEARANCE"),346,168,1,MUTED,930);
+        const auto workspaceAppearanceHeader=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect workspaceAppearanceHeaderBounds{324,116,632,58};
+        (void)gUiComponents.chromeSurface(
+            workspaceAppearanceHeaderBounds,workspaceAppearanceHeader,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(
+            workspaceAppearanceHeaderBounds,workspaceAppearanceHeader);
+        textRole(languageRussian?"НАСТРОЙКА РАБОЧЕГО СТОЛА":"CUSTOMIZE DESKTOP",
+            344,122,desknx::ui::TextRole::Heading,
+            Color{workspaceAppearanceHeader.primaryText.r,
+                  workspaceAppearanceHeader.primaryText.g,
+                  workspaceAppearanceHeader.primaryText.b,
+                  workspaceAppearanceHeader.primaryText.a},930);
+        textRole(desk.name+(languageRussian?"  /  ОФОРМЛЕНИЕ":"  /  PERSONAL APPEARANCE"),
+            346,178,desknx::ui::TextRole::Caption,
+            Color{themeDesign.colors.textSecondary.r,themeDesign.colors.textSecondary.g,
+                  themeDesign.colors.textSecondary.b,themeDesign.colors.textSecondary.a},930);
         const auto close=desknx::ui::WorkspaceAppearanceLayout::closeButton;
-        roundRect(close.x,close.y,close.width,close.height,10,Color{54,57,66,255});
-        text(languageRussian?"B НАЗАД":"B BACK",close.x+12,close.y+16,1,WHITE,close.x+close.width-8);
+        const auto workspaceAppearanceBack=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{close.x,close.y,close.width,close.height},
+            workspaceAppearanceBack,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",close.x+10,close.y+8,
+            desknx::ui::TextRole::Body,
+            Color{workspaceAppearanceBack.primaryText.r,
+                  workspaceAppearanceBack.primaryText.g,
+                  workspaceAppearanceBack.primaryText.b,
+                  workspaceAppearanceBack.primaryText.a},close.x+close.width-8);
         const char* fitNames[]={languageRussian?"ЗАПОЛНИТЬ":"COVER",
                                 languageRussian?"ВПИСАТЬ":"CONTAIN",
                                 languageRussian?"РАСТЯНУТЬ":"STRETCH"};
@@ -6789,48 +6849,98 @@ void drawScreen() {
         };
         for(int i=0;i<desknx::ui::WorkspaceAppearanceLayout::RowCount;++i) {
             const auto row=desknx::ui::WorkspaceAppearanceLayout::row(i);
-            if(i==workspaceSettingsIndex)
-                roundRect(row.x,row.y,row.width,row.height,10,Color{35,61,93,255});
-            text(labels[i],row.x+20,row.y+14,1,
-                 i==workspaceSettingsIndex?Color{255,255,255,255}:MUTED,row.x+350);
-            text(values[i],row.x+360,row.y+14,1,
-                 i==workspaceSettingsIndex?BLUE:MUTED,row.x+484);
+            const bool selected=i==workspaceSettingsIndex;
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y,row.width,row.height},rowChrome,surfaceOpacity);
+            textRole(labels[i],row.x+20,row.y+8,desknx::ui::TextRole::Body,
+                Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                      rowChrome.primaryText.b,rowChrome.primaryText.a},row.x+350);
+            const Color valueColor=selected
+                ?Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                       rowChrome.primaryText.b,rowChrome.primaryText.a}
+                :Color{rowChrome.accent.r,rowChrome.accent.g,
+                       rowChrome.accent.b,rowChrome.accent.a};
+            textRole(values[i],row.x+360,row.y+8,desknx::ui::TextRole::Body,
+                valueColor,row.x+484);
             if(i>=1&&i<=4) {
                 const auto decrease=desknx::ui::WorkspaceAppearanceLayout::decrementButton(i);
                 const auto increase=desknx::ui::WorkspaceAppearanceLayout::incrementButton(i);
-                roundRect(decrease.x,decrease.y,decrease.width,decrease.height,8,Color{46,58,75,255});
-                text("−",decrease.x+12,decrease.y+7,2,WHITE,decrease.x+decrease.width-2);
-                roundRect(increase.x,increase.y,increase.width,increase.height,8,Color{46,58,75,255});
-                text("+",increase.x+12,increase.y+7,2,WHITE,increase.x+increase.width-2);
+                const auto adjustChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::LibraryToolbarChip,0,selected);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{decrease.x,decrease.y,decrease.width,decrease.height},
+                    adjustChrome,surfaceOpacity);
+                textRole("−",decrease.x+12,decrease.y+4,desknx::ui::TextRole::Body,
+                    Color{adjustChrome.primaryText.r,adjustChrome.primaryText.g,
+                          adjustChrome.primaryText.b,adjustChrome.primaryText.a},
+                    decrease.x+decrease.width-2);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{increase.x,increase.y,increase.width,increase.height},
+                    adjustChrome,surfaceOpacity);
+                textRole("+",increase.x+12,increase.y+4,desknx::ui::TextRole::Body,
+                    Color{adjustChrome.primaryText.r,adjustChrome.primaryText.g,
+                          adjustChrome.primaryText.b,adjustChrome.primaryText.a},
+                    increase.x+increase.width-2);
             }
         }
-        text(languageRussian?"ОБЛОЖКА ЗАПОЛНЯЕТ ПЛИТКУ; ВПИСАТЬ — ПОКАЗАТЬ ИЗОБРАЖЕНИЕ ЦЕЛИКОМ":
-             "COVER FILLS THE TILE; CONTAIN SHOWS THE WHOLE IMAGE",346,568,1,MUTED,930);
-        text(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   ВЛЕВО/ВПРАВО ИЗМЕНИТЬ   A ПРИМЕНИТЬ   B НАЗАД":
-             "UP/DOWN SELECT   LEFT/RIGHT CHANGE   A APPLY   B BACK",346,606,1,BLUE,970);
+        textRole(languageRussian?"ОБЛОЖКА ЗАПОЛНЯЕТ ПЛИТКУ; ВПИСАТЬ — ПОКАЗАТЬ ИЗОБРАЖЕНИЕ ЦЕЛИКОМ":
+             "COVER FILLS THE TILE; CONTAIN SHOWS THE WHOLE IMAGE",346,568,
+             desknx::ui::TextRole::Caption,
+             Color{themeDesign.colors.textSecondary.r,themeDesign.colors.textSecondary.g,
+                   themeDesign.colors.textSecondary.b,themeDesign.colors.textSecondary.a},930);
+        textRole(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   ВЛЕВО/ВПРАВО ИЗМЕНИТЬ   A ПРИМЕНИТЬ   B НАЗАД":
+             "UP/DOWN SELECT   LEFT/RIGHT CHANGE   A APPLY   B BACK",346,606,
+             desknx::ui::TextRole::Caption,
+             Color{themeDesign.colors.accent.r,themeDesign.colors.accent.g,
+                   themeDesign.colors.accent.b,themeDesign.colors.accent.a},970);
     }
     if(gSurfaceManager.contains(SurfaceId::ResetWorkspaceAppearanceConfirmation)) {
         const auto dialog=desknx::ui::WorkspaceAppearanceResetConfirmationLayout{};
         modalCard(dialog.surface.x,dialog.surface.y,dialog.surface.width,dialog.surface.height,
             Color{24,27,38,255},Color{255,190,85,90},true);
-        text(languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ?":"RESET THIS WORKSPACE'S APPEARANCE?",
-             dialog.surface.x+40,dialog.surface.y+34,2,WHITE,dialog.surface.x+dialog.surface.width-30);
-        text(languageRussian?"Будут сброшены только фон, вписывание, подписи и акцент.":
+        const Color resetTitleColor{themeDesign.colors.textPrimary.r,
+            themeDesign.colors.textPrimary.g,themeDesign.colors.textPrimary.b,
+            themeDesign.colors.textPrimary.a};
+        const Color resetBodyColor{themeDesign.colors.textSecondary.r,
+            themeDesign.colors.textSecondary.g,themeDesign.colors.textSecondary.b,
+            themeDesign.colors.textSecondary.a};
+        textRole(languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ?":"RESET THIS WORKSPACE'S APPEARANCE?",
+             dialog.surface.x+40,dialog.surface.y+28,desknx::ui::TextRole::Heading,
+             resetTitleColor,dialog.surface.x+dialog.surface.width-30);
+        textRole(languageRussian?"Будут сброшены только фон, вписывание, подписи и акцент.":
              "Only this workspace's background, fit, title overlay and accent will reset.",
-             dialog.surface.x+44,dialog.surface.y+91,1,MUTED,dialog.surface.x+dialog.surface.width-30);
-        roundRect(dialog.resetButton.x,dialog.resetButton.y,dialog.resetButton.width,dialog.resetButton.height,12,
-            workspaceAppearanceResetFocus==0?Color{112,75,30,255}:Color{74,59,39,255});
-        if(workspaceAppearanceResetFocus==0)outline(dialog.resetButton.x,dialog.resetButton.y,dialog.resetButton.width,dialog.resetButton.height,Color{255,190,85,180});
-        text(languageRussian?"СБРОСИТЬ":"RESET",dialog.resetButton.x+58,dialog.resetButton.y+16,1,WHITE,
+             dialog.surface.x+44,dialog.surface.y+82,desknx::ui::TextRole::Body,
+             resetBodyColor,dialog.surface.x+dialog.surface.width-30);
+        const auto resetChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::DialogDestructiveAction,0,
+            workspaceAppearanceResetFocus==0);
+        const auto cancelChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton,0,
+            workspaceAppearanceResetFocus==1);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{dialog.resetButton.x,dialog.resetButton.y,
+                     dialog.resetButton.width,dialog.resetButton.height},
+            resetChrome,surfaceOpacity);
+        textRole(languageRussian?"СБРОСИТЬ":"RESET",dialog.resetButton.x+38,
+            dialog.resetButton.y+8,desknx::ui::TextRole::Body,
+            Color{resetChrome.primaryText.r,resetChrome.primaryText.g,
+                  resetChrome.primaryText.b,resetChrome.primaryText.a},
             dialog.resetButton.x+dialog.resetButton.width-10);
-        roundRect(dialog.cancelButton.x,dialog.cancelButton.y,dialog.cancelButton.width,dialog.cancelButton.height,12,
-            workspaceAppearanceResetFocus==1?Color{61,91,126,255}:Color{54,57,66,255});
-        if(workspaceAppearanceResetFocus==1)outline(dialog.cancelButton.x,dialog.cancelButton.y,dialog.cancelButton.width,dialog.cancelButton.height,Color{106,175,255,180});
-        text(languageRussian?"ОТМЕНА":"CANCEL",dialog.cancelButton.x+76,dialog.cancelButton.y+16,1,WHITE,
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{dialog.cancelButton.x,dialog.cancelButton.y,
+                     dialog.cancelButton.width,dialog.cancelButton.height},
+            cancelChrome,surfaceOpacity);
+        textRole(languageRussian?"ОТМЕНА":"CANCEL",dialog.cancelButton.x+56,
+            dialog.cancelButton.y+8,desknx::ui::TextRole::Body,
+            Color{cancelChrome.primaryText.r,cancelChrome.primaryText.g,
+                  cancelChrome.primaryText.b,cancelChrome.primaryText.a},
             dialog.cancelButton.x+dialog.cancelButton.width-10);
-        text(languageRussian?"ВЛЕВО/ВПРАВО ВЫБРАТЬ   A ПОДТВЕРДИТЬ   B ОТМЕНА":
-             "LEFT/RIGHT SELECT   A CONFIRM   B CANCEL",dialog.surface.x+44,dialog.surface.y+208,1,MUTED,
-            dialog.surface.x+dialog.surface.width-24);
+        textRole(languageRussian?"ВЛЕВО/ВПРАВО ВЫБРАТЬ   A ПОДТВЕРДИТЬ   B ОТМЕНА":
+             "LEFT/RIGHT SELECT   A CONFIRM   B CANCEL",dialog.surface.x+44,
+             dialog.surface.y+208,desknx::ui::TextRole::Caption,resetBodyColor,
+             dialog.surface.x+dialog.surface.width-24);
     }
     if(gSurfaceManager.contains(SurfaceId::WorkspacePicker)) {
 

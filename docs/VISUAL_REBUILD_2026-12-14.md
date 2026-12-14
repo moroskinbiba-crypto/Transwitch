@@ -244,3 +244,8 @@ Workspace selection now uses role-driven header, selected/current rows and cance
 ## P0 font worker snapshot — explicit immutable request
 
 The custom-font worker now copies the complete request identity once at startup: path, revision, SD mount generation and validator. All reads and cancellation checks after that point use the local snapshot plus the cancellation/revision atomics. The owner does not mutate request identity while a worker is alive, refuses a second request until join, revalidates the captured snapshot on completion, and joins before shutdown cleanup.
+
+
+## Screen-pass checkpoint — Empty desktop, workspace actions and per-desktop appearance
+
+The empty-desktop icon/add action and Library detail add action now use the same semantic theme surfaces as the rest of the launcher. Workspace Options rows, disabled Move Tile state, Customize Desktop header, appearance rows, +/- controls, helper text and per-desktop reset confirmation now follow the theme state contract. The layout and all input rectangles remain unchanged.

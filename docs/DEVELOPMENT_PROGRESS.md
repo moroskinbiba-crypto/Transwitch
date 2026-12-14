@@ -926,3 +926,5 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Migrated workspace picker header/rows/cancel and workspace deletion danger/cancel actions to theme chrome; Recent and Favorites received a shared LibraryHeader-style title band.
 
 - Reworked custom-font I/O handoff to an explicit immutable worker-local snapshot (path/revision/SD generation/validator). The worker copies request identity once and no longer rereads the owner request fields during the file read; owner replacement and shutdown remain gated by thread join.
+
+- Replaced remaining hard-coded Empty Desktop icon/add surfaces and Library add action with theme chrome. Migrated Workspace Options, Customize Desktop, and per-workspace appearance reset UI to LibraryHeader/SettingsRow/LibraryToolbarChip/SettingsBackButton/DialogDestructiveAction roles.
