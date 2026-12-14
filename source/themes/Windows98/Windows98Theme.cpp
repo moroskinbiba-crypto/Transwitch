@@ -64,6 +64,10 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int,bool active,ColorToken accent) 
   s.fill={0,0,128,255};s.primaryText={255,255,255,255};s.drawSurface=true;break;
  case ThemeChromeRole::WorkspaceGrid:
   break;
+ case ThemeChromeRole::WorkspaceFooter:
+  s.fill={192,192,192,255};s.edge={128,128,128,255};
+  s.primaryText={0,0,0,255};s.secondaryText={64,64,64,255};
+  s.drawSurface=true;s.bevel=true;break;
  case ThemeChromeRole::EmptyCell:
   s.drawSurface=true;s.bevel=true;break;
  case ThemeChromeRole::WidgetSurface:
