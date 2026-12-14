@@ -922,3 +922,5 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Migrated Recent/Favorites list rows, back/launch actions, favorite removal surfaces and Widget Editor rows/+/- controls onto theme chrome roles. This fixes low-contrast fixed-dark rows in Windows 98 without changing navigation geometry.
 
 - Rebuilt SteamGridDB picker styling around LibraryHeader, LibraryToolbarChip, LibraryListSurface, LibraryDetailSurface, SettingsRow and ToolsMenuCard. Match rows, asset lists, offline cache states, preview panel and actions no longer depend on dark fixed fills that conflict with Windows 98.
+
+- Migrated workspace picker header/rows/cancel and workspace deletion danger/cancel actions to theme chrome; Recent and Favorites received a shared LibraryHeader-style title band.

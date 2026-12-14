@@ -6835,13 +6835,23 @@ void drawScreen() {
     if(gSurfaceManager.contains(SurfaceId::WorkspacePicker)) {
 
         modalCard(320,72,640,580,Color{18,25,37,255},Color{255,255,255,26});
-        text(workspacePickerMoveTile
+        const auto workspaceHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect workspaceHeaderBounds{344,88,592,72};
+        (void)gUiComponents.chromeSurface(
+            workspaceHeaderBounds,workspaceHeaderChrome,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(workspaceHeaderBounds,workspaceHeaderChrome);
+        textRole(workspacePickerMoveTile
                  ?(languageRussian?"ПЕРЕМЕСТИТЬ ПЛИТКУ":"MOVE TILE TO WORKSPACE")
                  :(languageRussian?"ОТКРЫТЬ РАБОЧИЙ СТОЛ":"OPEN WORKSPACE"),
-             360,100,3,WHITE,920);
-        text(languageRussian?"ВЫБЕРИТЕ ОДИН ИЗ "+std::to_string(desks.size())+" РАБОЧИХ СТОЛОВ":
+             360,98,desknx::ui::TextRole::Heading,
+             Color{workspaceHeaderChrome.primaryText.r,workspaceHeaderChrome.primaryText.g,
+                   workspaceHeaderChrome.primaryText.b,workspaceHeaderChrome.primaryText.a},920);
+        textRole(languageRussian?"ВЫБЕРИТЕ ОДИН ИЗ "+std::to_string(desks.size())+" РАБОЧИХ СТОЛОВ":
              "SELECT ANY OF YOUR "+std::to_string(desks.size())+" WORKSPACES",
-             360,136,1,MUTED,920);
+             360,136,desknx::ui::TextRole::Caption,
+             Color{workspaceHeaderChrome.secondaryText.r,workspaceHeaderChrome.secondaryText.g,
+                   workspaceHeaderChrome.secondaryText.b,workspaceHeaderChrome.secondaryText.a},920);
         const int workspaceCount=static_cast<int>(desks.size());
         workspacePickerIndex=workspaceCount>0?std::max(0,std::min(workspaceCount-1,workspacePickerIndex)):0;
         const int visibleWorkspaceCount=desknx::ui::WorkspacePickerLayout::visibleCount(
@@ -6851,18 +6861,35 @@ void drawScreen() {
             const auto row=desknx::ui::WorkspacePickerLayout::row(visible);
             const bool selected=index==workspacePickerIndex;
             const bool current=index==deskIndex;
-            if(selected)roundRect(row.x,row.y,row.width,row.height,8,Color{45,61,82,255});
-            else if(current)roundRect(row.x,row.y,row.width,row.height,8,Color{30,43,60,255});
-            text(desks[static_cast<std::size_t>(index)].name,row.x+22,row.y+15,1,
-                 selected?Color{255,255,255,255}:(current?BLUE:MUTED),row.x+390);
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y,row.width,row.height},rowChrome,surfaceOpacity);
+            textRole(desks[static_cast<std::size_t>(index)].name,
+                row.x+22,row.y+8,desknx::ui::TextRole::Body,
+                Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                      rowChrome.primaryText.b,rowChrome.primaryText.a},row.x+390);
             const std::string detail=current?(languageRussian?"ТЕКУЩИЙ":"CURRENT"):
                 std::to_string(desks[static_cast<std::size_t>(index)].tiles.size())+
                 (languageRussian?" ЭЛЕМ.":" ITEMS");
-            text(detail,row.x+440,row.y+15,1,current?BLUE:MUTED,row.x+row.width-12);
+            const Color detailColor=current
+                ?Color{rowChrome.accent.r,rowChrome.accent.g,rowChrome.accent.b,rowChrome.accent.a}
+                :Color{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                       rowChrome.secondaryText.b,rowChrome.secondaryText.a};
+            textRole(detail,row.x+440,row.y+8,desknx::ui::TextRole::Body,
+                detailColor,row.x+row.width-12);
         }
         const auto cancel=desknx::ui::WorkspacePickerLayout::cancelButton;
-        roundRect(cancel.x,cancel.y,cancel.width,cancel.height,10,Color{54,57,66,255});
-        text(languageRussian?"ОТМЕНА":"CANCEL",cancel.x+52,cancel.y+16,1,WHITE,cancel.x+cancel.width-12);
+        const auto workspaceCancelChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{cancel.x,cancel.y,cancel.width,cancel.height},
+            workspaceCancelChrome,surfaceOpacity);
+        textRole(languageRussian?"ОТМЕНА":"CANCEL",cancel.x+32,cancel.y+8,
+            desknx::ui::TextRole::Body,
+            Color{workspaceCancelChrome.primaryText.r,workspaceCancelChrome.primaryText.g,
+                  workspaceCancelChrome.primaryText.b,workspaceCancelChrome.primaryText.a},
+            cancel.x+cancel.width-12);
         text(workspacePickerMoveTile
                  ?(languageRussian?"A ПЕРЕМЕСТИТЬ   B ОТМЕНА":"A MOVE HERE   B CANCEL")
                  :(languageRussian?"A ОТКРЫТЬ   B НАЗАД":"A OPEN   B BACK"),
@@ -6874,27 +6901,48 @@ void drawScreen() {
         modalCard(dialog.surface.x,dialog.surface.y,dialog.surface.width,dialog.surface.height,
             Color{24,27,38,255},Color{255,99,112,100},true);
         const int textRight=dialog.surface.x+dialog.surface.width-30;
-        text(languageRussian?"УДАЛИТЬ РАБОЧИЙ СТОЛ?":"DELETE WORKSPACE?",
-             dialog.titleX,dialog.titleY,3,WHITE,textRight);
-        text(desks[static_cast<size_t>(deskIndex)].name,dialog.subtitleX,dialog.subtitleY,2,MUTED,textRight);
-        text(languageRussian
+        const auto& deleteColors=gUiComponents.themeTokens();
+        const Color deletePrimaryText{deleteColors.textPrimary.r,deleteColors.textPrimary.g,
+            deleteColors.textPrimary.b,deleteColors.textPrimary.a};
+        const Color deleteSecondaryText{deleteColors.textSecondary.r,deleteColors.textSecondary.g,
+            deleteColors.textSecondary.b,deleteColors.textSecondary.a};
+        textRole(languageRussian?"УДАЛИТЬ РАБОЧИЙ СТОЛ?":"DELETE WORKSPACE?",
+             dialog.titleX,dialog.titleY,desknx::ui::TextRole::Heading,
+             deletePrimaryText,textRight);
+        textRole(desks[static_cast<size_t>(deskIndex)].name,
+            dialog.subtitleX,dialog.subtitleY,desknx::ui::TextRole::Subheading,
+            deleteSecondaryText,textRight);
+        textRole(languageRussian
                 ?std::to_string(tileCount)+" ЯРЛЫКОВ БУДУТ УДАЛЕНЫ; УСТАНОВЛЕННЫЕ ИГРЫ ОСТАНУТСЯ"
                 :std::to_string(tileCount)+" SHORTCUTS WILL BE REMOVED; INSTALLED APPS STAY INSTALLED",
-            dialog.descriptionX,dialog.descriptionY,1,MUTED,textRight);
+            dialog.descriptionX,dialog.descriptionY,desknx::ui::TextRole::Body,
+            deleteSecondaryText,textRight);
         const bool deleteFocused=workspaceDeleteFocus==0;
-        roundRect(dialog.primaryButton.x,dialog.primaryButton.y,dialog.primaryButton.width,dialog.primaryButton.height,12,
-            deleteFocused?Color{112,38,42,255}:Color{65,43,48,255});
-        if(deleteFocused)outline(dialog.primaryButton.x,dialog.primaryButton.y,dialog.primaryButton.width,dialog.primaryButton.height,Color{255,69,58,180});
-        else outline(dialog.primaryButton.x,dialog.primaryButton.y,dialog.primaryButton.width,dialog.primaryButton.height,Color{255,255,255,36});
-        text(languageRussian?"УДАЛИТЬ":"DELETE",dialog.primaryLabelX,dialog.primaryLabelY,2,WHITE,
+        const auto deleteChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::DialogDestructiveAction,0,deleteFocused);
+        const auto deleteCancelChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton,0,workspaceDeleteFocus==1);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{dialog.primaryButton.x,dialog.primaryButton.y,
+                     dialog.primaryButton.width,dialog.primaryButton.height},
+            deleteChrome,surfaceOpacity);
+        textRole(languageRussian?"УДАЛИТЬ":"DELETE",dialog.primaryButton.x+18,
+            dialog.primaryButton.y+8,desknx::ui::TextRole::Body,
+            Color{deleteChrome.primaryText.r,deleteChrome.primaryText.g,
+                  deleteChrome.primaryText.b,deleteChrome.primaryText.a},
             dialog.primaryButton.x+dialog.primaryButton.width-15);
-        roundRect(dialog.secondaryButton.x,dialog.secondaryButton.y,dialog.secondaryButton.width,dialog.secondaryButton.height,12,
-            workspaceDeleteFocus==1?Color{61,91,126,255}:Color{54,57,66,255});
-        if(workspaceDeleteFocus==1)outline(dialog.secondaryButton.x,dialog.secondaryButton.y,dialog.secondaryButton.width,dialog.secondaryButton.height,Color{106,175,255,180});
-        text(languageRussian?"ОТМЕНА":"CANCEL",dialog.secondaryLabelX,dialog.secondaryLabelY,2,WHITE,
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{dialog.secondaryButton.x,dialog.secondaryButton.y,
+                     dialog.secondaryButton.width,dialog.secondaryButton.height},
+            deleteCancelChrome,surfaceOpacity);
+        textRole(languageRussian?"ОТМЕНА":"CANCEL",dialog.secondaryButton.x+18,
+            dialog.secondaryButton.y+8,desknx::ui::TextRole::Body,
+            Color{deleteCancelChrome.primaryText.r,deleteCancelChrome.primaryText.g,
+                  deleteCancelChrome.primaryText.b,deleteCancelChrome.primaryText.a},
             dialog.secondaryButton.x+dialog.secondaryButton.width-10);
-        text(languageRussian?"ВЛЕВО/ВПРАВО ВЫБРАТЬ   A ПОДТВЕРДИТЬ   B ОТМЕНА":
-             "LEFT/RIGHT SELECT   A CONFIRM   B CANCEL",dialog.footer.x,dialog.footer.y,1,MUTED,
+        textRole(languageRussian?"ВЛЕВО/ВПРАВО ВЫБРАТЬ   A ПОДТВЕРДИТЬ   B ОТМЕНА":
+             "LEFT/RIGHT SELECT   A CONFIRM   B CANCEL",dialog.footer.x,dialog.footer.y,
+            desknx::ui::TextRole::Caption,deleteSecondaryText,
             dialog.footer.x+dialog.footer.width);
     }
     // PowerMenu modal (ТЗ 6.1/6.2: "-" opens the power menu; PWR-03).
@@ -6905,7 +6953,15 @@ void drawScreen() {
         const char* heading=recentGamesOnly
             ?(languageRussian?"НЕДАВНИЕ ИГРЫ":"RECENT GAMES")
             :(languageRussian?"НЕДАВНИЕ ЗАПУСКИ":"RECENTLY OPENED");
-        text(heading,266,104,3,WHITE,820);
+        const auto recentHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect recentHeaderBounds{250,92,780,60};
+        (void)gUiComponents.chromeSurface(
+            recentHeaderBounds,recentHeaderChrome,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(recentHeaderBounds,recentHeaderChrome);
+        textRole(heading,266,100,desknx::ui::TextRole::Heading,
+            Color{recentHeaderChrome.primaryText.r,recentHeaderChrome.primaryText.g,
+                  recentHeaderChrome.primaryText.b,recentHeaderChrome.primaryText.a},820);
         const auto back=ListLayout::backButton;
         const auto listBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
@@ -6976,8 +7032,16 @@ void drawScreen() {
         favoritesView=favoriteTiles();
         using ListLayout=desknx::ui::ModalListLayout;
         modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,25});
+        const auto favoritesHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect favoritesHeaderBounds{250,92,780,60};
+        (void)gUiComponents.chromeSurface(
+            favoritesHeaderBounds,favoritesHeaderChrome,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(favoritesHeaderBounds,favoritesHeaderChrome);
         textRole(languageRussian?"ИЗБРАННЫЕ ИГРЫ":"FAVORITE GAMES",
-            266,104,desknx::ui::TextRole::Heading,WHITE,820);
+            266,100,desknx::ui::TextRole::Heading,
+            Color{favoritesHeaderChrome.primaryText.r,favoritesHeaderChrome.primaryText.g,
+                  favoritesHeaderChrome.primaryText.b,favoritesHeaderChrome.primaryText.a},820);
         const auto back=ListLayout::backButton;
         const auto favoritesBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);

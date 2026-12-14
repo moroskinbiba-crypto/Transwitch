@@ -234,3 +234,8 @@ The recent/favorites browser and widget editor now use shared SettingsRow, Setti
 ## Screen-pass checkpoint — SteamGridDB artwork picker
 
 The SteamGridDB picker now uses the same theme chrome as Library: a dedicated header band, themed close action, role-driven search/empty states, match rows and scores, artwork-type tabs, cached-artwork rows, asset rows, preview/detail panels and restore/search/apply actions. The artwork preview remains full image content and is not tinted by the theme. Search/cache status values keep semantic success colors; only their containers and hierarchy are themed.
+
+
+## Screen-pass checkpoint — Workspace picker, delete confirmation, Recent and Favorites headers
+
+Workspace selection now uses role-driven header, selected/current rows and cancel action. Workspace deletion uses the semantic danger/cancel chrome and theme text tokens. Recent and Favorites lists gained a consistent themed title band. Data, action semantics, list navigation and geometry remain unchanged.
