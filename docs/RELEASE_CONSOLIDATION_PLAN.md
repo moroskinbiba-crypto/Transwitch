@@ -16,13 +16,13 @@
 
 ## 2. Phase A — restore a green, reproducible candidate
 
-1. Verify exact PR #98 HEAD `d3f8d9879827a6921bd0640280f6c6d538f12a07` and its rerun target-build job; verify PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` and PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` remain unchanged.
+1. Verify exact PR #98 HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` and the corrective PR #100 checks; verify PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` and PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` remain unchanged.
 2. Fix compilation/test failures before adding feature work. Do not hide warnings by broad compiler-flag changes.
 3. Review module registration, static link order, HOME applet entrypoint order and both native build targets.
 4. Keep each follow-up scoped and tested; retain a clean base/head chain and avoid force-pushing over unseen work.
 5. Keep PRs in Draft until their own acceptance criteria are met.
 
-**Current finding (checked 2026-12-14):** PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` passed backend CI run `49226388994`, including native standalone NRO, HOME applet, hbloader, qlaunch backend and installer bundle. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` passed its target build in run `49227318946`; it remains a data contract only and is not wired into production qlaunch. PR #98 exact HEAD `d3f8d9879827a6921bd0640280f6c6d538f12a07` passed host tests in run `49228226423`, but its target-build step was cancelled; attempt 2 is currently running as job `151496493298`. Do not claim #98 target build success until that job completes. None of these CI results is hardware acceptance.
+**Current finding (checked 2026-12-14):** PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` passed backend CI run `49226388994`, including native standalone NRO, HOME applet, hbloader, qlaunch backend and installer bundle. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` passed its target build in run `49227318946`; it remains a data contract only and is not wired into production qlaunch. PR #98 subsequently advanced to exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` with a workflow-trigger update. Exact-head runs `49228783643` (standalone) and `49228783435` (experimental HOME) both failed: `tests/widget_config_test.cpp` has a conflicting `legacy` declaration/type mismatch, and target compilation reports const-conversion errors in `FontRenderer.hpp` at `SDL_AtomicGet`. PR #100 fixes both issues; its exact-head PR runs `49244452918` and `49244452954` are currently in progress. The rerun of the older d3f8 SHA is not validation of 50fd or #100. None of these CI results is hardware acceptance.
 
 ## 3. Phase B — finish UX and interaction integration
 
