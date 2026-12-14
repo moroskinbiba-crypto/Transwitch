@@ -6040,10 +6040,22 @@ void drawScreen() {
         }
     }
     for(const auto&t:d.tiles)drawTile(t,selectedX>=t.x&&selectedX<t.x+t.w&&selectedY>=t.y&&selectedY<t.y+t.h,d);
-    if(editing&&dragging)text("MOVING",1040,118,1,BLUE,1260);
+    if(editing&&dragging)textRole(languageRussian?"ПЕРЕМЕЩЕНИЕ":"MOVING",1040,118,
+        desknx::ui::TextRole::Caption,BLUE,1260);
     const auto& footer=desknx::ui::WorkspaceFooterLayout{};
-    softCard(footer.surface.x,footer.surface.y,footer.surface.width,footer.surface.height,
-        Color{18,26,39,238},Color{255,255,255,16});
+    const SDL_Rect footerBounds{footer.surface.x,footer.surface.y,
+                                footer.surface.width,footer.surface.height};
+    const auto footerChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceFooter);
+    const Color footerPrimary{footerChrome.primaryText.r,footerChrome.primaryText.g,
+                              footerChrome.primaryText.b,footerChrome.primaryText.a};
+    const Color footerSecondary{footerChrome.secondaryText.r,footerChrome.secondaryText.g,
+                                footerChrome.secondaryText.b,footerChrome.secondaryText.a};
+    const Color footerAccent{footerChrome.accent.r,footerChrome.accent.g,
+                             footerChrome.accent.b,footerChrome.accent.a};
+    if(!gUiComponents.chromeSurface(footerBounds,footerChrome,surfaceOpacity))
+        softCard(footer.surface.x,footer.surface.y,footer.surface.width,footer.surface.height,
+            Color{18,26,39,238},Color{255,255,255,16});
+    (void)gUiComponents.chromeAccentLine(footerBounds,footerChrome);
     const bool show=statusUntil==0||SDL_GetTicks()<statusUntil;
     roundRect(footer.statusIndicator.x,footer.statusIndicator.y,
         footer.statusIndicator.width,footer.statusIndicator.height,4,show?BLUE:GREEN);
@@ -6052,7 +6064,7 @@ void drawScreen() {
         :(languageRussian?"ГОТОВО":"READY");
     textRole(show?statusText:readyStatus,
         footer.statusLabel.x,footer.statusLabel.y,
-        desknx::ui::TextRole::Body,show?Color{255,255,255,255}:MUTED,
+        desknx::ui::TextRole::Body,show?footerPrimary:footerSecondary,
         footer.statusLabel.x+footer.statusLabel.width);
     if(!dragging) {
         const char* globalHints=languageRussian
@@ -6061,7 +6073,7 @@ void drawScreen() {
             :(editing?"− REMOVE   R3 WORKSPACES   + NEW DESK":
                       "− POWER   R3 WORKSPACES   + NEW DESK");
         textRole(globalHints,footer.globalHintLabel.x,footer.globalHintLabel.y,
-            desknx::ui::TextRole::Caption,MUTED,
+            desknx::ui::TextRole::Caption,footerSecondary,
             footer.globalHintLabel.x+footer.globalHintLabel.width);
     }
     struct Hint { const char* key; const char* action; };
@@ -6098,9 +6110,9 @@ void drawScreen() {
         uiButton(sizeDown.x,sizeDown.y,sizeDown.width,sizeDown.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,57,83,255},Color{255,255,255,12});
         textRole("ZL",sizeDown.x+12,sizeDown.y+13,
-            desknx::ui::TextRole::Caption,BLUE,sizeDown.x+45);
+            desknx::ui::TextRole::Caption,footerAccent,sizeDown.x+45);
         textRole(languageRussian?"РАЗМЕР −":"SIZE −",sizeDown.x+50,sizeDown.y+9,
-            desknx::ui::TextRole::Body,WHITE,sizeDown.x+sizeDown.width-7);
+            desknx::ui::TextRole::Body,footerPrimary,sizeDown.x+sizeDown.width-7);
         uiButton(sizeUp.x,sizeUp.y,sizeUp.width,sizeUp.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,57,83,255},Color{255,255,255,12});
         textRole("ZR",sizeUp.x+12,sizeUp.y+13,
@@ -6110,7 +6122,7 @@ void drawScreen() {
         uiButton(remove.x,remove.y,remove.width,remove.height,10,
             desknx::ui::ButtonVariant::Chip,Color{91,39,48,255},Color{255,255,255,12});
         textRole(languageRussian?"МИНУС":"MINUS",remove.x+12,remove.y+14,
-            desknx::ui::TextRole::Caption,Color{255,213,218,255},remove.x+62);
+            desknx::ui::TextRole::Caption,footerSecondary,remove.x+62);
         textRole(languageRussian?"УДАЛИТЬ ПЛИТКУ":"REMOVE TILE",
             remove.x+68,remove.y+9,desknx::ui::TextRole::Body,WHITE,
             remove.x+remove.width-8);
@@ -6132,7 +6144,7 @@ void drawScreen() {
             textRole(normalHints[i].key,button.x+7,button.y+14,
                 desknx::ui::TextRole::Caption,BLUE,button.x+33);
             textRole(normalHints[i].action,button.x+36,button.y+10,
-                desknx::ui::TextRole::Body,MUTED,button.x+button.width-5);
+                desknx::ui::TextRole::Body,footerSecondary,button.x+button.width-5);
         }
     } else {
         const Hint* hints=dragging?dragHints:(editing?editHints:normalHints);
