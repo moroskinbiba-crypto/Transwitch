@@ -654,6 +654,7 @@ private:
             // TTF face while custom rasters are created in the background.
             const bool systemFaceUnavailable=(systemFontsFailedMask_&systemBit)!=0;
             if(!systemEntry && !systemFaceUnavailable &&
+               missingGlyphKeys_.find(systemKey)==missingGlyphKeys_.end() &&
                emptyTextKeys_.find(systemKey)==emptyTextKeys_.end()) {
                 recordUncachedTextMiss();
                 if(!enqueueRaster(systemKey,value,scale,maxWidth,color,false))
@@ -662,7 +663,8 @@ private:
             if(systemFaceUnavailable &&
                (!customReady || (!customEntry && !customKnownEmpty)))
                 recordUncachedTextMiss();
-            if(!customEntry && !customKnownEmpty && customReady) {
+            if(!customEntry && !customKnownEmpty && customReady &&
+               missingGlyphKeys_.find(customKey)==missingGlyphKeys_.end()) {
                 if(!enqueueRaster(customKey,value,scale,maxWidth,color,true))
                     ++frameStats_.deferredByBudget;
             }
