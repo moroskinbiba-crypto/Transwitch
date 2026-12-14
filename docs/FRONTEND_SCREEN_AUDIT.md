@@ -78,16 +78,31 @@ Do not redraw the entire launcher in one pass. The first screen slice is Home an
 
 Do not change workspace geometry or controller mappings merely to improve appearance. Any geometry change requires paired controller/touch tests and updated visual fixtures.
 
-## 6. First Home typography pass (PR #103)
+## 6. Implemented frontend typography slices (PR #103)
 
-- Header navigation labels now use Body typography (scale 2) rather than the old 6 px metadata tier. Russian labels are compact and localized (`АЛЬБОМ`, `НАСТР.`, `ПАДЫ`) so the existing 100 px controls and touch/controller geometry remain unchanged.
-- Network status in the header and the Home footer status line now use Body typography. The 1280×720 layout and hitboxes are unchanged.
-- This is a first, deliberately narrow visual improvement, not a full Home redesign. It must pass native CI and be reviewed on the console for font metrics and clipping.
+The current source pass has moved beyond the original header-only change:
 
-## 7. Next source audit tasks
+- Home header: brand mark now identifies DeskNX; Album, Settings and Pads labels use localized Body typography. Battery and network status use separate bounded text columns; the battery label no longer has a right edge that overlaps the network label. Unknown battery state is neutral, low battery is warning red and normal state is green.
+- Workspace: active desktop name, item count, status/footer text, page counter and dock tab labels use a larger semantic role. The edit action is localized.
+- Empty desktop: title, description and both primary actions are now localized and use readable semantic roles.
+- Library: both theme-specific headers have a readable title and supporting line; toolbar shortcuts are RU/EN; empty/loading/error states and selected-item details have a stronger hierarchy; filter/sort/search status is localized.
+- Tools and Settings: primary card/category/setting labels use Body roles while compact helper metadata remains Caption; category rail uses short labels so it fits the existing 168 px tabs.
+- Quick Settings: row labels and values now share a consistent readable role, with the title, back action and footer localized.
+- Recent and Favorites: primary action and empty-state copy are more legible; Favorites uses a short “Open” action so the larger label fits its 88 px control.
+- No screen or hit-target dimensions were changed by these typography edits. Controller/touch mapping remains on the existing layout contracts.
 
-- Inspect the complete `FontRenderer` startup/shutdown and PL shared-font path, including failure handling and last-known-good behavior.
-- Trace every `text()`/ `textCentered()` scale and `TextRole` mapping; identify screens that render all content at Caption/Metadata size.
-- Inventory direct theme identity checks and direct SDL calls in screen code; route only appearance into theme modules.
-- Record a reproducible current visual baseline before changing Home.
-- After Home acceptance, repeat the same process for Library, Tools, Settings, Quick Settings and modal families.
+Font hardening in the same branch:
+- The selected custom font is promoted only after the face opens and covers a mandatory Latin/Russian probe string, including Ё. A bad candidate is closed and the active last-known-good custom face is left intact.
+- Individual strings still pass per-codepoint glyph coverage before TTF rasterization; missing or non-BMP glyphs route to the deterministic bitmap fallback.
+- Packaged Noto Sans/Open Sans/Noto Sans Mono assets are pinned to an immutable upstream revision, validated for Russian cmap coverage, and included with the native runtime artifact instead of being omitted from the NRO-only artifact.
+- This substantially narrows the known font failure surface, but does not prove a complete lifecycle fix. PL/TTF startup failures, renderer/device reset behavior, SDL texture upload failure injection, and real SD-removal/reinsert behavior still require dedicated tests.
+
+No before/after screenshots or physical Switch acceptance have been recorded yet. Build success alone cannot close those gates.
+
+## 7. Remaining source audit and acceptance tasks
+
+- Complete the failure-injection matrix for PL/TTF init, renderer replacement/reset, texture upload/raster errors, SD generation invalidation, worker cancellation and shutdown ordering.
+- Trace remaining `text()` / `textCentered()` direct scale calls; migrate other screen families only after their bounds, line spacing and four-way theme/language matrix are checked.
+- Audit direct theme identity checks and remaining screen-level SDL drawing; extract shared painters incrementally without creating another rendering/input engine.
+- Capture reproducible 1280×720 baselines for Home, Library, Tools, Settings, Quick Settings and dialogs in Windows 98/SOCOMA × RU/EN, including focused/pressed/disabled states.
+- Run exact-head host, standalone NRO, HOME applet and native target CI; review clipping/performance on the physical Switch before marking screens accepted.
