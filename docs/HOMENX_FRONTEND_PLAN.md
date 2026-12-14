@@ -21,7 +21,7 @@ The standalone build compiles the production source directly. It has no WebKit a
 - Native app drawer/library backed by NS enumeration, NACP names and SD NRO scanning.
 - Native SDL2 rendering, controller and touch input.
 - Native widgets, settings, themes, wallpaper/font/icon-pack selection.
-- PDM play statistics and Nextendo player counts.
+- PDM play statistics and local system/network telemetry.
 - Atomic persistence and rollback-friendly layout/settings files.
 
 The app is not a web UI that calls a hardware bridge. It directly uses libnx services from its own process.
@@ -32,7 +32,6 @@ The SDL main/render loop owns input and drawing. Operations that can block or al
 
 - catalogue scan: one background scan task;
 - icon decoder: one low-priority worker, bounded queue (48 requests), at most two decoded CPU images waiting for render-thread upload, bounded texture LRU;
-- Nextendo: one delayed polling thread; network calls have explicit timeouts and do not block the renderer;
 - PDM statistics: created on demand for the selected title.
 
 No worker starts another NRO or system process. The standalone app launches a game only after a user action through Horizon's application-launch API. In the HOME-applet build only, IPC heartbeat is added for the external system backend.
