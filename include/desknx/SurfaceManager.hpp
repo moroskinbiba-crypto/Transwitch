@@ -22,7 +22,6 @@ enum class SurfaceId : std::uint8_t {
     DeleteConfirmation,
     Favorites,
     WidgetEditor,
-    Nextendo,
     SteamGridDb,
     QuickSettings,
     ResetAppearanceConfirmation,
