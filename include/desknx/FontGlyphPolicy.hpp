@@ -26,4 +26,12 @@ bool AllGlyphsProvided(const std::string& text, HasGlyph hasGlyph) noexcept {
     return true;
 }
 
+// A selectable UI font must cover both launcher languages before promotion.
+// Per-string checks still handle extra symbols and user-provided artwork text.
+template <typename HasGlyph>
+bool HasRequiredInterfaceGlyphs(HasGlyph hasGlyph) noexcept {
+    return AllGlyphsProvided("DeskNX 0123456789 ABC xyz Привет Ёж",
+                             hasGlyph);
+}
+
 } // namespace desknx::font_glyph
