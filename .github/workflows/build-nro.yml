@@ -2,10 +2,10 @@ name: Build native Nintendo Switch NRO
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, "frontend/**", "fix/**" ]
     tags: [ 'v*' ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, "frontend/**", "fix/**" ]
   workflow_dispatch:
 
 permissions:
