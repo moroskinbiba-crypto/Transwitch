@@ -3,6 +3,7 @@
 #include <switch.h>
 #include "../include/desknx/FontFileValidation.hpp"
 #include "../include/desknx/FontLoadPolicy.hpp"
+#include "../include/desknx/FontRasterRetryPolicy.hpp"
 #include "../include/desknx/FontGlyphPolicy.hpp"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
@@ -33,6 +34,7 @@ public:
         std::uint32_t deferredByBudget{0};
         std::uint32_t rasterFailures{0};
         std::uint32_t uploadFailures{0};
+        std::uint32_t copyFailures{0};
         std::uint32_t missingGlyphFallbacks{0};
         double textPreparationMs{0.0};
         double rasterizationMs{0.0};
@@ -70,15 +72,30 @@ public:
 
     void setRenderer(SDL_Renderer* renderer) {
         if (renderer_ != renderer) {
-            clearCache();
-            previousFrameCustomMissCount_ = 0;
-            frameCustomMissCount_ = 0;
-            previousFrameUncachedTextCount_ = 0;
-            frameUncachedTextCount_ = 0;
-            customFaceConsistentThisFrame_ = false;
-            bitmapFallbackConsistentThisFrame_ = false;
+            invalidateRendererResources();
+            renderer_ = renderer;
         }
-        renderer_ = renderer;
+    }
+
+    // SDL_RENDER_DEVICE_RESET also invalidates texture contents when the
+    // renderer pointer stays unchanged. Invoke this on the render thread.
+    // Validated font bytes and TTF_Font faces are independent of SDL textures.
+    void invalidateRendererResources() {
+        clearCache();
+        rasterQueue_.clear();
+        pendingRasterFrames_.clear();
+        rasterFailures_.clear();
+        if (++rendererGeneration_ == 0) rendererGeneration_ = 1;
+        previousFrameCustomMissCount_ = 0;
+        frameCustomMissCount_ = 0;
+        previousFrameUncachedTextCount_ = 0;
+        frameUncachedTextCount_ = 0;
+        customFaceConsistentThisFrame_ = false;
+        bitmapFallbackConsistentThisFrame_ = false;
+    }
+
+    std::uint64_t rendererGeneration() const noexcept {
+        return rendererGeneration_;
     }
 
     bool setCustomFont(const std::string& path,
@@ -380,6 +397,7 @@ public:
         }
         rasterQueue_.clear();
         pendingRasterFrames_.clear();
+        rasterFailures_.clear();
         emptyTextKeys_.clear();
         missingGlyphKeys_.clear();
         customWarmupRequestedMask_ = 0;
@@ -428,6 +446,13 @@ private:
         SDL_Color color{255,255,255,255};
         std::uint64_t fontGeneration{0};
         bool customFace{false};
+        std::uint64_t rendererGeneration{0};
+    };
+
+    struct RasterFailureState {
+        std::uint8_t attempts{0};
+        std::uint64_t retryAtFrame{0};
+        bool terminal{false};
     };
 
     static constexpr size_t CacheLimit = 512;
@@ -458,6 +483,8 @@ private:
     std::unordered_map<std::string, std::uint64_t> pendingRasterFrames_;
     std::unordered_set<std::string> emptyTextKeys_;
     std::unordered_set<std::string> missingGlyphKeys_;
+    std::unordered_map<std::string, RasterFailureState> rasterFailures_;
+    std::uint64_t rendererGeneration_{0};
     std::uint64_t frameSerial_{0};
     unsigned long long clock_{0};
     uint64_t fontGeneration_{1};
@@ -642,6 +669,7 @@ private:
         const Uint64 prepareStarted = SDL_GetPerformanceCounter();
 
         CacheEntry* entry = nullptr;
+        std::string cacheKey;
         if (customSelected) {
             const std::string customKey=makeKey(value,scale,color,maxWidth,true);
             const std::string systemKey=makeKey(value,scale,color,maxWidth,false);
@@ -684,8 +712,10 @@ private:
 
             if(customFaceConsistentThisFrame_ && customReady && customEntry) {
                 entry=customEntry;
+                cacheKey=customKey;
             } else if(systemEntry) {
                 entry=systemEntry;
+                cacheKey=systemKey;
                 ++frameStats_.fallbackHits;
                 ++frameStats_.customFontFallbackDraws;
             } else if(customReady && customEntry &&
@@ -693,10 +723,12 @@ private:
                 // A missing shared-font service must not hide a valid custom
                 // face behind the bitmap safety fallback.
                 entry=customEntry;
+                cacheKey=customKey;
             }
         } else {
             const std::string systemKey=makeKey(value,scale,color,maxWidth,false);
             entry=find(systemKey);
+            if(entry) cacheKey=systemKey;
             if(!entry && emptyTextKeys_.find(systemKey)!=emptyTextKeys_.end()) {
                 frameStats_.textPreparationMs +=
                     elapsedMs(prepareStarted, SDL_GetPerformanceCounter());
@@ -734,15 +766,47 @@ private:
         SDL_Rect destination{destinationX, y + baselineAdjustment,
                              drawWidth, entry->height};
         if(SDL_RenderCopy(renderer_, entry->texture, &source, &destination)!=0) {
-            ++frameStats_.uploadFailures;
+            ++frameStats_.copyFailures;
+            if (!cacheKey.empty()) {
+                auto failed = cache_.find(cacheKey);
+                if (failed != cache_.end()) {
+                    if (failed->second.texture)
+                        SDL_DestroyTexture(failed->second.texture);
+                    cache_.erase(failed);
+                }
+                recordRasterFailure(cacheKey,
+                    desknx::font_raster::FailureKind::TextureCopy);
+            }
             return false;
         }
         return true;
     }
 
+    bool rasterRetryAllowed(const std::string& key) const noexcept {
+        const auto found = rasterFailures_.find(key);
+        if (found == rasterFailures_.end()) return true;
+        return desknx::font_raster::shouldAttempt(
+            frameSerial_, found->second.retryAtFrame, found->second.terminal);
+    }
+
+    void recordRasterFailure(const std::string& key,
+                             desknx::font_raster::FailureKind kind) {
+        auto found = rasterFailures_.find(key);
+        if (found == rasterFailures_.end() && rasterFailures_.size() >= CacheLimit)
+            rasterFailures_.erase(rasterFailures_.begin());
+
+        RasterFailureState& state = rasterFailures_[key];
+        if (state.attempts < 255) ++state.attempts;
+        const auto plan = desknx::font_raster::planNextRetry(kind, state.attempts);
+        state.terminal = plan.terminal;
+        state.retryAtFrame = desknx::font_raster::retryFrame(
+            frameSerial_, plan.delayFrames);
+    }
+
     bool enqueueRaster(const std::string& key, const std::string& value,
                        int scale, int maxWidth, SDL_Color color,
                        bool customFace) {
+        if (!rasterRetryAllowed(key)) return false;
         auto pending = pendingRasterFrames_.find(key);
         if (pending != pendingRasterFrames_.end()) {
             pending->second = frameSerial_;
@@ -757,6 +821,7 @@ private:
         job.color = color;
         job.fontGeneration = customFace ? fontGeneration_ : 0;
         job.customFace = customFace;
+        job.rendererGeneration = rendererGeneration_;
         rasterQueue_.push_back(std::move(job));
         pendingRasterFrames_.emplace(key, frameSerial_);
         ++frameStats_.queuedRequests;
@@ -794,6 +859,12 @@ private:
 
             RasterJob job = std::move(rasterQueue_.front());
             rasterQueue_.pop_front();
+            if (!desknx::font_raster::isCurrentRendererGeneration(
+                    job.rendererGeneration, rendererGeneration_)) {
+                pendingRasterFrames_.erase(job.key);
+                ++frameStats_.staleJobsDiscarded;
+                continue;
+            }
             if (job.customFace && job.fontGeneration != fontGeneration_) {
                 pendingRasterFrames_.erase(job.key);
                 continue;
@@ -862,6 +933,8 @@ private:
             if (!surface) {
                 ++frameStats_.rasterFailures;
                 pendingRasterFrames_.erase(job.key);
+                recordRasterFailure(job.key,
+                    desknx::font_raster::FailureKind::Raster);
                 ++processed;
                 continue;
             }
@@ -881,11 +954,21 @@ private:
             pendingRasterFrames_.erase(job.key);
             if (!texture) {
                 ++frameStats_.uploadFailures;
+                recordRasterFailure(job.key,
+                    desknx::font_raster::FailureKind::TextureUpload);
+                ++processed;
+                continue;
+            }
+            if (SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND) != 0) {
+                SDL_DestroyTexture(texture);
+                ++frameStats_.uploadFailures;
+                recordRasterFailure(job.key,
+                    desknx::font_raster::FailureKind::TextureUpload);
                 ++processed;
                 continue;
             }
 
-            SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+            rasterFailures_.erase(job.key);
             (void)insert(job.key, texture, width, height, ascent,
                          job.customFace, job.fontGeneration);
             ++frameStats_.texturesCreated;
