@@ -99,7 +99,7 @@
 | #100 | Fix exact-head widget config test and SDL atomic const errors | `fix/font-loader-target-build-20261214` / `686b40794273702d44f0836227ae45552f9a685d` | PR #98 branch (`50fd70cba32e6fa4b890c34744ea11339d0dc988`) | open, draft; exact-head checks tracked separately |
 | #101 | Release plan and canonical specification reconciliation | `docs/release-state-reconciliation-20261214` / `16669140864ee10a6d063de90b1ed6d5d371e61f` | PR #100 branch | closed, superseded; stale ancestry omitted #100 follow-up fixes |
 | #102 | Frontend overhaul first attempt | `frontend/overhaul-foundation-20261214` / `05fb4f439ad998c55eb938224be1254b4900540d` | PR #101 branch | closed, superseded after exact-head CI exposed stale inherited test fixture |
-| #103 | Frontend Overhaul + typography hardening + source audit + runtime font packaging | `frontend/overhaul-20261214` / `1cd2c42587f5be11a65ff83be442ac99e507f102` (latest implementation checkpoint) | PR #100 branch | open, draft; exact-head PR runs 49251189576, 49251189800 and 49251191748 in progress
+| #103 | Frontend Overhaul: font candidate validation, runtime font packaging and first multi-screen typography pass | `frontend/overhaul-20261214` / `23a76d5bf5148a0ea147b919d31ee1950ef76c9f` | `fix/font-loader-target-build-20261214` (PR #100 head) | open, draft; latest recorded exact-head runs 49265092323, 49265092180, 49265092204 in progress on this SHA
 
 Основная корректная интеграционная цепочка: **PR #86 → PR #87 → PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100 → PR #103**. PR #101/#102 были superseded после обнаружения diverged ancestry: PR #101 head не содержал два follow-up commits PR #100, хотя его base указывал на PR #100. PR #86 — корень этой stacked release chain, а PR #87–#100 наследуют его Network/Controller widget Wave A; отдельно cherry-pick/merge PR #86 не требуется. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
 
@@ -158,7 +158,24 @@ PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988`, base PR #97 exact 
 
 # 2. ПОСЛЕДНИЕ ПРАВКИ — ПОДРОБНО
 
-Последняя существенная функциональная серия выполнена в PR #90. В неё входят backend lifecycle tests, generation-aware publication и новый слой cooperative cancellation для каталога.
+### 2026-12-14 — Frontend Overhaul: font reliability + читаемость экранов
+
+- PR / branch: PR #103 / `frontend/overhaul-20261214`, Draft, base PR #100.
+- Previous implementation HEAD: `f08f8b32f5b621394d1ed1eef5e6b7ed16e92adb`.
+- Last implementation HEAD before this journal update: `78633d3196b8958aff1e1f1ff6165ab9d4315e6c`; audit documentation follow-up: `23a76d5bf5148a0ea147b919d31ee1950ef76c9f`.
+- Изменено:
+  - `include/desknx/FontGlyphPolicy.hpp`, `tests/font_glyph_policy_test.cpp`: добавлена проверка обязательных латинских и русских UI glyphs (включая Ё) и regression cases.
+  - `source/FontRenderer.hpp`: новый custom font не заменяет активный шрифт, пока font face не открыт и не прошёл обязательный glyph probe. При отказе candidate закрывается, active last-known-good face остаётся на месте.
+  - `source/main.cpp`: увеличена типографическая иерархия Home, Library, Tools, Settings и Quick Settings; локализованы empty/loading/error/help состояния, Library filter/sort и detail labels, workspace/dock labels, Recent/Favorites empty states и кнопки. Исправлен overlap header battery/network text bounds. Геометрия touch/controller targets не менялась.
+  - `docs/FRONTEND_SCREEN_AUDIT.md`: зафиксированы сделанные slices и оставшиеся критерии visual acceptance.
+- Тесты: host regression test для required font glyph probe добавлен в workflow; результат должен подтверждаться exact-head CI. Автономный запуск теста в контейнере не выполнялся.
+- CI: exact implementation checkpoint `23a76d5bf5148a0ea147b919d31ee1950ef76c9f` — runs 49265092323 (native NRO), 49265092180 (DeskNX), 49265092204 (experimental HOME backend) были `in_progress` на момент записи. Более поздние journal-only commits требуют повторной сверки exact HEAD.
+- Завершено: first UI typography slices и candidate font glyph validation / last-known-good promotion guard.
+- Частично / не завершено: это не полный редизайн, не вся FontRenderer lifecycle, нет screenshot baselines и нет hardware acceptance на Switch.
+- Риски / блокеры: PL/TTF initialization, renderer reset, SDL texture upload/raster failure injection, SD removal/reinsert and worker shutdown остаются отдельными проверками; font fallback не гарантирует идеальную bitmap rendering для всех символов.
+- Следующий шаг: дождаться exact-head native + HOME + host CI, исправить выявленные build/test defects, продолжить экранный аудит и затем получить 1280×720 captures Windows 98/SOCOMA × RU/EN.
+
+Последняя существенная функциональная серия до frontend этапа выполнена в PR #90. В неё входят backend lifecycle tests, generation-aware publication и новый слой cooperative cancellation для каталога.
 
 ## 2.1. BackendMachine: защита lifecycle transitions
 
@@ -539,11 +556,16 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 **Критерий выхода:** документированное соответствие каждого production event и action + parity tests для всех side-effect boundaries; production build сохраняет прежнего владельца состояния до доказанного переключения.
 
 ## P0-D. Frontend Overhaul / font reliability
-1. PR #103: glyph coverage guard + memoized fallback, host regression test, immutable Google Fonts source pin and package-time Russian glyph validator (exact-head CI pending).
-2. Finish font lifecycle audit: PL/TTF init, last-known-good promotion, cache/renderer reset, texture upload, SD generation and worker shutdown; add failure injection.
-3. Build actual screen → painter → theme role → typography path → input geometry map.
-4. Ensure last-known-good font and deterministic RU/EN fallback; then migrate Home → Library → Tools → Settings → Quick Settings → dialogs/widgets.
-5. Accept each screen by 1280×720 screenshots in Windows 98/SOCOMA and RU/EN, not by token/class existence.
+
+**Статус:** начальный multi-screen typography pass выполнен на PR #103; full screen redesign и font lifecycle acceptance открыты.
+
+1. Встроенный runtime package теперь содержит полный `switch/DeskNX/media`, а не только DeskNX.nro; Google Fonts источник закреплён на immutable revision; SFNT/cmap/Russian glyph validation запускается на этапе packaging.
+2. Glyph fallback проверяет UTF-8 codepoints перед растеризацией; missing / malformed / non-BMP glyphs переходят на bitmap fallback, а повторные промахи memoized. Custom font candidate допускается только после обязательной Latin/RU glyph probe; last-known-good face не закрывается до прохождения candidate проверки.
+3. Первый UI pass уже затрагивает Home, Library, Tools, Settings, Quick Settings, пустой desktop и Recent/Favorites; RU/EN labels и большие Body roles добавлены там, где позволяют существующие bounds. Touch/controller geometry сохранена.
+4. Не закрывать полный font lifecycle: PL/TTF init failures, renderer/device reset, raster/texture upload errors, stale worker completion, SD generation invalidation, cancellation and bounded shutdown требуют failure-injection и platform tests.
+5. Не считать текущие text-role replacements полным redesign. Следующий screen pass должен использовать before/after 1280×720 captures для Windows 98/SOCOMA × RU/EN, long strings, focus/pressed/disabled and modal states; после этого отдельно проверить physical Switch.
+
+**Критерий выхода:** exact-head host + standalone NRO + experimental HOME target CI зелёные; screenshot matrix приложена; geometry/input parity сохранена; реальный Switch подтверждает шрифты, clipping, frame pacing, memory и controller/touch feel.
 
 ## P1-A. Довести Windows 98 / SOCOMA
 
