@@ -6052,6 +6052,9 @@ void drawScreen() {
                                 footerChrome.secondaryText.b,footerChrome.secondaryText.a};
     const Color footerAccent{footerChrome.accent.r,footerChrome.accent.g,
                              footerChrome.accent.b,footerChrome.accent.a};
+    const auto& themeColors=gUiComponents.designSystem().colors;
+    const Color footerWarning{themeColors.warning.r,themeColors.warning.g,
+                              themeColors.warning.b,themeColors.warning.a};
     if(!gUiComponents.chromeSurface(footerBounds,footerChrome,surfaceOpacity))
         softCard(footer.surface.x,footer.surface.y,footer.surface.width,footer.surface.height,
             Color{18,26,39,238},Color{255,255,255,16});
@@ -6158,7 +6161,7 @@ void drawScreen() {
                 desknx::ui::TextRole::Caption,footerAccent,button.x+48);
             textRole((resumeSelected?resumeHints:hints)[i].action,
                 button.x+51,button.y+9,desknx::ui::TextRole::Body,
-                resumeSelected&&i==0?Color{128,96,0,255}:footerSecondary,
+                resumeSelected&&i==0?footerWarning:footerSecondary,
                 button.x+button.width-6);
         }
     }
