@@ -89,7 +89,7 @@
 
 | PR | Назначение | Ветка / HEAD | Base | Состояние |
 |---|---|---|---|---|
-| #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; отдельная старая цепочка |
+| #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; root of stacked release chain |
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
 | #90 | Backend lifecycle + generation-safe catalogue and SteamGridDB cache | `runtime/backend-machine-idempotency-20261211` / `0365f7a2baaaacb3130290192075e2f171cbc7f3` | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
@@ -98,7 +98,7 @@
 | #98 | Cancellable custom-font loader with SD mount-generation checks | `runtime/font-worker-cancellation-20261214` / `50fd70cba32e6fa4b890c34744ea11339d0dc988` | PR #97 branch (`6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`) | open, draft; exact-head standalone and HOME builds FAILED on test/compiler errors; #100 fixes submitted |
 | #100 | Fix exact-head widget config test and SDL atomic const errors | `fix/font-loader-target-build-20261214` / `686b40794273702d44f0836227ae45552f9a685d` | PR #98 branch (`50fd70cba32e6fa4b890c34744ea11339d0dc988`) | open, draft; exact-head PR builds in progress |
 
-Основная интеграционная цепочка: **PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100**. PR #86 остаётся отдельной старой цепочкой: его Network/Controller slices требуют отдельного reconciliation и не считаются автоматически перенесёнными в release chain. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
+Основная интеграционная цепочка: **PR #86 → PR #87 → PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100**. PR #86 — корень этой stacked release chain, а PR #87–#100 наследуют его Network/Controller widget Wave A; отдельно cherry-pick/merge PR #86 не требуется. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
 
 PR #88, #89, #90, #96, #97, #98 и #100 открыты и остаются Draft. PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` — backend CI run `49226388994` SUCCESS. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` — PR run `49227318946` SUCCESS, включая target build. PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` — standalone run `49228783643` and HOME run `49228783435` FAILED: widget config test compilation errors and SDL atomic const-conversion errors. PR #100 fixes both; PR runs `49244452918` and `49244452954` are in progress. `main` remains `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` and was not modified.
 
@@ -431,11 +431,11 @@ PR #88/#89 дают общий design system и два статических Th
 - `docs/WIDGETS_CATALOG_FULL_SPEC.md`;
 - `docs/WIDGETS_IMPLEMENTATION_ROADMAP.md`;
 - `docs/WIDGETS_PRODUCT_SPEC.md`;
-- PR #86 (отдельная draft-цепочка).
+- PR #86 (корневой PR текущей stacked release chain; его изменения наследуются PR #87–#100).
 
 Целевой каталог содержит 20 типов — 9 сохранённых базовых + 11 предлагаемых. Это спецификация и план, а не 20 завершённых production-функций. Nextendo удалён из runtime, а старые коды X/P оставлены только как миграционные tombstones в Unsupported tiles.
 
-PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1), snapshot/freshness архитектуру и часть существующих corrections. Нужно отдельно перепроверить PR #86 и его base graph до переноса каких-либо изменений.
+PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1), snapshot/freshness архитектуру и часть существующих corrections. Он является прямым предком PR #87, далее PR #88–#100; эти изменения уже входят в текущую stacked release chain. Не переносить PR #86 повторно и не менять base refs.
 
 Оставшиеся задачи:
 - Clock + Calendar: настоящий once-per-frame time snapshot. Сейчас render path использует локальное время и `strftime/localtime` в нескольких местах; `ClockSnapshot.hpp` содержит календарные метрики, но это ещё не полноценный общий frame snapshot. Тестировать timezone/DST/midnight/month/leap-year.
