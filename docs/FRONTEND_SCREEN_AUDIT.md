@@ -47,7 +47,7 @@ The audited source contains explicit text-scale call sites across many screens. 
 
 The design system defines Body as 18 px and Caption/Metadata as 10 px. The next visual pass must stop using the smallest tier as the default for useful content. Each screen needs a clear hierarchy: screen title, section title, primary value/title, body/supporting copy, compact metadata. Text must be measured and drawn with the same face and role.
 
-The font reliability issue has an initial code-level mitigation in PR #102: glyph availability is checked before rasterization and missing glyphs fall back to the existing bitmap renderer. This does not yet prove the whole font lifecycle or the actual Switch result.
+The font reliability issue has an initial code-level mitigation in PR #103: glyph availability is checked before rasterization and missing glyphs fall back to the Cyrillic bitmap renderer. A separate packaging gap was also found: the old DeskNX-native-nro artifact contained only DeskNX.nro, while the auto-selected Noto Sans/Open Sans assets were present only in the SD-card package. Startup looks for them under sdmc:/switch/DeskNX/media/fonts; copying only the NRO therefore guarantees the less polished system/bitmap fallback path. The native artifact is being changed to include the full runtime media folder. This does not yet prove the whole font lifecycle or the actual Switch result.
 
 ## 4. Screen acceptance checklist
 
