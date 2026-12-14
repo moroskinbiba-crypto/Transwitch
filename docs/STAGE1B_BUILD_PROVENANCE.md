@@ -1,3 +1,5 @@
+> **ARCHIVED (2026-12-14):** This stage plan predates retirement of the Nextendo overlay. Its Nextendo build step/artifact references are historical only; the overlay workflow and target were removed in PR #96. Do not add them back to current CI.
+
 # Stage 1B — Build provenance and artifact integrity
 
 Status: Stage 1B implementation is being adopted by the stacked release-candidate branch. Validation runs against the exact PR #89 head; `main` is not modified.
