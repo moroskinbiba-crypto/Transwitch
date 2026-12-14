@@ -535,6 +535,13 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 **Критерий выхода:** документированное соответствие каждого production event и action + parity tests для всех side-effect boundaries; production build сохраняет прежнего владельца состояния до доказанного переключения.
 
+## P0-D. Frontend Overhaul / font reliability
+1. Составить фактическую карту экран → painter → theme role → typography path → input geometry.
+2. Воспроизвести сбой шрифтов и проверить PL/TTF init, fallback, кириллицу, cache, renderer reset, upload, SD generation и worker shutdown.
+3. Обеспечить last-known-good font и проверенный RU/EN fallback; добавить failure-injection tests.
+4. Только после этого начать визуальную миграцию Home → Library → Tools → Settings → Quick Settings → dialogs/widgets.
+5. Принимать каждый экран по скриншотам 1280×720 в Windows 98/SOCOMA и RU/EN, не по наличию токенов/классов.
+
 ## P1-A. Довести Windows 98 / SOCOMA
 
 1. Найти все оставшиеся theme branches, hard-coded strings/colors в `main.cpp`.
@@ -590,6 +597,21 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 ---
 
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
+
+### 2026-12-14 — Frontend Overhaul принят как отдельный продуктовый этап
+
+- PR / branch: новая ветка `frontend/overhaul-foundation-20261214`, создана от точного HEAD PR #101 `16669140864ee10a6d063de90b1ed6d5d371e61f`; отдельный Draft PR будет создан после фиксации документации.
+- Previous HEAD: `16669140864ee10a6d063de90b1ed6d5d371e61f` (PR #101).
+- New HEAD: будет записан после последовательных обновлений плановых документов; runtime-код пока не менялся.
+- Изменено: в маршрут добавлен отдельный Phase G2 Frontend Overhaul. Он разделяет реальную визуальную готовность и наличие архитектурных заготовок; включает обязательный аудит всех экранов, проверку фактических painter/theme/input связей, RU/EN visual fixtures 1280×720, исправление FontRenderer как P0, проверку кириллического glyph coverage, last-known-good font, renderer reset, SD generation/cancellation/shutdown, затем поэкранный редизайн Home, Library, Tools, Settings, Quick Settings, modal/picker и widgets.
+- Тесты: документационные изменения; runtime tests не запускались, так как runtime-код в этой записи не менялся.
+- CI на exact HEAD: ещё не запущен для новой ветки; будет указан после создания PR.
+- Завершено: проведена первичная проверка текущих дизайн-документов и исходников. В репозитории уже существуют VisualEngine, DesignSystem, VisualTokens, ThemeRegistry, статические Windows98/SOCOMA modules и semantic typography, но это не доказывает завершение экранной миграции. `docs/THEME_MODULE_ARCHITECTURE.md` прямо оставляет legacy drawing в `source/main.cpp`. `FontRenderer` содержит worker/cancellation/cache machinery, однако полноценное отсутствие fallback/glyph/upload/lifecycle дефектов не доказано.
+- Частично / не завершено: не выполнен полный source-to-screen inventory; не проверены actual runtime screenshots; не подтверждена причина пользовательских сбоев шрифтов; нет аппаратной проверки кириллицы и renderer reset; визуальная миграция экранов не начата в этой ветке.
+- Риски / блокеры: нельзя считать проблему шрифтов исправленной только по успешной сборке. Нужна проверка системного PL shared font, fallback coverage, TTF open/raster/upload failure и состояния при SD removal. Не менять геометрию hitboxes без парных input-тестов.
+- Следующий шаг: закончить трассировку экранов и font lifecycle на exact candidate, добавить regression tests и устранить подтверждённые дефекты; затем сделать первый законченный визуальный slice Home для обеих тем.
+
+
 
 Новые записи добавляй **в начало этого раздела**, сразу после заголовка. Старые записи не удаляй.
 
