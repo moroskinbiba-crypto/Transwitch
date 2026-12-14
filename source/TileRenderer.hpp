@@ -34,6 +34,10 @@ public:
         components_ = nullptr;
     }
 
+    void invalidateRendererResources() noexcept {
+        releaseMask();
+    }
+
     bool artworkFrame(const SDL_Rect& bounds,
                       SDL_Color fill,
                       SDL_Color edge,

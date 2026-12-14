@@ -53,6 +53,15 @@ public:
         initialized_ = false;
     }
 
+    // SVG sources are immutable package data, so a device reset can rebuild
+    // these few textures immediately on the renderer thread.
+    void invalidateRendererResources() {
+        SDL_Renderer* current = renderer_;
+        if (!current) return;
+        shutdown();
+        setRenderer(current);
+    }
+
 private:
     static constexpr std::size_t MaxSvgBytes = 128u * 1024u;
     static constexpr int MaxSvgDimension = 512;

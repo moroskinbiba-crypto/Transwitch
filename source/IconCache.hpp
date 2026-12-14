@@ -136,6 +136,13 @@ public:
             std::fprintf(stderr, "[icon-cache] worker unavailable; icons will use placeholders\n");
     }
 
+    // SDL textures are tied to the renderer device; queued image data is not.
+    // invalidate() also advances worker generations so pre-reset decode results
+    // cannot be promoted into the newly-created renderer cache.
+    void invalidateRendererResources() {
+        invalidate();
+    }
+
     // Called once at the beginning of a frame. At most one completed image is
     // uploaded to the GPU per frame, so a large desktop cannot monopolise draw.
     void beginFrame() {

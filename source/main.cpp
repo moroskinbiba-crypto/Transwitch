@@ -11105,6 +11105,39 @@ int main(int,char**) {
             if(event.type==SDL_QUIT) {
                 appletRequestExitToSelf();
                 running=false;
+            } else if(event.type==SDL_RENDER_DEVICE_RESET) {
+                // SDL keeps the SDL_Renderer pointer but invalidates every
+                // texture created by it. Rebuild all texture owners together
+                // at this event boundary before the next UI frame is drawn.
+                desknx::diag::Write("renderer","device_reset_begin",
+                    "font_generation=%llu",
+                    static_cast<unsigned long long>(gFontRenderer.rendererGeneration()));
+
+                gWorkspaceBackgroundCache.invalidateRendererResources();
+                gIconCache.invalidateRendererResources();
+                gVectorIconCache.invalidateRendererResources();
+                gTileRenderer.invalidateRendererResources();
+                gFontRenderer.invalidateRendererResources();
+
+                if(steamGridDbPreviewTexture) {
+                    SDL_DestroyTexture(steamGridDbPreviewTexture);
+                    steamGridDbPreviewTexture=nullptr;
+                }
+                steamGridDbPreviewRevision=UINT64_MAX;
+
+                const bool visualReady=gVisualEngine.initialize(renderer,SW,SH);
+                gUiComponents.bind(&gVisualEngine,renderer);
+                gTileRenderer.bind(&gVisualEngine,&gUiComponents,renderer);
+                (void)SDL_RenderSetLogicalSize(renderer,SW,SH);
+                (void)SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_BLEND);
+
+                desknx::diag::Write("renderer","device_reset_complete",
+                    "visual_engine_ready=%d font_renderer_generation=%llu",
+                    visualReady?1:0,
+                    static_cast<unsigned long long>(gFontRenderer.rendererGeneration()));
+                if(!visualReady)
+                    desknx::diag::Write("renderer","device_reset_fallback",
+                        "fallback=direct_sdl_primitives");
             } else if((event.type==SDL_WINDOWEVENT&&
                        event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) ||
                       event.type==SDL_APP_WILLENTERBACKGROUND) {
