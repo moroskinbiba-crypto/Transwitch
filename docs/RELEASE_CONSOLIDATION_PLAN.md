@@ -2,7 +2,8 @@
 
 **Operational journal and mandatory agent update protocol:** [docs/DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)  
 **Working integration line:** `main → UX Stages 1–8 → Stages 9–11 → widget Wave A → font stability → design system → theme modules`  
-**Current integration PR:** #97 (stacked on PR #96; keep #88 → #89 → #90 → #96 → #97 intact)  
+**Current code integration head:** PR #98 (stacked on PR #97; keep #88 → #89 → #90 → #96 → #97 → #98 intact).  
+**Documentation reconciliation:** PR #99 updates this plan and the development journal; it does not change runtime code.  
 **Safety rule:** keep `main` unchanged until the stacked release candidate passes exact-head CI, code review and the hardware acceptance gates below. Never merge historical stage branches merely because their names look sequential.
 
 ## 1. Repository topology and integration policy
@@ -13,15 +14,19 @@
 - Stage 2A and Stage 3A/3B helpers are present in the unified baseline and their host tests run in the current CI. Their roadmap is still open: production backend state ownership, runtime SD lifecycle, complete data-domain migrations and hardware validation are not proven by those helper tests.
 - All changes must be additive, migration-safe and bounded. Persisted enum/type IDs and existing file formats must remain compatible. Any migration must validate into a separate buffer, retain the original, and publish atomically.
 
+## 1.1. Canonical product specification
+
+`docs/GLOBAL_PRODUCT_TECHNICAL_UI_UX_SPEC.md` is the single normative product/backend/UI-UX target document carried by PR #99. It consolidates the strongest requirements from the overlapping draft specifications #91, #92 and #93 and explicitly distinguishes the release-candidate state from `main`. PRs #91 and #92 are superseded; PR #93's specification is incorporated here. Do not merge the three competing drafts independently or maintain parallel widget counts. Historical audits and widget catalogues remain supporting material only when they do not conflict with the canonical specification.
+
 ## 2. Phase A — restore a green, reproducible candidate
 
-1. Verify the exact PR #97 head and both workflows, not a sibling commit; verify its PR #96 base head is unchanged.
+1. Verify exact PR #98 HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` and the corrective PR #100 checks; verify PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` and PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` remain unchanged.
 2. Fix compilation/test failures before adding feature work. Do not hide warnings by broad compiler-flag changes.
 3. Review module registration, static link order, HOME applet entrypoint order and both native build targets.
 4. Keep each follow-up scoped and tested; retain a clean base/head chain and avoid force-pushing over unseen work.
 5. Keep PRs in Draft until their own acceptance criteria are met.
 
-**Current finding (checked 2026-12-14):** the earlier `dockBounds` scope failure is historical and was corrected before PR #89. PR #96 removes Nextendo runtime, overlay, CI target and dependencies while preserving old X/P layout codes as inert Unsupported tiles. PR #97 adds a pure, host-testable Horizon adapter data contract but does not wire it into production qlaunch. Exact-head PR #96 and #97 backend CI runs are in progress; no clean completion is claimed yet. Neither result is hardware acceptance.
+**Current finding (checked 2026-12-14):** PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` passed backend CI run `49226388994`, including native standalone NRO, HOME applet, hbloader, qlaunch backend and installer bundle. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` passed its target build in run `49227318946`; it remains a data contract only and is not wired into production qlaunch. PR #98 subsequently advanced to exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` with a workflow-trigger update. Exact-head runs `49228783643` (standalone) and `49228783435` (experimental HOME) both failed: `tests/widget_config_test.cpp` has a conflicting `legacy` declaration/type mismatch, and target compilation reports const-conversion errors in `FontRenderer.hpp` at `SDL_AtomicGet`. PR #100 fixes both issues; its exact-head PR runs `49244452918` and `49244452954` are currently in progress. The rerun of the older d3f8 SHA is not validation of 50fd or #100. None of these CI results is hardware acceptance.
 
 ## 3. Phase B — finish UX and interaction integration
 
