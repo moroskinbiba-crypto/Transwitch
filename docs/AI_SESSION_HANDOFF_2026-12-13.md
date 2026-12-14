@@ -1,3 +1,5 @@
+> **RETIREMENT NOTICE (2026-12-14):** All Nextendo/presence/catalogue statements in this 2026-12-13 handoff are historical. The integration was removed in follow-up PR #96; do not restore those tasks or dependencies. Use `docs/DEVELOPMENT_PROGRESS.md` and the current widget specs.
+
 # Transwitch / DeskNX — нейросетевой handoff и план продолжения
 
 > **АКТУАЛЬНОСТЬ:** для актуального состояния, последних изменений, точных HEAD/CI и обязательной инструкции обновления сначала читай `docs/DEVELOPMENT_PROGRESS.md`. Этот handoff сохранён как исторический снимок и может содержать устаревшие SHA и следующий шаг. При расхождении приоритет у `DEVELOPMENT_PROGRESS.md` и текущего GitHub.
