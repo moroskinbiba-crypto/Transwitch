@@ -6081,27 +6081,27 @@ void drawScreen() {
     }
     struct Hint { const char* key; const char* action; };
     const Hint normalHints[]={
-        {"A",languageRussian?"ОТКРЫТЬ":"OPEN"},
-        {"Y",languageRussian?"ДОБАВИТЬ":"ADD"},
-        {"X",languageRussian?"ПРАВИТЬ":"EDIT"},
+        {"A",languageRussian?"ОТКР.":"OPEN"},
+        {"Y",languageRussian?"ДОБ.":"ADD"},
+        {"X",languageRussian?"ПРАВ.":"EDIT"},
         {"L3",languageRussian?"МЕНЮ":"MENU"}
     };
     const Hint resumeHints[]={
-        {"A",languageRussian?"ВОЗОБН.":"RESUME"},
+        {"A",languageRussian?"ВОЗВР.":"RESUME"},
         {"Y",languageRussian?"ДОБАВИТЬ":"ADD"},
         {"X",languageRussian?"ПРАВИТЬ":"EDIT"},
         {"L3",languageRussian?"МЕНЮ":"MENU"}
     };
     const Hint editHints[]={
-        {"A",languageRussian?"ДВИГАТЬ":"MOVE"},
-        {"D-PAD",languageRussian?"ПОЗИЦИЯ":"POSITION"},
+        {"A",languageRussian?"ДВИГ.":"MOVE"},
+        {"D-PAD",languageRussian?"ПОЗ.":"POSITION"},
         {"ZL/ZR",languageRussian?"РАЗМЕР":"SIZE"},
-        {"-",languageRussian?"УДАЛИТЬ":"REMOVE"}
+        {"-",languageRussian?"УДАЛ.":"REMOVE"}
     };
     const Hint dragHints[]={
         {"D-PAD",languageRussian?"ДВИГАТЬ":"MOVE"},
         {"L/R",languageRussian?"СТОЛ":"DESK"},
-        {"A / B",languageRussian?"БРОСИТЬ":"DROP"},
+        {"A / B",languageRussian?"БРОС.":"DROP"},
         {"-",languageRussian?"УДАЛИТЬ":"REMOVE"}
     };
     const int selectedTileIndex=itemAt(d,selectedX,selectedY);
@@ -6126,7 +6126,7 @@ void drawScreen() {
             desknx::ui::ButtonVariant::Chip,Color{91,39,48,255},Color{255,255,255,12});
         textRole(languageRussian?"МИНУС":"MINUS",remove.x+12,remove.y+14,
             desknx::ui::TextRole::Caption,footerSecondary,remove.x+62);
-        textRole(languageRussian?"УДАЛИТЬ ПЛИТКУ":"REMOVE TILE",
+        textRole(languageRussian?"УДАЛИТЬ":"REMOVE TILE",
             remove.x+68,remove.y+9,desknx::ui::TextRole::Body,footerPrimary,
             remove.x+remove.width-8);
     } else if(!editing&&!dragging&&selectedTileIndex>=0&&
