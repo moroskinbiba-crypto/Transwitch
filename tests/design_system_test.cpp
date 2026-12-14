@@ -15,11 +15,11 @@ int main() {
     assert(socoma.colors.surface.a>0);
     assert(socoma.colors.surface.a<socoma.colors.surfaceElevated.a);
     assert(socoma.colors.surfaceElevated.a<255);
-    assert(socoma.layout.cardRadius==14);
-    assert(socoma.layout.panelRadius>=socoma.layout.cardRadius);
-    assert(socoma.layout.modalRadius>=socoma.layout.panelRadius);
-    assert(socoma.layout.buttonRadius==8);
-    assert(socoma.colors.minimumTouchTarget==44);
+    assert(socoma.layout.cardRadius==16);
+    assert(socoma.layout.panelRadius==18);
+    assert(socoma.layout.modalRadius==20);
+    assert(socoma.layout.buttonRadius==10);
+    assert(socoma.colors.minimumTouchTarget==44);\n    assert(socoma.colors.radiusSm==10);\n    assert(socoma.colors.radiusLg==16);\n    assert(socoma.colors.radiusXl==22);
 
     const DesignSystem windows98=CreateDesignSystem(0,accent);
     assert(!windows98.glassSurfaces);
