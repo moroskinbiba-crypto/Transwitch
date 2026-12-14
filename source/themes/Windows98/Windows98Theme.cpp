@@ -66,7 +66,7 @@ DesignSystem makeDesign(ColorToken accent) noexcept {
 }
 
 ThemeVisualPolicy policy() noexcept {
-    return {true, false, true, true, false, true, true, 0, 0};
+    return {true, false, true, false, false, true, true, 0, 0};
 }
 
 ThemeComponentStyle component(ThemeComponentRole role,

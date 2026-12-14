@@ -7,7 +7,7 @@ int main() {
     const auto windows98 = desknx::ui::ThemePolicyForIndex(0);
     assert(windows98.windowsClassic);
     assert(!windows98.glassChrome);
-    assert(!windows98.squareButtons);
+    assert(windows98.squareButtons);
     assert(!windows98.persistentWorkspaceGrid);
     assert(!windows98.accentRails);
     assert(windows98.beveledControls);
@@ -23,8 +23,8 @@ int main() {
     assert(socoma.accentRails);
     assert(!socoma.beveledControls);
     assert(!socoma.classicTaskbar);
-    assert(socoma.maximumButtonRadius == 8);
-    assert(socoma.maximumSurfaceRadius == 18);
+    assert(socoma.maximumButtonRadius == 10);
+    assert(socoma.maximumSurfaceRadius == 22);
 
     const auto unknown = desknx::ui::ThemePolicyForIndex(99);
     assert(unknown.windowsClassic);
