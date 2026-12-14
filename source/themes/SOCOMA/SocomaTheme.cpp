@@ -310,6 +310,19 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int variant, bool active,
             style.radius = 12;
             style.drawSurface = true;
             break;
+        case ThemeChromeRole::DialogDestructiveAction:
+            style.fill = active ? ColorToken{91, 39, 50, 246}
+                                : ColorToken{39, 28, 39, 226};
+            style.edge = active ? ColorToken{245, 112, 126, 188}
+                                : ColorToken{178, 103, 120, 78};
+            style.radius = 10;
+            style.drawSurface = true;
+            style.sunken = active;
+            style.primaryText = PrimaryText;
+            style.secondaryText = {226, 190, 197, 255};
+            style.icon = PrimaryText;
+            style.accent = {245, 112, 126, 255};
+            break;
         case ThemeChromeRole::ToolsMenuCard:
             style.fill = active ? ColorToken{38, 72, 109, 246}
                                 : ColorToken{18, 32, 49, 236};

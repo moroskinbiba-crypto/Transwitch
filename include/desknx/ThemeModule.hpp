@@ -13,7 +13,8 @@ enum class ThemeChromeRole : std::uint8_t {
     HeaderBand, HeaderBrand, HeaderTool, HeaderProfile, WorkspaceFrame,
     WorkspaceTitlebar, WorkspaceGrid, EmptyCell, WidgetSurface, LibrarySurface, LibraryHeader, LibraryToolbarChip,
     LibraryListSurface, LibraryDetailSurface, SettingsCategory, SettingsRow,
-    SettingsBackButton, ToolsMenuCard, ToolsMenuIconBadge, ToolsMenuBackButton,
+    SettingsBackButton, DialogDestructiveAction,
+    ToolsMenuCard, ToolsMenuIconBadge, ToolsMenuBackButton,
     LauncherBackdrop, WorkspaceFooter, DockBackdrop, DockSurface, DockTab
 };
 struct ThemeChromeStyle {

@@ -90,8 +90,16 @@ int main() {
         ThemeChromeRole::SettingsRow, 0, true, customAccent);
     const auto sSelected = socoma.chromeStyle(
         ThemeChromeRole::SettingsRow, 0, true, customAccent);
+    const auto wDestructive = windows.chromeStyle(
+        ThemeChromeRole::DialogDestructiveAction, 0, true, customAccent);
+    const auto sDestructive = socoma.chromeStyle(
+        ThemeChromeRole::DialogDestructiveAction, 0, true, customAccent);
     assert(wSelected.bevel && wSelected.sunken && wSelected.primaryText.r == 255);
     assert(!sSelected.bevel && sSelected.sunken && sSelected.drawSurface);
+    assert(wDestructive.bevel && wDestructive.sunken &&
+           wDestructive.fill.r == 128 && wDestructive.fill.g == 0);
+    assert(!sDestructive.bevel && sDestructive.sunken &&
+           sDestructive.fill.r == 91 && sDestructive.accent.r == 245);
 
     const auto wWorkspace = windows.chromeStyle(
         ThemeChromeRole::WorkspaceFrame, 0, false, customAccent);

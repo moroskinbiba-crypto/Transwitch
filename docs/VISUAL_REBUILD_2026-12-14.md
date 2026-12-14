@@ -211,3 +211,6 @@ This is a targeted screen slice, not yet acceptance of all screens.
 
 
 The header band, brand badge, profile panel and dock surface now also use their exact role-provided `ThemeChromeStyle` through the shared chrome painter. The old generic-panel shortcuts are retained only as a failure fallback; they no longer define the normal path for these theme-owned surfaces.
+
+
+The shared chrome role set now includes a semantic destructive dialog action. Windows 98 renders a classic raised/sunken red action surface; SOCOMA uses a restrained danger-tinted elevated surface. Dialog code must not hard-code white-on-dark text onto generic silver buttons.

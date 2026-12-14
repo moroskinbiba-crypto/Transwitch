@@ -109,3 +109,6 @@ Each major screen requires:
 - separate physical Switch assessment for clipping, font appearance, memory and frame pacing.
 
 The audit in `FRONTEND_SCREEN_AUDIT.md` is a source map, not proof that the screens visually pass.
+
+
+Semantic dialog actions use theme chrome roles. Destructive actions use the danger token and preserve readable selected/unselected states in both themes; application code must not infer the foreground from a fixed global white/black constant.

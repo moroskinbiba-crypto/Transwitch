@@ -239,6 +239,17 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int, bool active,
             style.bevel = true;
             style.icon = Navy;
             break;
+        case ThemeChromeRole::DialogDestructiveAction:
+            style.drawSurface = true;
+            style.bevel = true;
+            style.sunken = active;
+            style.fill = active ? ColorToken{128, 0, 0, 255}
+                                : ColorToken{255, 224, 224, 255};
+            style.edge = active ? White : ColorToken{128, 0, 0, 255};
+            style.primaryText = active ? White : ColorToken{128, 0, 0, 255};
+            style.secondaryText = active ? LightSilver : ColorToken{96, 0, 0, 255};
+            style.icon = style.primaryText;
+            break;
         case ThemeChromeRole::ToolsMenuCard:
             style.drawSurface = true;
             style.bevel = true;
