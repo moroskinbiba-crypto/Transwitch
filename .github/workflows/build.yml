@@ -127,6 +127,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/font_file_validation_test.cpp -o /tmp/desknx-font-validation-test
           /tmp/desknx-font-validation-test
 
+      - name: Test font worker cancellation and SD generation policy
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/font_load_policy_test.cpp -o /tmp/desknx-font-load-policy-test
+          /tmp/desknx-font-load-policy-test
+
       - name: Install host test dependencies from an immutable Debian snapshot
         run: bash scripts/install-host-build-deps.sh zlib1g-dev libcurl4-openssl-dev pkg-config libsdl2-dev
 
