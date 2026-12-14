@@ -1,0 +1,186 @@
+# DeskNX / Transwitch — visual rebuild
+
+**Checkpoint:** 14 December 2026  
+**Implementation branch:** `frontend/visual-rebuild-reset-20261214`  
+**Base:** `frontend/overhaul-20261214` at `198dd3fc36b3400510bdad7a8b3ae400163e26d5`  
+**Status:** replacement of the two theme profiles and their component contracts is implemented in this branch; full screen migration, screenshot acceptance, font lifecycle verification and physical Switch review remain open.
+
+## 1. Decision: replace the old visual systems, not the application
+
+The two existing theme implementations are replaced with new visual profiles. Their persisted identities remain stable:
+
+| Saved index | Stable key | New role |
+|---:|---|---|
+| 0 | `windows98` | Windows 98 — Classic Workstation |
+| 1 | `socoma` | SOCOMA — Midnight Glass |
+
+This is a visual replacement, not a rewrite of the application model. Keep the existing SDL2 renderer, VisualEngine, shared UI painter, TileRenderer, SurfaceManager, controller/touch routing, layout contracts, catalogue, widget snapshots, application launch and persistence. No third theme, browser, second renderer, shader engine or dynamic theme loader is introduced.
+
+Persisted indices and keys are intentionally not renamed. Existing user workspaces, wallpaper selection, tile placement, artwork and settings must survive the theme change.
+
+## 2. New visual direction
+
+### 2.1 Windows 98 — Classic Workstation
+
+The new Windows 98 profile is a deliberate classic desktop rather than a generic grey recolour:
+
+- Teal desktop canvas with a controlled teal-to-deep-blue background transition.
+- Opaque silver window and panel surfaces; square geometry throughout.
+- Clear raised/sunken bevel grammar: raised for containers and idle actions, sunken for active/selected controls.
+- Deep navy title bars and selection states with white text.
+- White recessed list wells, silver detail panels and compact classic dock/taskbar.
+- Status colors retain their semantic meaning and are not recoloured by the theme.
+- No glass, translucent shell, glow, soft shadow stack or modern rounded-card treatment.
+- User accent remains independent and is applied only where the shared semantic contract calls for an accent.
+
+This keeps the familiar Windows desktop identity, but gives the content and navigation stronger separation and a consistent set of controls.
+
+### 2.2 SOCOMA — Midnight Glass
+
+SOCOMA is rebuilt as a restrained modern console workspace:
+
+- Near-black ink canvas with a subtle blue graphite gradient.
+- Layered midnight surfaces with cool blue-grey edges and light, readable text.
+- Translucency is used for shell, dock and elevation; content-heavy list wells use an inset material for legibility.
+- Cards use a measured 16 px radius, panels 18 px, modals 20 px and controls 10 px.
+- Accent lines are thin and localized to the selected/active region; no permanent neon outlines around everything.
+- Focus glow is optional and limited to focused widgets/tiles; focus remains visible as a static outline with motion/glow disabled.
+- Game artwork remains dominant and full-bleed; widget shells remain information-first.
+- No Windows bevels, grey desktop controls or square retro title bars.
+
+SOCOMA should feel like a polished, dark, responsive console interface—not a collection of unrelated glass cards.
+
+## 3. Shared system and immutable boundaries
+
+Both themes consume the same semantic roles, typography scale, screen geometry and state contract. A theme changes appearance only. It must not change:
+
+- the 1280×720 logical coordinate system;
+- the 6×3 workspace, its empty cells, 12-desktop limit or tile footprints;
+- title/NRO/widget identity and launch routing;
+- focus owner, controller command, touch hitbox or keyboard ownership;
+- catalogue/widget data, loading cadence or persistence;
+- artwork fit/crop, selection action or application state.
+
+Theme code returns plain style data only. It must not include SDL headers, create textures, read files, call Horizon APIs, own focus or dispatch actions. Shared UiComponents remains the only painter for reusable surfaces and controls.
+
+## 4. Typography contract
+
+Typography is a first-class layout system, not a global font-size increase:
+
+| Role | Baseline size | Purpose |
+|---|---:|---|
+| Display | 42 px | hero numbers and primary dashboard value |
+| Heading | 34 px | screen/window title |
+| Subheading | 26 px | section and card heading |
+| Body | 18 px | useful content, action labels and values |
+| Caption | 10 px | short controller key labels and compact helper text |
+| Metadata | 10 px | quiet timestamps and secondary status |
+
+Every screen needs a predictable hierarchy. Important values, titles and recovery actions must not be demoted to Caption/Metadata to fit legacy coordinates. Text measurement, wrapping and rasterization must use the same face and pixel size; ellipsis and line-breaking must stay UTF-8-safe. The current font pipeline mitigation is not accepted as a completed fix until all lifecycle gates in section 7 pass.
+
+## 5. Component state grammar
+
+Every interactive shared component must make these states distinguishable without relying on motion or color alone:
+
+- Idle
+- Focused
+- Pressed
+- Selected
+- Disabled
+- Pending
+- Confirmed
+- Error
+- Dragging (only where the interaction supports it)
+
+Focus must remain visible with reduced motion. Disabled controls cannot look actionable. Pressed is not the same as selected. Pending is not confirmed. Status needs text/icon as well as color.
+
+## 6. Screen-by-screen composition target
+
+The screen content and action model are retained, but all screens must be migrated to semantic theme components rather than accumulating new drawing branches in `main.cpp`.
+
+| Screen | Visual target |
+|---|---|
+| Home header | Compact brand, clearly separated Gallery / Settings / Pads navigation, profile and system status. Status columns must never overlap. |
+| Workspace | Wallpaper remains visible; frame/title and desktop identity are distinct; grid is quiet and legible, not a dominant cage. |
+| Game/Homebrew tile | Cover-first image, consistent crop, restrained bottom title scrim, badges, precise focus ring. No opaque widget fill over artwork. |
+| Widget tile | Purpose-built information hierarchy per footprint; one primary datum at 1×1, progressively richer rows at larger sizes; honest loading/stale/error/unavailable states. |
+| Dock/footer | One clear active desktop, real action hints and concise labels; no duplicate or contradictory key hints. |
+| Empty desktop | One concise explanation and one prominent add/create action; secondary path remains visibly secondary. |
+| Library | Artwork-first 3×3 browser; readable search/filter/sort bar; selected details panel with honest metadata; Games/Homebrew/Widgets stay separate. |
+| Tools | Consistent action-card grid; only real tools and real handlers; compact metadata never competes with the card title. |
+| Settings | Appearance / Workspace / Library & Artwork / System groups; category navigation distinct from setting rows; values and carousel state are obvious. |
+| Quick Settings | Clear status, controls and Pending/Confirmed/Rejected feedback; unsupported values remain unavailable, not fabricated. |
+| Diagnostics | Information hierarchy for health, workers, cache, renderer and resource counters; warnings include recovery guidance. |
+| Pickers | Clear title, breadcrumb/context, selected row, preview/detail and footer action map. |
+| Dialogs | One elevated modal surface, explicit primary/destructive action, deterministic focus restoration and no hidden parent input. |
+| Recent/Favorites | List identity and useful empty states; no fake history or guessed metadata. |
+
+The initial screen-source inventory is in `docs/FRONTEND_SCREEN_AUDIT.md`. It remains an implementation map, not a visual acceptance report. In particular, `drawScreen()` and `drawTile()` still contain legacy composition and must be decomposed by complete screen slices.
+
+## 7. Font and renderer lifecycle — P0 acceptance gate
+
+The current fallback and candidate validation are useful safeguards, but do not prove stable typography. Required work and evidence:
+
+1. Make font load requests immutable snapshots: path, request revision, SD mount generation and cancellation state travel together. The worker must not read mutable request fields that can be changed by a later request.
+2. Keep the last-known-good face while loading a replacement. A failed replacement must never clear the current face.
+3. Treat each font-size open, raster operation and texture upload as a typed outcome. Failed operations need bounded retry/backoff or a terminal memoized failure for the current renderer/font generation; they must not retry every frame.
+4. Distinguish font-data generation from renderer generation. Renderer recreation invalidates SDL textures, not validated font bytes or the active face.
+5. On renderer reset, rebuild VisualEngine, tile masks, icon/background caches and font texture cache on the render thread before resuming textured UI.
+6. All SDL texture create/destroy/upload and TTF face open/close operations remain on their documented owner thread. Worker file reads return bytes only.
+7. Shutdown order is deterministic: stop admission, cancel, join workers, then release TTF/PL/SDL resources and mutexes.
+8. Add failure-injection tests for PL init unavailable, TTF init failure, invalid font, missing RU/Ё glyph, font-size open failure, raster failure, upload failure, SD-generation change, request supersession, renderer replacement/reset, queue pressure and shutdown while loading.
+9. Add diagnostics that identify active face, fallback reason, request/renderer generation, raster/upload failure counts and pending work without per-frame log spam.
+10. Package verification must confirm the complete `media` runtime tree is present in both standalone and HOME-target artifacts as applicable.
+
+No font flicker issue is considered resolved by the presence of a fallback alone. Required proof is: no blank text, no one-label-at-a-time face pop-in, no stale result promotion, no renderer-owned texture use after reset, and no unbounded retry loop.
+
+## 8. Delivery sequence
+
+### V0 — Theme profile replacement (this branch)
+- Replace both theme module implementations while preserving IDs and settings compatibility.
+- Rewrite theme contract tests around visual invariants rather than hard-coding the old palette.
+- Publish the new visual system and screen composition specification.
+- Check exact-head compilation and theme tests before integrating.
+
+### V1 — Renderer/font lifecycle reliability (P0)
+- Audit every renderer reset/destroy/create path.
+- Add renderer epoch/recovery fan-out to all texture owners.
+- Make font loading/cancellation and renderer-generation behavior explicit and testable.
+- Add failure-injection coverage and prove bounded retry/shutdown.
+
+### V2 — Home screen composition
+- Extract header, workspace chrome, empty state, tiles, widget shells, dock and footer into screen/presenter slices.
+- Migrate actual paint paths to the new theme component contract.
+- Preserve geometry and verify controller/touch parity.
+
+### V3 — Library, Tools and Settings
+- Complete the artwork-first Library and detail layout.
+- Complete Tools, categorized Settings, Quick Settings and diagnostics.
+- Remove hard-coded colors, copy, and theme-specific rendering branches from those screen blocks.
+
+### V4 — Dialogs, pickers and widgets
+- Consolidate modal/picker visual grammar and focus restoration.
+- Complete all supported widget footprints and states; no widget may launch through the game/NRO path.
+- Keep provider/data states honest and separate from presentation.
+
+### V5 — Visual and hardware acceptance
+- Capture 1280×720 screenshots for Windows 98/SOCOMA × RU/EN.
+- Include Home, Library, Tools, Settings, Quick Settings, diagnostics, modal/picker and six widget sizes.
+- Compare focus/pressed/disabled/pending/error states, long RU/EN strings, missing artwork and reduced motion.
+- Verify hitbox diffs and controller/touch parity.
+- Run exact-head host/NRO/HOME CI and a physical Switch matrix for fonts, clipping, frame pacing, memory, theme switching and return/relaunch.
+
+## 9. Definition of done
+
+This workstream is not complete until:
+- both theme profiles are independently styled and every visible screen uses the theme contract;
+- no legacy screen composition path overrides the new theme with stray hard-coded styles;
+- RU/EN visual fixtures pass for both themes;
+- all interactive states and modal nesting are visually distinct;
+- font data, TTF faces and renderer textures have independent, tested lifecycles;
+- all worker cancellation and shutdown tests pass;
+- controller and touch behavior is unchanged or explicitly parity-tested;
+- exact-head CI is green;
+- physical hardware results are separately recorded.
+
+A green build is a build result, not visual acceptance or proof that font flicker is fixed.

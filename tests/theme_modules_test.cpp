@@ -1,146 +1,166 @@
 #include <desknx/ThemeModule.hpp>
+
 #include <cassert>
 #include <cstring>
 #include <cstdio>
-int main(){using namespace desknx::ui;
- assert(ThemeRegistry::count()==2);
- const auto& w=ThemeRegistry::at(0);const auto& s=ThemeRegistry::at(1);
- assert(w.id==ThemeId::Windows98&&std::strcmp(w.key,"windows98")==0);
- assert(s.id==ThemeId::SOCOMA&&std::strcmp(s.key,"socoma")==0);
- assert(&ThemeRegistry::fromLegacyIndex(99)==&w);
- assert(&ThemeRegistry::byId(static_cast<ThemeId>(99))==&w);
- assert(ThemeRegistry::legacyIndexFor(ThemeId::SOCOMA)==1);
- const auto wCategory=w.chromeStyle(ThemeChromeRole::SettingsCategory,0,true,ColorToken{1,2,3,255});
- const auto sCategory=s.chromeStyle(ThemeChromeRole::SettingsCategory,0,true,ColorToken{1,2,3,255});
- assert(wCategory.bevel&&wCategory.sunken&&wCategory.primaryText.r==255);
- assert(!sCategory.bevel&&sCategory.drawSurface&&sCategory.fill.r==36);
- const auto wRow=w.chromeStyle(ThemeChromeRole::SettingsRow,0,false,ColorToken{1,2,3,255});
- const auto sRow=s.chromeStyle(ThemeChromeRole::SettingsRow,0,false,ColorToken{1,2,3,255});
- assert(wRow.bevel&&wRow.fill.r==192&&wRow.primaryText.r==0);
- assert(!sRow.bevel&&sRow.drawSurface&&sRow.fill.r==23);
- const auto wBack=w.chromeStyle(ThemeChromeRole::SettingsBackButton,0,false,ColorToken{1,2,3,255});
- const auto sBack=s.chromeStyle(ThemeChromeRole::SettingsBackButton,0,false,ColorToken{1,2,3,255});
- assert(wBack.bevel&&wBack.fill.r==192);
- assert(sBack.drawSurface&&!sBack.bevel&&sBack.radius==11);
-  const auto wTools=w.chromeStyle(ThemeChromeRole::ToolsMenuCard,0,true,ColorToken{1,2,3,255});
- const auto sTools=s.chromeStyle(ThemeChromeRole::ToolsMenuCard,0,true,ColorToken{1,2,3,255});
- assert(wTools.bevel&&wTools.sunken&&wTools.fill.b==128);
- assert(!sTools.bevel&&sTools.drawSurface&&sTools.fill.r==34);
- const auto wToolBadge=w.chromeStyle(ThemeChromeRole::ToolsMenuIconBadge,0,false,ColorToken{1,2,3,255});
- const auto sToolBadge=s.chromeStyle(ThemeChromeRole::ToolsMenuIconBadge,0,false,ColorToken{1,2,3,255});
- assert(wToolBadge.bevel&&wToolBadge.icon.b==128);
- assert(!sToolBadge.bevel&&sToolBadge.radius==16);
- const auto wToolBack=w.chromeStyle(ThemeChromeRole::ToolsMenuBackButton,0,false,ColorToken{1,2,3,255});
- const auto sToolBack=s.chromeStyle(ThemeChromeRole::ToolsMenuBackButton,0,false,ColorToken{1,2,3,255});
- assert(wToolBack.bevel&&wToolBack.fill.r==192);
- assert(!sToolBack.bevel&&sToolBack.radius==10);
-  const auto wdDefault=w.createDesignSystem(ColorToken{0,0,0,0});
- const auto sdDefault=s.createDesignSystem(ColorToken{0,0,0,0});
- assert(wdDefault.colors.canvas.r==0&&wdDefault.colors.canvas.g==128&&wdDefault.colors.canvas.b==128);
- assert(wdDefault.colors.canvasGradientStart.r==0&&wdDefault.colors.canvasGradientStart.b==128);
- assert(wdDefault.colors.accent.r==0&&wdDefault.colors.accent.g==0&&wdDefault.colors.accent.b==128);
- assert(sdDefault.colors.canvas.r==8&&sdDefault.colors.canvas.g==15&&sdDefault.colors.canvas.b==22);
- assert(sdDefault.colors.canvasGradientStart.r==9&&sdDefault.colors.canvasGradientEnd.b==22);
- assert(sdDefault.colors.accent.r==91&&sdDefault.colors.accent.g==177&&sdDefault.colors.accent.b==210);
- const ColorToken customAccent{200,80,40,255};
- assert(w.createDesignSystem(customAccent).colors.accent.r==200);
- assert(s.createDesignSystem(customAccent).colors.accent.g==80);
- assert(w.componentStyle(ThemeComponentRole::Panel,false,false).bevel);
- const auto p=s.componentStyle(ThemeComponentRole::Panel,false,false);
- assert(!p.bevel&&p.material==SurfaceMaterial::Glass&&p.radius==14&&p.shadow);
- const auto b=w.componentStyle(ThemeComponentRole::Button,true,true);assert(b.bevel&&b.sunken);
- const auto ww=w.componentStyle(ThemeComponentRole::Widget,false,true);assert(ww.bevel&&ww.sunken);
- const auto sw=s.componentStyle(ThemeComponentRole::Widget,false,true);assert(sw.accentRail&&sw.focusGlow);
- const ColorToken input{100,120,140,123};
- const ColorToken windowsFill=w.colorTreatment(ThemeColorRole::SurfaceFill,input);
- const ColorToken windowsEdge=w.colorTreatment(ThemeColorRole::SurfaceEdge,input);
- assert(windowsFill.r==input.r&&windowsFill.g==input.g&&windowsFill.b==input.b&&windowsFill.a==input.a);
- assert(windowsEdge.r==input.r&&windowsEdge.g==input.g&&windowsEdge.b==input.b&&windowsEdge.a==input.a);
- const ColorToken socomaFill=s.colorTreatment(ThemeColorRole::SurfaceFill,input);
- const ColorToken socomaEdge=s.colorTreatment(ThemeColorRole::SurfaceEdge,input);
- assert(socomaFill.r==93&&socomaFill.g==113&&socomaFill.b==132&&socomaFill.a==input.a);
- assert(socomaEdge.r==103&&socomaEdge.g==128&&socomaEdge.b==149&&socomaEdge.a==input.a);
- assert(w.shouldUseBeveledSurface(ColorToken{20,20,20,255},24,16));
- assert(!w.shouldUseBeveledSurface(ColorToken{20,20,20,255},23,16));
- assert(!w.shouldUseBeveledSurface(ColorToken{192,192,192,255},64,32));
- assert(!w.shouldUseBeveledSurface(ColorToken{255,0,0,255},64,32));
- assert(!w.shouldUseBeveledSurface(ColorToken{20,20,20,159},64,32));
- assert(!s.shouldUseBeveledSurface(ColorToken{20,20,20,255},64,32));
- const auto wTool=w.chromeStyle(ThemeChromeRole::HeaderTool,0,true,ColorToken{1,2,3,255});
- const auto sToolDefault=s.chromeStyle(ThemeChromeRole::HeaderTool,0,true,ColorToken{1,2,3,255});
- const auto sToolRail=s.chromeStyle(ThemeChromeRole::HeaderTool,1,true,ColorToken{1,2,3,255});
- const auto sToolIdle=s.chromeStyle(ThemeChromeRole::HeaderTool,1,false,ColorToken{1,2,3,255});
- assert(wTool.bevel&&wTool.drawSurface);
- assert(sToolDefault.drawSurface&&sToolDefault.radius==13);
- assert(sToolRail.drawSurface&&sToolRail.accentLine&&sToolRail.accentLinePlacement==ThemeAccentLinePlacement::Offset&&sToolRail.accentLineOffsetY==52&&sToolRail.visualOffsetY==-2&&sToolRail.visualHeight==46);
- assert(!sToolIdle.drawSurface&&!sToolIdle.accentLine);
- const auto wBrand=w.chromeStyle(ThemeChromeRole::HeaderBrand,0,false,ColorToken{1,2,3,255});
- const auto sBrand=s.chromeStyle(ThemeChromeRole::HeaderBrand,0,false,ColorToken{1,2,3,255});
- assert(!wBrand.drawSurface&&sBrand.drawSurface);
- const auto wHeader=w.chromeStyle(ThemeChromeRole::HeaderBand,0,false,ColorToken{1,2,3,255});
- const auto sHeader=s.chromeStyle(ThemeChromeRole::HeaderBand,0,false,ColorToken{1,2,3,255});
- assert(wHeader.drawSurface&&wHeader.bevel&&!wHeader.accentLine);
- assert(sHeader.drawSurface&&!sHeader.bevel&&sHeader.accentLine&&sHeader.fill.a==164);
- assert(sHeader.accentLineInset==24&&sHeader.accentLinePlacement==ThemeAccentLinePlacement::Bottom);
- const auto wWorkspace=w.chromeStyle(ThemeChromeRole::WorkspaceFrame,0,false,ColorToken{1,2,3,255});
- const auto sWorkspace=s.chromeStyle(ThemeChromeRole::WorkspaceFrame,0,false,ColorToken{1,2,3,255});
- assert(wWorkspace.bevel&&wWorkspace.fill.r==192);
- assert(sWorkspace.drawSurface&&!sWorkspace.bevel&&sWorkspace.radius==16);
- assert(sWorkspace.accentLine&&sWorkspace.accentLinePlacement==ThemeAccentLinePlacement::Top);
- const auto wTab=w.chromeStyle(ThemeChromeRole::DockTab,0,true,ColorToken{1,2,3,255});
- const auto sTab=s.chromeStyle(ThemeChromeRole::DockTab,1,true,ColorToken{1,2,3,255});
- assert(wTab.bevel&&wTab.sunken);
- assert(!sTab.bevel&&sTab.accentLine&&sTab.fill.a==178);
- assert(sTab.accentLinePlacement==ThemeAccentLinePlacement::OutsideBottom);
- const auto wButton=w.componentStyle(ThemeComponentRole::Button,false,false);
- const auto sButton=s.componentStyle(ThemeComponentRole::Button,false,false);
- const auto sChip=s.componentStyle(ThemeComponentRole::Chip,false,false);
- assert(wButton.idleEdge.a==0);
- assert(sButton.idleEdge.r==145&&sButton.idleEdge.g==194&&sButton.idleEdge.a==78);
- assert(sChip.idleEdge.r==145&&sChip.idleEdge.a==78);
- const auto wFooter=w.chromeStyle(ThemeChromeRole::WorkspaceFooter,0,false,ColorToken{1,2,3,255});
- const auto sFooter=s.chromeStyle(ThemeChromeRole::WorkspaceFooter,0,false,ColorToken{1,2,3,255});
- assert(wFooter.drawSurface&&wFooter.bevel&&!wFooter.accentLine);
- assert(wFooter.fill.r==192&&wFooter.fill.g==192&&wFooter.fill.b==192);
- assert(wFooter.primaryText.r==0&&wFooter.secondaryText.r==64);
- assert(sFooter.drawSurface&&!sFooter.bevel&&sFooter.material==SurfaceMaterial::ElevatedGlass);
- assert(sFooter.radius==14&&sFooter.fill.a==190&&sFooter.accentLine);
- assert(sFooter.accentLinePlacement==ThemeAccentLinePlacement::Top&&sFooter.accentLineInset==16);
- const auto wBackdrop=w.chromeStyle(ThemeChromeRole::LauncherBackdrop,0,false,ColorToken{1,2,3,255});
- const auto sBackdrop=s.chromeStyle(ThemeChromeRole::LauncherBackdrop,0,false,ColorToken{1,2,3,255});
- assert(wBackdrop.fullBleed&&sBackdrop.fullBleed);
-  const auto wTile=w.componentStyle(ThemeComponentRole::Tile,true,true);
- const auto sTile=s.componentStyle(ThemeComponentRole::Tile,true,true);
- assert(wTile.bevel&&wTile.radius==0&&!wTile.focusGlow);
- assert(!sTile.bevel&&sTile.radius==14&&sTile.focusGlow);
- const auto sWidget=s.chromeStyle(ThemeChromeRole::WidgetSurface,0,true,ColorToken{1,2,3,255});
- assert(sWidget.drawSurface&&sWidget.fill.r==13&&sWidget.fill.g==29);
- for(const auto role:{TextRole::Display,TextRole::Heading,TextRole::Subheading,
-                      TextRole::Body,TextRole::Caption,TextRole::Metadata}) {
-  const auto baseline=TypographyFor(role);
-  const auto wt=w.typography(role),st=s.typography(role);
-  assert(wt.fontScale==baseline.fontScale&&wt.lineHeight==baseline.lineHeight&&wt.maxLines==baseline.maxLines);
-  assert(st.fontScale==baseline.fontScale&&st.lineHeight==baseline.lineHeight&&st.maxLines==baseline.maxLines);
- }
- const auto wLibrary=w.chromeStyle(ThemeChromeRole::LibrarySurface,0,false,ColorToken{1,2,3,255});
- const auto sLibrary=s.chromeStyle(ThemeChromeRole::LibrarySurface,0,false,ColorToken{1,2,3,255});
- assert(wLibrary.bevel&&wLibrary.fill.r==192);
- assert(sLibrary.drawSurface&&!sLibrary.bevel&&sLibrary.fill.a==252);
- const auto wLibraryHeader=w.chromeStyle(ThemeChromeRole::LibraryHeader,0,false,ColorToken{1,2,3,255});
- const auto sLibraryHeader=s.chromeStyle(ThemeChromeRole::LibraryHeader,0,false,ColorToken{1,2,3,255});
- assert(!wLibraryHeader.drawSurface&&wLibraryHeader.primaryText.r==0);
- assert(sLibraryHeader.drawSurface&&sLibraryHeader.accent.r==1);
- const auto wLibraryChip=w.chromeStyle(ThemeChromeRole::LibraryToolbarChip,0,false,ColorToken{1,2,3,255});
- const auto sLibraryChip=s.chromeStyle(ThemeChromeRole::LibraryToolbarChip,0,false,ColorToken{1,2,3,255});
- assert(wLibraryChip.bevel&&sLibraryChip.radius==8&&!sLibraryChip.bevel);
- const auto wLibraryList=w.chromeStyle(ThemeChromeRole::LibraryListSurface,0,false,ColorToken{1,2,3,255});
- const auto sLibraryList=s.chromeStyle(ThemeChromeRole::LibraryListSurface,0,false,ColorToken{1,2,3,255});
- assert(wLibraryList.bevel&&sLibraryList.material==SurfaceMaterial::Inset);
- const auto wLibraryDetail=w.chromeStyle(ThemeChromeRole::LibraryDetailSurface,0,false,ColorToken{1,2,3,255});
- const auto sLibraryDetail=s.chromeStyle(ThemeChromeRole::LibraryDetailSurface,0,false,ColorToken{1,2,3,255});
- assert(wLibraryDetail.bevel&&sLibraryDetail.material==SurfaceMaterial::ElevatedGlass);
-  const auto wd=w.createDesignSystem(ColorToken{1,2,3,255}),sd=s.createDesignSystem(ColorToken{4,5,6,255});
- assert(wd.classicChrome&&!wd.glassSurfaces&&wd.colors.accent.r==1);
- assert(sd.glassSurfaces&&!sd.classicChrome&&sd.colors.accent.r==4);
- std::puts("theme_modules_test: ok");
+
+int main() {
+    using namespace desknx::ui;
+
+    // Persisted theme IDs/keys are stable: existing user settings must survive
+    // this visual replacement without a migration or a theme-index swap.
+    assert(ThemeRegistry::count() == 2);
+    const auto& windows = ThemeRegistry::at(0);
+    const auto& socoma = ThemeRegistry::at(1);
+    assert(windows.id == ThemeId::Windows98);
+    assert(std::strcmp(windows.key, "windows98") == 0);
+    assert(socoma.id == ThemeId::SOCOMA);
+    assert(std::strcmp(socoma.key, "socoma") == 0);
+    assert(&ThemeRegistry::fromLegacyIndex(99) == &windows);
+    assert(&ThemeRegistry::byId(static_cast<ThemeId>(99)) == &windows);
+    assert(ThemeRegistry::legacyIndexFor(ThemeId::SOCOMA) == 1);
+
+    const auto classic = windows.createDesignSystem(ColorToken{0,0,0,0});
+    const auto glass = socoma.createDesignSystem(ColorToken{0,0,0,0});
+    assert(classic.classicChrome && !classic.glassSurfaces);
+    assert(!classic.colors.glassMaterials);
+    assert(classic.colors.canvas.r == 0 && classic.colors.canvas.g == 104);
+    assert(classic.colors.radiusXs == 0 && classic.colors.radiusXl == 0);
+    assert(classic.layout.cardRadius == 0 && classic.layout.modalRadius == 0);
+    assert(classic.colors.accent.r == 0 && classic.colors.accent.b == 128);
+
+    assert(!glass.classicChrome && glass.glassSurfaces);
+    assert(glass.colors.glassMaterials);
+    assert(glass.colors.canvas.r == 8 && glass.colors.canvas.g == 14);
+    assert(glass.colors.surface.a < 255);
+    assert(glass.colors.radiusSm == 10 && glass.colors.radiusLg == 16);
+    assert(glass.layout.cardRadius == 16 && glass.layout.modalRadius == 20);
+    assert(glass.colors.accent.r == 111 && glass.colors.accent.g == 190);
+
+    const ColorToken customAccent{200, 80, 40, 255};
+    assert(windows.createDesignSystem(customAccent).colors.accent.r == 200);
+    assert(socoma.createDesignSystem(customAccent).colors.accent.g == 80);
+
+    // Independent grammar: Windows 98 is opaque, square and bevelled.
+    const auto wPanel = windows.componentStyle(ThemeComponentRole::Panel);
+    const auto wModal = windows.componentStyle(ThemeComponentRole::Modal);
+    const auto wButton = windows.componentStyle(ThemeComponentRole::Button, true);
+    const auto wChip = windows.componentStyle(ThemeComponentRole::Chip, false);
+    const auto wWidget = windows.componentStyle(ThemeComponentRole::Widget, false, true);
+    const auto wTile = windows.componentStyle(ThemeComponentRole::Tile, true, true);
+    assert(wPanel.bevel && wPanel.material == SurfaceMaterial::Solid && wPanel.radius == 0);
+    assert(wModal.bevel && !wModal.shadow);
+    assert(wButton.bevel && wButton.sunken);
+    assert(wChip.bevel && !wChip.sunken);
+    assert(wWidget.bevel && wWidget.sunken && !wWidget.focusGlow);
+    assert(wTile.bevel && wTile.radius == 0 && !wTile.focusGlow);
+
+    // SOCOMA is a distinct, dark, elevated glass system with restrained rails.
+    const auto sPanel = socoma.componentStyle(ThemeComponentRole::Panel);
+    const auto sModal = socoma.componentStyle(ThemeComponentRole::Modal);
+    const auto sSide = socoma.componentStyle(ThemeComponentRole::SidePanel);
+    const auto sButton = socoma.componentStyle(ThemeComponentRole::Button, true);
+    const auto sWidget = socoma.componentStyle(ThemeComponentRole::Widget, false, true);
+    const auto sTile = socoma.componentStyle(ThemeComponentRole::Tile, true, true);
+    assert(!sPanel.bevel && sPanel.material == SurfaceMaterial::Glass && sPanel.radius == 16);
+    assert(sPanel.shadow);
+    assert(!sModal.bevel && sModal.material == SurfaceMaterial::ElevatedGlass && sModal.radius == 20);
+    assert(sSide.material == SurfaceMaterial::ElevatedGlass && sSide.radius == 18);
+    assert(!sButton.bevel && sButton.sunken && sButton.radius == 10);
+    assert(sWidget.accentRail && sWidget.focusGlow);
+    assert(sTile.focusGlow && sTile.radius == 12);
+
+    // Chrome styles are complete for the main screen families.
+    const auto wHeader = windows.chromeStyle(
+        ThemeChromeRole::HeaderBand, 0, false, customAccent);
+    const auto sHeader = socoma.chromeStyle(
+        ThemeChromeRole::HeaderBand, 0, false, customAccent);
+    assert(wHeader.drawSurface && wHeader.bevel && !wHeader.accentLine);
+    assert(sHeader.drawSurface && !sHeader.bevel && sHeader.accentLine);
+    assert(sHeader.accentLinePlacement == ThemeAccentLinePlacement::Bottom);
+
+    const auto wTitle = windows.chromeStyle(
+        ThemeChromeRole::WorkspaceTitlebar, 0, false, customAccent);
+    const auto sTitle = socoma.chromeStyle(
+        ThemeChromeRole::WorkspaceTitlebar, 0, false, customAccent);
+    assert(wTitle.drawSurface && wTitle.fill.b == 128 && wTitle.primaryText.r == 255);
+    assert(!sTitle.drawSurface);
+
+    const auto wSelected = windows.chromeStyle(
+        ThemeChromeRole::SettingsRow, 0, true, customAccent);
+    const auto sSelected = socoma.chromeStyle(
+        ThemeChromeRole::SettingsRow, 0, true, customAccent);
+    assert(wSelected.bevel && wSelected.sunken && wSelected.primaryText.r == 255);
+    assert(!sSelected.bevel && sSelected.sunken && sSelected.drawSurface);
+
+    const auto wWorkspace = windows.chromeStyle(
+        ThemeChromeRole::WorkspaceFrame, 0, false, customAccent);
+    const auto sWorkspace = socoma.chromeStyle(
+        ThemeChromeRole::WorkspaceFrame, 0, false, customAccent);
+    assert(wWorkspace.bevel && wWorkspace.fill.r == 192);
+    assert(sWorkspace.drawSurface && !sWorkspace.bevel);
+    assert(sWorkspace.material == SurfaceMaterial::ElevatedGlass);
+
+    const auto wLibrary = windows.chromeStyle(
+        ThemeChromeRole::LibrarySurface, 0, false, customAccent);
+    const auto sLibrary = socoma.chromeStyle(
+        ThemeChromeRole::LibrarySurface, 0, false, customAccent);
+    assert(wLibrary.bevel && wLibrary.fill.r == 192);
+    assert(sLibrary.drawSurface && !sLibrary.bevel);
+    assert(sLibrary.material == SurfaceMaterial::ElevatedGlass);
+
+    const auto wFooter = windows.chromeStyle(
+        ThemeChromeRole::WorkspaceFooter, 0, false, customAccent);
+    const auto sFooter = socoma.chromeStyle(
+        ThemeChromeRole::WorkspaceFooter, 0, false, customAccent);
+    assert(wFooter.bevel && wFooter.fill.r == 192);
+    assert(sFooter.drawSurface && !sFooter.bevel && sFooter.accentLine);
+
+    const auto wDock = windows.chromeStyle(
+        ThemeChromeRole::DockTab, 0, true, customAccent);
+    const auto sDock = socoma.chromeStyle(
+        ThemeChromeRole::DockTab, 0, true, customAccent);
+    assert(wDock.bevel && wDock.sunken);
+    assert(sDock.drawSurface && !sDock.bevel && sDock.accentLine);
+
+    const ColorToken source{100, 120, 140, 123};
+    const ColorToken winFill = windows.colorTreatment(ThemeColorRole::SurfaceFill, source);
+    const ColorToken winEdge = windows.colorTreatment(ThemeColorRole::SurfaceEdge, source);
+    assert(winFill.r == source.r && winFill.g == source.g &&
+           winFill.b == source.b && winFill.a == source.a);
+    assert(winEdge.r == source.r && winEdge.g == source.g &&
+           winEdge.b == source.b && winEdge.a == source.a);
+
+    const ColorToken socomaFill = socoma.colorTreatment(ThemeColorRole::SurfaceFill, source);
+    const ColorToken socomaEdge = socoma.colorTreatment(ThemeColorRole::SurfaceEdge, source);
+    assert(socomaFill.a == source.a && socomaEdge.a == source.a);
+    assert(socomaFill.r != source.r || socomaFill.g != source.g || socomaFill.b != source.b);
+    assert(socomaEdge.r != source.r || socomaEdge.g != source.g || socomaEdge.b != source.b);
+
+    assert(windows.shouldUseBeveledSurface(ColorToken{20,20,20,255}, 24, 16));
+    assert(!windows.shouldUseBeveledSurface(ColorToken{20,20,20,255}, 23, 16));
+    assert(!windows.shouldUseBeveledSurface(ColorToken{255,0,0,255}, 64, 32));
+    assert(!socoma.shouldUseBeveledSurface(ColorToken{20,20,20,255}, 64, 32));
+
+    for (const auto role : {TextRole::Display, TextRole::Heading,
+                            TextRole::Subheading, TextRole::Body,
+                            TextRole::Caption, TextRole::Metadata}) {
+        const auto expected = TypographyFor(role);
+        const auto win = windows.typography(role);
+        const auto modern = socoma.typography(role);
+        assert(win.fontScale == expected.fontScale);
+        assert(win.lineHeight == expected.lineHeight);
+        assert(modern.fontScale == expected.fontScale);
+        assert(modern.lineHeight == expected.lineHeight);
+    }
+
+    const auto classicPolicy = windows.visualPolicy();
+    const auto socomaPolicy = socoma.visualPolicy();
+    assert(classicPolicy.windowsClassic && classicPolicy.beveledControls);
+    assert(!classicPolicy.glassChrome && classicPolicy.classicTaskbar);
+    assert(socomaPolicy.glassChrome && socomaPolicy.accentRails);
+    assert(!socomaPolicy.windowsClassic && !socomaPolicy.beveledControls);
+
+    std::puts("theme_modules_test: ok");
+    return 0;
 }

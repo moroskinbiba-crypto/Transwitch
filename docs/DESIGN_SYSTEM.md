@@ -1,131 +1,111 @@
 # DeskNX / Transwitch — Design System
 
+**Visual rebuild:** 14 December 2026  
+**Baseline:** 1280 × 720 logical pixels  
+**Themes:** exactly two — Windows 98 and SOCOMA
+
 ## Purpose
 
-This document is the implementation contract for the launcher's visual language. The renderer remains the existing SDL2 renderer; this system does not change application discovery, launching, workspaces, persistence, controller ownership or touch dispatch.
+This is the visual contract for the native C++/SDL2 launcher. The theme modules provide appearance; the shared frontend owns geometry, content, focus, navigation, input and data. The implementation uses the existing SDL_Renderer, VisualEngine, UiComponents and TileRenderer. It does not introduce a browser runtime, another renderer, a shader engine or a dynamic theme loader.
 
-Canvas: 1280 × 720 logical pixels. All values in this document are logical UI pixels unless noted.
+The complete rebuild plan, palette direction, screen map and acceptance sequence live in `VISUAL_REBUILD_2026-12-14.md`.
 
-## Theme boundary
+## Independent visual systems
 
-Exactly two independent themes remain:
+### Windows 98 — Classic Workstation
 
-- **SOCOMA** is the modern translucent system. It uses layered glass-tinted surfaces, restrained highlights, subtle depth, a quiet technical header, readable type hierarchy and accent rails. The wallpaper remains visible through glass surfaces.
-- **Windows 98** is a classic desktop system. It keeps the teal desktop, silver bevels, navy title bars, square window geometry and classic controls. It must not inherit SOCOMA gradients, translucency or rounded-card language.
+- Teal desktop canvas.
+- Opaque silver panels and square controls.
+- Raised/sunken bevels with consistent light/dark edges.
+- Navy title bars and selection surfaces.
+- White inset list surfaces and silver elevated detail.
+- Classic taskbar/dock treatment.
+- No glass materials, soft-card shadows, glow or modern round-card visual language.
 
-Accent color is an independent semantic token. Switching the theme must not alter layout models, workspace order, artwork, widget configuration, touch targets or button mappings.
+### SOCOMA — Midnight Glass
+
+- Near-black ink canvas and subdued blue graphite gradient.
+- Layered cool-tinted surfaces with readable high-contrast typography.
+- Measured radii: 16 px cards, 18 px panels, 20 px modals and 10 px controls.
+- Glass for shell/elevation, inset material for dense content.
+- Fine accent rules for selected/active regions; focus glow is restrained and optional.
+- No Windows bevels, silver shell or retro title bars.
+
+These systems share content semantics and layout only. They are not palette variants of each other.
+
+## Compatibility
+
+Persisted theme identities remain unchanged: Windows 98 is index 0 / `windows98`; SOCOMA is index 1 / `socoma`. Unknown legacy indices resolve to Windows 98. Changing the appearance profile must not reset workspace order, tile placement, artwork, wallpaper, widgets, layout or user preferences.
 
 ## Semantic tokens
 
-`include/desknx/VisualTokens.hpp` is the renderer-independent color/size vocabulary. `include/desknx/DesignSystem.hpp` combines it with theme and layout policy.
+`include/desknx/VisualTokens.hpp` remains the renderer-independent color/size vocabulary. Both themes specify:
 
-Color roles: accent, focus, edge, surface, elevated surface, inset surface, divider, primary/secondary/tertiary text, success, warning, danger, shadow and modal scrim. Glass adds top-sheen start/end and inner-edge tokens.
+- canvas and gradient endpoints;
+- surface, elevated surface and inset surface;
+- primary, secondary and tertiary text;
+- accent, focus, edge and divider;
+- success, warning and danger;
+- scrim and shadow;
+- corner-radius and spacing scales;
+- icon sizes, focus-ring width and minimum touch target.
 
-Spacing follows a 4 px base scale. Components use semantic spacing/radius roles rather than inventing new values. The touch baseline remains 44 × 44 px; visual controls may be smaller only when their existing separate hit target satisfies that baseline.
-
-SOCOMA surface radii: 14 px cards, 16 px panels, 18 px modals and 8 px buttons. Windows 98 uses 0 px modern radius; its classic bevel geometry owns its visual edges.
-
-## Materials
-
-The shared component contract exposes four materials:
-
-- `Glass`: translucent surface tint, cached vertical sheen ramp, outer stroke and restrained inner hairline.
-- `ElevatedGlass`: stronger tint and elevation for modal/dialog/side-panel shells.
-- `Inset`: darker, denser recessed surface.
-- `Solid`: opaque control or high-contrast action surface.
-
-The current glass implementation is a composited translucent material. It reveals the existing wallpaper/scene and draws a cached highlight ramp; it is **not Gaussian backdrop blur**. No `SDL_RenderReadPixels` loop or per-frame texture allocation is permitted. Cached scene capture/blur is a separate future renderer capability and must pass physical Switch performance, memory and renderer-compatibility gates before activation.
-
-Windows 98 disables all glass materials and remains on its classic panel path.
+Spacing follows a 4 px base scale. Interactive controls preserve the 44 px minimum touch target where layout allows. Accent remains a user setting independent of theme identity.
 
 ## Typography
 
-All semantic text uses `TextRole` from `VisualContracts.hpp`:
+All visible text uses semantic roles:
 
-| Role | Font size | Line height | Intended use |
+| Role | Size | Line height | Intended use |
 |---|---:|---:|---|
-| Display | 42 px | 52 px | Main screen / hero values |
-| Heading | 34 px | 42 px | Window and section titles |
-| Subheading | 26 px | 34 px | Card titles and section labels |
-| Body | 18 px | 26 px | Descriptions and useful content |
-| Caption | 10 px | 18 px | Supporting text and compact labels |
-| Metadata | 10 px | 16 px | Timestamps, counts and quiet status |
+| Display | 42 px | 52 px | Main/hero value |
+| Heading | 34 px | 42 px | Screen and window title |
+| Subheading | 26 px | 34 px | Section/card title |
+| Body | 18 px | 26 px | Useful content, values and action labels |
+| Caption | 10 px | 18 px | Compact helper or physical button label |
+| Metadata | 10 px | 16 px | Quiet time/count/status |
 
-The renderer maps semantic roles onto its bounded cached font sizes. English and Russian are both required; wrapping must remain UTF-8-safe. Dense data widgets may use compact numeric layouts, but must not silently shrink all body copy to metadata size.
+The small tiers are not the default for useful content. Each changed text role needs RU/EN width, wrapping and clipping review. Measurement and rasterization must use the same face and pixel size, and UTF-8 ellipsis must not split codepoints.
 
-## Shared components
+## Materials and shared components
 
-`UiComponents` owns the appearance of surfaces, buttons, widget shells, dividers and progress tracks. It receives bounds/state and does not own interaction logic.
+The shared painter owns all SDL operations.
 
-- `softCard` is the shared normal-surface entry point.
-- `modalCard` and `sidePanelCard` use elevated materials.
-- Widget shells use the same material contract with a slim vertical accent rail. Their dense grid deliberately avoids three-layer shadows; the selected widget may use the cached focus glow.
-- Glass / Chip buttons use translucent fills. Solid and minimal variants retain their specific state behavior.
-- Artwork tiles continue through `TileRenderer`; full-bleed game and Homebrew covers, title scrims, fit modes and rounded masks are not replaced with widget chrome.
+- **Windows 98:** all theme surfaces resolve to opaque Solid materials and classic bevels.
+- **SOCOMA:** Glass and ElevatedGlass use tinted alpha surfaces and a cached highlight ramp; Inset is denser and less reflective.
+- **Artwork tiles:** remain full-bleed through TileRenderer; theme changes frame/focus only and never replace the cover with a widget shell.
+- **Widgets:** use their own data-specific information layout; the theme supplies only the shell, accent rail and focus treatment.
+- **Modals / side panels:** use the elevated theme material and preserve z-order/input ownership.
+- **Buttons / chips / rows:** resolve Idle, Focused, Pressed, Selected, Disabled, Pending, Confirmed and Error separately.
+
+SOCOMA glass is a lightweight composited material, not Gaussian backdrop blur. No framebuffer readback, per-frame texture allocation or render-target dependency is permitted.
 
 ## Layout and interaction
 
-The design layout tokens describe page inset, header height, workspace top/height, card gap, panel padding, row height, control height and corner radii. Existing geometry contracts remain the authoritative source for touch hit-testing and controller focus. Rendering changes must not move or resize those rectangles unless a paired layout + input migration is explicitly tested.
+The 6 × 3 workspace, up to 12 desktops and tile footprints 1×1, 2×1, 3×1, 2×2, 3×2 and 2×3 are unchanged. Existing layout contracts remain the authoritative source for controller focus and touch hit-testing. A paint-only theme change must not move any hitbox.
 
-Keep 6 × 3 workspace cells, all existing tile footprints, up to 12 desktops, empty slots, widget-specific data states and the existing Gallery / Settings / Pads / Tools navigation.
+The theme modules return immutable style data. They do not read files, create textures, call Horizon APIs, own focus, route actions or mutate application state.
 
-## State model
+## Font/renderer lifecycle
 
-A control's appearance is derived from explicit active, focused, pressed, disabled and hovered states. Disabled controls cannot show active/focused emphasis. Focus remains visible with motion disabled; animations are optional and cannot be the only indication of selection.
+A fallback is a safety net, not the definition of a stable font pipeline. Keep the last-known-good face until a validated replacement is ready; bind worker results to immutable request revision and SD generation; handle missing glyphs deterministically; memoize terminal failures; and bound retries.
 
-## Known weak points and safeguards
+Font rasterization and texture upload happen on the renderer thread. Renderer reset invalidates renderer-owned textures, not validated font bytes. Every texture owner must be notified/recreated on the render thread. Workers must be cancelled and joined before TTF/SDL teardown.
 
-1. **Backdrop clarity:** alpha glass over complex artwork can reduce legibility. Use stronger elevated tints for modals, restrained wallpaper detail behind text, and contrast checks in both languages.
-2. **Performance:** multiple shadows and texture effects can increase frame cost. Reuse the two gradient ramps and radial mask, avoid tile-by-tile shadows, and measure on Switch.
-3. **Renderer differences:** software and accelerated SDL backends can composite alpha differently. Keep solid fallbacks and test both renderer profiles.
-4. **Typography reflow:** larger semantic text can overflow legacy fixed coordinates. Every changed role requires checks in RU/EN and in narrow panels; do not compensate by globally shrinking the font.
-5. **Legacy drawing:** `main.cpp` still has hand-positioned SDL primitives. New and migrated chrome must use these components; remaining direct drawing is a migration backlog, not a second design system.
-6. **Theme regression:** a shared component must not erase Windows 98 bevels. Theme-specific visual regression checks are mandatory.
-7. **Hit-target drift:** visual bounds and interactive bounds are separate contracts. Never adjust touch dispatch based only on what looks better.
+The open P0 lifecycle and test gates are recorded in `VISUAL_REBUILD_2026-12-14.md`; no flicker-free claim is made until the full matrix passes.
 
-## Migration plan
+## Visual acceptance matrix
 
-1. Establish semantic colors, layout metrics, typography and theme material policy.
-2. Route the launcher header, workspace shell, widgets, shared cards and modal surfaces through the component layer.
-3. Migrate remaining direct-drawn Settings, Library, Tools, Quick Settings and detail subviews while preserving their existing input/layout contracts.
-4. Add renderer screenshot fixtures for both themes, all widget footprints and RU/EN.
-5. Measure frame time, texture count and memory on physical Switch. Only then evaluate cached backdrop blur.
+Each major screen requires:
+- 1280×720 captures for Windows 98 RU/EN and SOCOMA RU/EN;
+- idle, focused, pressed, selected, disabled, pending, confirmed and error states where applicable;
+- empty/loading/stale/unavailable states;
+- long Cyrillic/Latin labels and missing/loading/loaded artwork;
+- modal open/close and focus restoration;
+- six widget footprints;
+- before/after image and geometry diff;
+- controller/touch parity;
+- exact-head host and native target CI;
+- separate physical Switch assessment for clipping, font appearance, memory and frame pacing.
 
-## Acceptance gates
-
-- Host tests cover theme separation, token normalization, typography, component states and geometry.
-- CI builds both standalone NRO and HOME applet targets.
-- No fake values, no I/O in render traversal, no renderer texture creation from workers.
-- Windows 98 remains classically opaque; SOCOMA shows visible translucency and consistent material hierarchy.
-- Every migrated view passes RU/EN, focus, disabled, modal layering, touch and controller review.
-- Hardware acceptance is recorded separately; CI compilation is not treated as proof of visual quality or real-console performance.
-
-
-## Independently compiled theme modules
-
-Windows 98 and SOCOMA profiles are now provided by separate statically linked modules. See [THEME_MODULE_ARCHITECTURE.md](THEME_MODULE_ARCHITECTURE.md) for boundaries, migration stages and remaining legacy draw-call debt.
-
-## Frontend completion status and acceptance (2026-12-14)
-
-The presence of semantic tokens, `VisualEngine`, `DesignSystem`, `UiComponents` and static theme modules is a foundation, not a claim that every screen has been redesigned. Screen composition and legacy drawing still require a source-level inventory and staged migration. The initial source map is recorded in `docs/FRONTEND_SCREEN_AUDIT.md`; it shows that `drawScreen()` still composes the main screen families in one large `source/main.cpp` function. A screen is not complete until its actual render path uses the shared component contract and has a visual fixture.
-
-### Required visual review set
-
-- Home/workspace, Library, Tools, Settings, Quick Settings, diagnostics, pickers and modal families.
-- 1280×720 logical output, Windows 98 + SOCOMA, Russian + English.
-- Idle, focused, pressed, selected, disabled, pending and error states where applicable.
-- Empty/loading/stale/unavailable/error data; missing/loading/loaded artwork.
-- Short and long Latin/Cyrillic labels, mixed punctuation, numbers and supported symbols.
-- Before/after image and geometry diff. A visual change must not silently change hitboxes; any geometry change requires controller/touch parity tests.
-
-### Typography reliability gate
-
-- Text measurement, wrapping and rasterization must use the same selected face and pixel size. UTF-8 truncation must never split a code point.
-- The active face is not replaced until the candidate passes file validation, opens successfully and passes a representative RU/EN glyph probe. Raster jobs also check actual per-string glyph availability; missing glyphs are routed to the deterministic bitmap fallback and memoized to avoid repeated failed jobs.
-- Keep the last known-good face active during loading and on candidate failure.
-- Every required glyph has a deterministic fallback. The SD-card package validates SFNT table bounds and Russian alphabet coverage; its Google Fonts input is pinned to an immutable upstream commit. The native NRO artifact and tagged release package must carry the same runtime font directory at sdmc:/switch/DeskNX/media/fonts/. Missing Horizon shared font, missing custom font, missing glyph, invalid font, raster failure or texture-upload failure must not make unrelated UI labels disappear.
-- Font read jobs are bounded, revision- and SD-generation-bound, cancellable and joined before owner destruction. No worker may create/destroy SDL renderer textures.
-- Renderer replacement/reset invalidates texture caches without invalidating the underlying validated font bytes or leaving stale cache entries.
-- Record active face/fallback reason and bounded counters in diagnostics; never log sensitive file contents or emit unbounded per-frame messages.
-
-No P0 typography issue may be waived by a green compile. Hardware acceptance must explicitly cover Russian glyphs, font switching, SD removal during load, renderer recreation and low-memory/queue-pressure behavior.
+The audit in `FRONTEND_SCREEN_AUDIT.md` is a source map, not proof that the screens visually pass.

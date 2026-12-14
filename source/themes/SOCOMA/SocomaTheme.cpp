@@ -1,165 +1,412 @@
 #include <desknx/ThemeModule.hpp>
-namespace desknx::ui { namespace {
+
+#include <algorithm>
+#include <cstdint>
+
+namespace desknx::ui {
+namespace {
+
+constexpr ColorToken Ink{8, 14, 25, 255};
+constexpr ColorToken Panel{18, 30, 47, 236};
+constexpr ColorToken Elevated{25, 42, 63, 246};
+constexpr ColorToken MutedEdge{118, 157, 189, 78};
+constexpr ColorToken PrimaryText{245, 249, 255, 255};
+constexpr ColorToken SecondaryText{184, 201, 220, 255};
+
+std::uint8_t mixChannel(std::uint8_t from, std::uint8_t to,
+                        unsigned amount) noexcept {
+    return static_cast<std::uint8_t>(
+        (static_cast<unsigned>(from) * (255u - amount) +
+         static_cast<unsigned>(to) * amount + 127u) / 255u);
+}
+
 DesignSystem makeDesign(ColorToken accent) noexcept {
- DesignSystem s{}; auto& c=s.colors;
-  c.accent=accent.a==0?ColorToken{91,177,210,255}:accent;
-  c.canvas={8,15,22,255};c.canvasGradientStart={9,19,28,255};
-  c.canvasGradientEnd={8,15,22,255};
-  s.glassSurfaces=true;s.classicChrome=false;
- c.focus={236,248,255,236};c.edge={157,207,228,82};c.cornerRadius=14;c.surface={12,27,40,164};
- c.surfaceElevated={16,36,52,198};c.surfaceInset={5,17,27,126};c.divider={176,216,232,48};
- c.textPrimary={244,249,252,255};c.textSecondary={185,204,216,255};c.textTertiary={132,157,174,255};
- c.success={108,214,169,255};c.warning={245,190,108,255};c.danger={242,116,124,255};c.shadow={0,0,0,92};c.scrim={2,8,14,176};
- c.surfaceHighlightStart={255,255,255,38};c.surfaceHighlightEnd={255,255,255,0};c.surfaceInnerEdge={225,245,255,24};c.glassMaterials=true;
- c.radiusXs=4;c.radiusSm=8;c.radiusLg=14;c.radiusXl=20;c.spaceXs=4;c.spaceSm=8;c.spaceMd=12;c.spaceLg=20;c.spaceXl=28;
- c.minimumTouchTarget=44;c.iconSm=16;c.iconMd=24;c.iconLg=32;c.focusRingWidth=2;c.glowOpacity=38;
- s.layout.cardRadius=14;s.layout.panelRadius=16;s.layout.modalRadius=18;s.layout.buttonRadius=8;
- return normalizeDesignSystem(s);
+    DesignSystem system{};
+    auto& c = system.colors;
+
+    c.accent = accent.a == 0 ? ColorToken{111, 190, 225, 255} : accent;
+    c.focus = {240, 249, 255, 255};
+    c.edge = {137, 178, 207, 72};
+    c.cornerRadius = 16;
+    c.canvas = Ink;
+    c.canvasGradientStart = {18, 31, 51, 255};
+    c.canvasGradientEnd = {7, 12, 22, 255};
+
+    c.surface = Panel;
+    c.surfaceElevated = Elevated;
+    c.surfaceInset = {9, 18, 31, 224};
+    c.divider = {145, 177, 204, 40};
+    c.textPrimary = PrimaryText;
+    c.textSecondary = SecondaryText;
+    c.textTertiary = {127, 149, 173, 255};
+    c.success = {95, 211, 159, 255};
+    c.warning = {246, 190, 104, 255};
+    c.danger = {245, 112, 126, 255};
+    c.shadow = {0, 0, 0, 104};
+    c.scrim = {2, 7, 16, 192};
+
+    c.radiusXs = 6;
+    c.radiusSm = 10;
+    c.radiusLg = 16;
+    c.radiusXl = 22;
+    c.spaceXs = 4;
+    c.spaceSm = 8;
+    c.spaceMd = 12;
+    c.spaceLg = 20;
+    c.spaceXl = 28;
+    c.minimumTouchTarget = 44;
+    c.iconSm = 16;
+    c.iconMd = 24;
+    c.iconLg = 32;
+    c.focusRingWidth = 2;
+    c.glowOpacity = 34;
+    c.surfaceHighlightStart = {255, 255, 255, 30};
+    c.surfaceHighlightEnd = {255, 255, 255, 0};
+    c.surfaceInnerEdge = {224, 242, 255, 22};
+    c.glassMaterials = true;
+
+    system.glassSurfaces = true;
+    system.classicChrome = false;
+    system.layout.cardRadius = 16;
+    system.layout.panelRadius = 18;
+    system.layout.modalRadius = 20;
+    system.layout.buttonRadius = 10;
+    return normalizeDesignSystem(system);
 }
-ThemeVisualPolicy policy() noexcept { return {false,true,false,true,true,false,false,8,18}; }
-ThemeComponentStyle component(ThemeComponentRole role,bool active,bool focused) noexcept {
- ThemeComponentStyle s{};s.material=SurfaceMaterial::Glass;s.radius=14;
- switch(role){
- case ThemeComponentRole::Panel:s.radius=14;s.shadow=true;break;
- case ThemeComponentRole::Modal:s.material=SurfaceMaterial::ElevatedGlass;s.radius=18;s.shadow=true;break;
- case ThemeComponentRole::SidePanel:s.material=SurfaceMaterial::ElevatedGlass;s.radius=16;s.shadow=true;break;
- case ThemeComponentRole::Button:case ThemeComponentRole::Chip:
-  s.radius=8;s.sunken=active;s.idleEdge={145,194,214,78};break;
- case ThemeComponentRole::Widget:s.accentRail=true;s.focusGlow=focused;break;
- case ThemeComponentRole::Tile:s.focusGlow=focused;break;
- case ThemeComponentRole::Dock:s.radius=8;break;
- } return s;
+
+ThemeVisualPolicy policy() noexcept {
+    return {false, true, false, true, true, false, false, 10, 22};
 }
-ColorToken colorTreatment(ThemeColorRole role,ColorToken source) noexcept {
- ColorToken target{};
- unsigned amount=0;
- switch(role){
- case ThemeColorRole::SurfaceFill:target={17,37,52,255};amount=22u;break;
- case ThemeColorRole::SurfaceEdge:target={116,166,194,255};amount=42u;break;
- default:return source;
- }
- const auto mix=[amount](std::uint8_t from,std::uint8_t to) noexcept {
-  return static_cast<std::uint8_t>((static_cast<unsigned>(from)*(255u-amount)+
-   static_cast<unsigned>(to)*amount+127u)/255u);
- };
- source.r=mix(source.r,target.r);source.g=mix(source.g,target.g);
- source.b=mix(source.b,target.b);
- return source;
+
+ThemeComponentStyle component(ThemeComponentRole role,
+                              bool active, bool focused) noexcept {
+    ThemeComponentStyle style{};
+    style.material = SurfaceMaterial::Glass;
+    style.radius = 16;
+
+    switch (role) {
+        case ThemeComponentRole::Panel:
+            style.material = SurfaceMaterial::Glass;
+            style.radius = 16;
+            style.shadow = true;
+            break;
+        case ThemeComponentRole::Modal:
+            style.material = SurfaceMaterial::ElevatedGlass;
+            style.radius = 20;
+            style.shadow = true;
+            break;
+        case ThemeComponentRole::SidePanel:
+            style.material = SurfaceMaterial::ElevatedGlass;
+            style.radius = 18;
+            style.shadow = true;
+            break;
+        case ThemeComponentRole::Button:
+        case ThemeComponentRole::Chip:
+            style.material = SurfaceMaterial::Glass;
+            style.radius = 10;
+            style.sunken = active;
+            style.idleEdge = {137, 178, 207, 78};
+            break;
+        case ThemeComponentRole::Widget:
+            style.material = SurfaceMaterial::Glass;
+            style.radius = 16;
+            style.accentRail = true;
+            style.focusGlow = focused;
+            break;
+        case ThemeComponentRole::Tile:
+            style.material = SurfaceMaterial::Glass;
+            style.radius = 12;
+            style.focusGlow = focused;
+            break;
+        case ThemeComponentRole::Dock:
+            style.material = SurfaceMaterial::ElevatedGlass;
+            style.radius = 14;
+            style.shadow = true;
+            break;
+    }
+    return style;
 }
-bool shouldUseBeveledSurface(ColorToken,int,int) noexcept { return false; }
-ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken accent) noexcept {
- ThemeChromeStyle s{};s.accent=accent;s.primaryText={244,249,252,255};
- s.secondaryText={185,204,216,255};s.material=SurfaceMaterial::Glass;
- switch(role){
- case ThemeChromeRole::HeaderBand:
-  s.fill={8,20,31,164};s.edge={145,204,226,76};s.radius=14;
-  s.drawSurface=true;s.accentLine=true;s.accentLineInset=24;
-  s.accentLinePlacement=ThemeAccentLinePlacement::Bottom;s.accent.a=118;break;
- case ThemeChromeRole::HeaderBrand:
-  s.fill={13,27,38,150};s.edge={128,190,214,92};s.radius=12;
-  s.drawSurface=true;s.icon={215,228,246,255};break;
- case ThemeChromeRole::HeaderTool:
-  s.radius=variant==1?9:(variant==2?14:13);
-  s.primaryText=active?ColorToken{255,255,255,255}:ColorToken{179,191,207,255};
-  s.icon=active?ColorToken{255,255,255,255}:ColorToken{204,214,228,255};
-  if(variant==0) {
-   s.fill=active?ColorToken{35,75,94,255}:ColorToken{37,47,62,230};
-   s.edge={120,174,235,150};s.drawSurface=true;
-  } else if(active) {
-   s.fill=variant==1?ColorToken{17,37,47,180}:ColorToken{17,37,47,130};
-   s.edge={0,0,0,0};s.drawSurface=true;s.accentLine=true;
-   s.accentLineInset=variant==1?0:18;
-   s.accentLinePlacement=ThemeAccentLinePlacement::Offset;
-   s.accentLineOffsetY=variant==1?52:48;
-   s.visualOffsetY=-2;s.visualHeight=46;
-   s.accentLineHeight=1;s.accent.a=255;
-  }
-  break;
- case ThemeChromeRole::HeaderProfile:
-  s.fill={32,43,59,235};s.edge={255,255,255,24};s.radius=12;
-  s.drawSurface=true;s.icon={215,228,246,255};break;
- case ThemeChromeRole::WorkspaceFrame:
-  s.fill={6,14,21,158};s.edge={88,148,174,88};s.radius=16;
-  s.drawSurface=true;s.accentLine=true;s.accentLinePlacement=ThemeAccentLinePlacement::Top;
-  s.accent.a=136;break;
- case ThemeChromeRole::WorkspaceTitlebar:
-  break;
- case ThemeChromeRole::WorkspaceGrid:
-  s.fill={36,61,73,95};s.drawSurface=true;break;
- case ThemeChromeRole::EmptyCell:
-  s.fill={34,63,99,100};s.radius=16;s.drawSurface=true;break;
- case ThemeChromeRole::WidgetSurface:
-  s.fill={13,29,41,236};s.radius=14;s.drawSurface=true;break;
- case ThemeChromeRole::LibrarySurface:
-  s.fill={10,20,30,252};s.edge={89,144,169,110};
-  s.radius=18;s.material=SurfaceMaterial::ElevatedGlass;s.drawSurface=true;break;
- case ThemeChromeRole::LibraryHeader:
-  s.fill={15,32,46,246};s.edge={100,157,181,68};
-  s.radius=14;s.drawSurface=true;s.accent.a=255;break;
- case ThemeChromeRole::LibraryToolbarChip:
-  s.fill={22,43,56,255};s.edge={145,194,214,78};
-  s.radius=8;s.material=SurfaceMaterial::Glass;s.drawSurface=true;break;
- case ThemeChromeRole::LibraryListSurface:
-  s.fill={13,19,29,255};s.edge={255,255,255,20};
-  s.radius=14;s.material=SurfaceMaterial::Inset;s.drawSurface=true;break;
- case ThemeChromeRole::LibraryDetailSurface:
-  s.fill={22,31,45,255};s.edge={255,255,255,18};
-  s.radius=16;s.material=SurfaceMaterial::ElevatedGlass;s.drawSurface=true;break;
- case ThemeChromeRole::SettingsCategory:
-  s.fill=active?ColorToken{36,65,101,255}:ColorToken{22,32,46,220};
-  s.edge=active?ColorToken{91,157,238,140}:ColorToken{255,255,255,18};
-  s.radius=12;s.material=SurfaceMaterial::Glass;s.drawSurface=true;
-  s.primaryText=active?ColorToken{255,255,255,255}:ColorToken{179,191,207,255};
-  s.secondaryText={151,170,184,255};
-  s.icon=active?ColorToken{255,255,255,255}:ColorToken{151,170,184,255};
-  s.accent=accent;break;
- case ThemeChromeRole::SettingsRow:
-  s.fill=active?ColorToken{35,61,93,255}:ColorToken{23,33,48,190};
-  s.edge=active?ColorToken{91,157,238,115}:ColorToken{255,255,255,10};
-  s.radius=10;s.material=SurfaceMaterial::Glass;s.drawSurface=true;
-  s.primaryText=active?ColorToken{255,255,255,255}:ColorToken{190,204,220,255};
-  s.secondaryText={151,170,184,255};s.accent=accent;break;
- case ThemeChromeRole::SettingsBackButton:
-  s.fill={48,59,76,255};s.edge={255,255,255,24};
-  s.radius=11;s.material=SurfaceMaterial::Glass;s.drawSurface=true;break;
- case ThemeChromeRole::ToolsMenuCard:
-  s.fill=active?ColorToken{34,63,98,255}:ColorToken{23,32,46,255};
-  s.edge=active?ColorToken{91,157,238,115}:ColorToken{255,255,255,18};
-  s.radius=14;s.material=SurfaceMaterial::Glass;s.drawSurface=true;
-  s.primaryText={246,248,252,255};s.secondaryText={151,170,184,255};
-  s.accent=accent;break;
- case ThemeChromeRole::ToolsMenuIconBadge:
-  s.fill=active?ColorToken{54,108,171,255}:ColorToken{38,51,71,255};
-  s.edge={255,255,255,18};s.radius=16;s.material=SurfaceMaterial::Glass;
-  s.drawSurface=true;s.icon={255,255,255,255};break;
- case ThemeChromeRole::ToolsMenuBackButton:
-  s.fill={54,57,66,255};s.edge={255,255,255,18};
-  s.radius=10;s.material=SurfaceMaterial::Glass;s.drawSurface=true;break;
- case ThemeChromeRole::LauncherBackdrop:
-  s.fullBleed=true;break;
- case ThemeChromeRole::WorkspaceFooter:
-  s.fill={10,20,31,190};s.edge={110,170,194,88};
-  s.radius=14;s.material=SurfaceMaterial::ElevatedGlass;s.drawSurface=true;
-  s.accentLine=true;s.accentLinePlacement=ThemeAccentLinePlacement::Top;
-  s.accentLineInset=16;s.accentLineHeight=2;s.accent.a=142;break;
- case ThemeChromeRole::DockBackdrop:
-  break;
- case ThemeChromeRole::DockSurface:
-  s.fill={10,20,31,168};s.edge={110,170,194,88};s.radius=16;
-  s.drawSurface=true;s.accentLine=true;s.accentLinePlacement=ThemeAccentLinePlacement::Top;
-  s.accent.a=132;break;
- case ThemeChromeRole::DockTab:
-  s.fill=active?ColorToken{42,72,96,178}:ColorToken{16,72,40,86};
-  s.edge={116,177,200,static_cast<std::uint8_t>(active?138:64)};
-  s.radius=8;s.drawSurface=true;s.accentLine=active;
-  s.accent.a=196;s.accentLineInset=12;s.accentLineHeight=1;
-  s.accentLinePlacement=ThemeAccentLinePlacement::OutsideBottom;
-  s.primaryText=active?ColorToken{255,255,255,255}:ColorToken{145,158,180,255};
-  break;
- }
- return s;
+
+ColorToken colorTreatment(ThemeColorRole role, ColorToken source) noexcept {
+    ColorToken target{};
+    unsigned amount = 0;
+    switch (role) {
+        case ThemeColorRole::SurfaceFill:
+            target = {34, 55, 79, 255};
+            amount = 18;
+            break;
+        case ThemeColorRole::SurfaceEdge:
+            target = {139, 184, 215, 255};
+            amount = 28;
+            break;
+    }
+    source.r = mixChannel(source.r, target.r, amount);
+    source.g = mixChannel(source.g, target.g, amount);
+    source.b = mixChannel(source.b, target.b, amount);
+    return source;
 }
-TypographyStyle typography(TextRole role) noexcept { return TypographyFor(role); }
-const ThemeModule module{ThemeId::SOCOMA,"socoma","SOCOMA",&makeDesign,&policy,&component,&colorTreatment,&shouldUseBeveledSurface,&chrome,&typography};
-} const ThemeModule& SocomaThemeModule() noexcept { return module; }
+
+bool shouldUseBeveledSurface(ColorToken, int, int) noexcept {
+    return false;
+}
+
+ThemeChromeStyle chrome(ThemeChromeRole role, int variant, bool active,
+                        ColorToken accent) noexcept {
+    ThemeChromeStyle style{};
+    style.fill = Panel;
+    style.edge = MutedEdge;
+    style.primaryText = PrimaryText;
+    style.secondaryText = SecondaryText;
+    style.icon = {212, 229, 244, 255};
+    style.accent = accent;
+    style.material = SurfaceMaterial::Glass;
+    style.radius = 14;
+
+    switch (role) {
+        case ThemeChromeRole::HeaderBand:
+            style.fill = {10, 19, 33, 224};
+            style.edge = {133, 173, 201, 86};
+            style.radius = 18;
+            style.drawSurface = true;
+            style.accentLine = true;
+            style.accentLineInset = 28;
+            style.accentLineHeight = 2;
+            style.accentLinePlacement = ThemeAccentLinePlacement::Bottom;
+            style.accent.a = 210;
+            break;
+        case ThemeChromeRole::HeaderBrand:
+            style.fill = {18, 34, 53, 242};
+            style.edge = {135, 178, 207, 100};
+            style.radius = 14;
+            style.drawSurface = true;
+            style.icon = {231, 244, 255, 255};
+            break;
+        case ThemeChromeRole::HeaderTool:
+            style.fill = active ? ColorToken{37, 69, 104, 242}
+                                : ColorToken{18, 32, 49, 194};
+            style.edge = active ? ColorToken{121, 190, 231, 174}
+                                : ColorToken{132, 169, 194, 58};
+            style.radius = variant == 2 ? 14 : 10;
+            style.drawSurface = true;
+            style.primaryText = active ? PrimaryText
+                                       : ColorToken{185, 204, 222, 255};
+            style.icon = active ? ColorToken{245, 251, 255, 255}
+                                : ColorToken{181, 207, 226, 255};
+            if (active) {
+                style.accentLine = true;
+                style.accentLineInset = variant == 1 ? 0 : 12;
+                style.accentLineHeight = 2;
+                style.accentLinePlacement = ThemeAccentLinePlacement::Bottom;
+                style.accent.a = 255;
+            }
+            break;
+        case ThemeChromeRole::HeaderProfile:
+            style.fill = {20, 38, 58, 240};
+            style.edge = {128, 170, 198, 78};
+            style.radius = 14;
+            style.drawSurface = true;
+            style.icon = {221, 238, 251, 255};
+            break;
+        case ThemeChromeRole::WorkspaceFrame:
+            style.fill = {9, 19, 33, 176};
+            style.edge = {101, 153, 190, 104};
+            style.radius = 18;
+            style.material = SurfaceMaterial::ElevatedGlass;
+            style.drawSurface = true;
+            style.accentLine = true;
+            style.accentLineInset = 18;
+            style.accentLineHeight = 2;
+            style.accentLinePlacement = ThemeAccentLinePlacement::Top;
+            style.accent.a = 154;
+            break;
+        case ThemeChromeRole::WorkspaceTitlebar:
+            break;
+        case ThemeChromeRole::WorkspaceGrid:
+            style.fill = {126, 169, 201, 50};
+            style.edge = {126, 169, 201, 64};
+            style.drawSurface = true;
+            style.radius = 0;
+            break;
+        case ThemeChromeRole::EmptyCell:
+            style.fill = {30, 54, 80, 118};
+            style.edge = {138, 179, 207, 74};
+            style.radius = 14;
+            style.drawSurface = true;
+            break;
+        case ThemeChromeRole::WidgetSurface:
+            style.fill = {15, 29, 46, 238};
+            style.edge = {117, 164, 196, 74};
+            style.radius = 16;
+            style.drawSurface = true;
+            break;
+        case ThemeChromeRole::LibrarySurface:
+            style.fill = {9, 19, 33, 248};
+            style.edge = {111, 160, 196, 110};
+            style.radius = 20;
+            style.material = SurfaceMaterial::ElevatedGlass;
+            style.drawSurface = true;
+            break;
+        case ThemeChromeRole::LibraryHeader:
+            style.fill = {18, 34, 53, 246};
+            style.edge = {125, 172, 202, 76};
+            style.radius = 14;
+            style.drawSurface = true;
+            style.accentLine = true;
+            style.accentLineInset = 14;
+            style.accentLineHeight = 1;
+            style.accentLinePlacement = ThemeAccentLinePlacement::Bottom;
+            style.accent.a = 184;
+            break;
+        case ThemeChromeRole::LibraryToolbarChip:
+            style.fill = {29, 50, 72, 236};
+            style.edge = {135, 179, 207, 96};
+            style.radius = 10;
+            style.drawSurface = true;
+            style.sunken = active;
+            break;
+        case ThemeChromeRole::LibraryListSurface:
+            style.fill = {10, 19, 32, 236};
+            style.edge = {132, 169, 194, 44};
+            style.radius = 16;
+            style.material = SurfaceMaterial::Inset;
+            style.drawSurface = true;
+            break;
+        case ThemeChromeRole::LibraryDetailSurface:
+            style.fill = {24, 42, 62, 244};
+            style.edge = {137, 181, 210, 82};
+            style.radius = 18;
+            style.material = SurfaceMaterial::ElevatedGlass;
+            style.drawSurface = true;
+            break;
+        case ThemeChromeRole::SettingsCategory:
+            style.fill = active ? ColorToken{38, 72, 109, 246}
+                                : ColorToken{18, 32, 49, 224};
+            style.edge = active ? ColorToken{124, 191, 232, 180}
+                                : ColorToken{131, 167, 193, 46};
+            style.radius = 13;
+            style.drawSurface = true;
+            style.sunken = active;
+            style.primaryText = active ? PrimaryText
+                                       : ColorToken{190, 207, 224, 255};
+            style.secondaryText = {143, 166, 188, 255};
+            style.icon = active ? PrimaryText
+                                : ColorToken{151, 185, 211, 255};
+            break;
+        case ThemeChromeRole::SettingsRow:
+            style.fill = active ? ColorToken{33, 62, 94, 242}
+                                : ColorToken{17, 30, 46, 214};
+            style.edge = active ? ColorToken{116, 179, 219, 148}
+                                : ColorToken{128, 164, 190, 38};
+            style.radius = 11;
+            style.drawSurface = true;
+            style.sunken = active;
+            style.primaryText = active ? PrimaryText
+                                       : ColorToken{190, 207, 224, 255};
+            style.secondaryText = {145, 168, 190, 255};
+            break;
+        case ThemeChromeRole::SettingsBackButton:
+            style.fill = {31, 51, 73, 240};
+            style.edge = {137, 177, 205, 72};
+            style.radius = 12;
+            style.drawSurface = true;
+            break;
+        case ThemeChromeRole::ToolsMenuCard:
+            style.fill = active ? ColorToken{38, 72, 109, 246}
+                                : ColorToken{18, 32, 49, 236};
+            style.edge = active ? ColorToken{126, 191, 232, 176}
+                                : ColorToken{132, 171, 199, 48};
+            style.radius = 16;
+            style.drawSurface = true;
+            style.sunken = active;
+            style.primaryText = PrimaryText;
+            style.secondaryText = {154, 177, 199, 255};
+            break;
+        case ThemeChromeRole::ToolsMenuIconBadge:
+            style.fill = active ? ColorToken{47, 88, 130, 248}
+                                : ColorToken{30, 49, 71, 246};
+            style.edge = {134, 180, 211, 88};
+            style.radius = 14;
+            style.drawSurface = true;
+            style.icon = PrimaryText;
+            break;
+        case ThemeChromeRole::ToolsMenuBackButton:
+            style.fill = {28, 45, 65, 244};
+            style.edge = {128, 167, 195, 64};
+            style.radius = 12;
+            style.drawSurface = true;
+            break;
+        case ThemeChromeRole::LauncherBackdrop:
+            style.fullBleed = true;
+            break;
+        case ThemeChromeRole::WorkspaceFooter:
+            style.fill = {11, 22, 38, 224};
+            style.edge = {117, 164, 194, 92};
+            style.radius = 16;
+            style.material = SurfaceMaterial::ElevatedGlass;
+            style.drawSurface = true;
+            style.accentLine = true;
+            style.accentLineInset = 16;
+            style.accentLineHeight = 2;
+            style.accentLinePlacement = ThemeAccentLinePlacement::Top;
+            style.accent.a = 174;
+            style.primaryText = PrimaryText;
+            style.secondaryText = {176, 196, 215, 255};
+            break;
+        case ThemeChromeRole::DockBackdrop:
+            break;
+        case ThemeChromeRole::DockSurface:
+            style.fill = {11, 23, 39, 226};
+            style.edge = {118, 163, 194, 105};
+            style.radius = 18;
+            style.material = SurfaceMaterial::ElevatedGlass;
+            style.drawSurface = true;
+            style.accentLine = true;
+            style.accentLineInset = 24;
+            style.accentLineHeight = 1;
+            style.accentLinePlacement = ThemeAccentLinePlacement::Top;
+            style.accent.a = 160;
+            break;
+        case ThemeChromeRole::DockTab:
+            style.fill = active ? ColorToken{41, 75, 111, 244}
+                                : ColorToken{17, 31, 48, 204};
+            style.edge = active ? ColorToken{132, 194, 232, 168}
+                                : ColorToken{128, 165, 190, 46};
+            style.radius = 10;
+            style.drawSurface = true;
+            style.sunken = active;
+            style.accentLine = active;
+            style.accentLineInset = 12;
+            style.accentLineHeight = 2;
+            style.accentLinePlacement = ThemeAccentLinePlacement::OutsideBottom;
+            style.accent.a = 230;
+            style.primaryText = active ? PrimaryText
+                                       : ColorToken{158, 180, 202, 255};
+            break;
+    }
+    return style;
+}
+
+TypographyStyle typography(TextRole role) noexcept {
+    return TypographyFor(role);
+}
+
+const ThemeModule module{
+    ThemeId::SOCOMA,
+    "socoma",
+    "SOCOMA",
+    &makeDesign,
+    &policy,
+    &component,
+    &colorTreatment,
+    &shouldUseBeveledSurface,
+    &chrome,
+    &typography
+};
+
+} // namespace
+
+const ThemeModule& SocomaThemeModule() noexcept {
+    return module;
+}
+
 } // namespace desknx::ui

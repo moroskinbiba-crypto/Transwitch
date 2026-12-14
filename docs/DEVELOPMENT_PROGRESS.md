@@ -884,3 +884,18 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Физический Nintendo Switch с записанными firmware/toolchain/logs — единственная истина по hardware acceptance.
 
 **Главное правило:** после каждого изменения кода обнови этот файл. Следующий агент должен иметь возможность продолжить работу, не спрашивая пользователя, что было сделано, что осталось и какой конкретный шаг выполнять следующим.
+
+
+## 2026-12-14 — Visual rebuild V0: both theme profiles replaced
+
+**Branch:** `frontend/visual-rebuild-reset-20261214`  
+**Base:** `frontend/overhaul-20261214` (`198dd3fc36b3400510bdad7a8b3ae400163e26d5`)
+
+- Replaced the Windows 98 theme profile with a new Classic Workstation system: teal canvas, opaque silver panels, consistent raised/sunken bevels, navy active/title surfaces and white inset list wells.
+- Replaced SOCOMA with a new Midnight Glass profile: ink/blue graphite canvas, cool-tinted layered surfaces, restrained accent rules, clearer elevated/inset separation and optional focus glow.
+- Kept the persisted theme IDs, keys and indices (Windows 98 = 0; SOCOMA = 1); existing user settings/layouts remain compatible.
+- Reworked theme contract tests to assert the new visual invariants and verify that the two grammars remain independent.
+- Added `docs/VISUAL_REBUILD_2026-12-14.md` with the screen-by-screen visual target, font/renderer lifecycle gates, delivery sequence and Definition of Done.
+- Updated `docs/DESIGN_SYSTEM.md` to replace the previous palette/material specification.
+
+**Not complete / not claimed:** this V0 replaces the two theme profiles and their reusable component contracts. It does not yet migrate every legacy painter in `source/main.cpp`, prove that every screen uses the new styles, close font flicker, validate renderer reset, provide the four-way screenshot matrix or pass physical Switch acceptance. Those are explicit next gates, not silently closed work.
