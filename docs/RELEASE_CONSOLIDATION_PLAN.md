@@ -103,6 +103,59 @@ PR #88/#89 establish the shared design system and static Windows 98/SOCOMA modul
 5. Add deterministic visual baselines at 1280×720 for both themes, RU/EN, focus/pressed/disabled states, modal nesting and all six widget sizes.
 6. Keep blur deferred until a cached render-target implementation is profiled on real Switch hardware. No per-frame framebuffer readback or texture allocation.
 
+## 8.1. Phase G2 — Frontend Overhaul: visible product quality (P0/P1)
+
+**Why this is a separate phase:** the shared renderer, semantic tokens and static theme modules are architectural foundations, not proof that the screens are visually finished. The user-facing result is currently below target; the font path is still reported unstable. Do not mark the frontend complete because VisualEngine/DesignSystem/ThemeRegistry compile or because a theme callback exists.
+
+### G2.0 — establish a truthful visual baseline (P0)
+1. Capture the current implementation inventory from `source/main.cpp`, `UiComponents`, `TileRenderer`, `FontRenderer`, theme modules and layout/input contracts.
+2. Trace each visible screen and component to its actual painter, theme role, text path, focus state and hitbox owner. Mark SHARED / THEME-OWNED / LEGACY-BRANCH / MISSING; do not infer completion from docs.
+3. Build a deterministic 1280×720 visual fixture set for Windows 98 + SOCOMA and RU + EN, starting with Home, Library, Settings, Tools, Quick Settings and modal stack. Use stable fixture data only in tests; never expose mock data in production.
+4. Record current screenshots/known defects before changing appearance. Preserve input rectangles unless paired layout + controller + touch tests are updated.
+
+### G2.1 — font reliability before visual polish (P0)
+1. Reproduce the reported font failures on the exact candidate and identify whether the failure is load, fallback, glyph coverage, UTF-8 shaping/wrapping, cache invalidation, texture upload, renderer reset or worker lifecycle.
+2. Audit `FontRenderer::initialize/shutdown`, shared Horizon font acquisition, `SDL_ttf` init, mutex/thread creation, cancellation/revision/SD generation, custom font promotion, lazy size warmup, cache generation and renderer replacement.
+3. Guarantee a visible fallback for every supported language even if `plInitialize`, shared font retrieval, custom font validation, `TTF_OpenFontRW`, rasterization or texture upload fails. If the platform bitmap font cannot cover Cyrillic, ship/use a validated bundled fallback rather than silently dropping glyphs.
+4. Verify required glyph coverage (RU/EN, punctuation, arrows, symbols used by controls) before activating a custom face; preserve the last known-good font until the replacement passes validation and a representative glyph probe.
+5. Keep all SDL texture operations on the render thread; keep file reads off it. Bound queue length, work/frame and texture creation; reject stale revision/generation results; join workers deterministically.
+6. Add regression tests for failure injection, missing shared font, missing Cyrillic glyphs, invalid/truncated font, repeated font switching, SD removal, renderer reset, cancellation during read, queue saturation and shutdown.
+7. Add diagnostics that identify active face/fallback reason and counters without logging private paths or unbounded per-frame spam.
+
+### G2.2 — shared design system as the only component painter (P0)
+1. Inventory all direct SDL drawing and theme-index branches in screen code.
+2. Move remaining screen-specific appearance into semantic theme roles and shared components; keep navigation, hit-testing, commands and data ownership outside themes.
+3. Define and use consistent component primitives for surface, card, button, chip, tab, toggle, slider, list row, badge, tooltip/help footer, dialog, empty/loading/error state and focus indicator.
+4. Ensure each component has explicit idle/focused/pressed/selected/disabled/pending/error states; no fake affordances or invisible interactive regions.
+5. Keep SOCOMA glass and Windows 98 classic bevel grammars separate. Do not make Windows 98 a recolored SOCOMA or SOCOMA a rounded Windows shell.
+
+### G2.3 — screen redesign and migration (P0/P1)
+Deliver each screen as a complete, reviewable slice, not a collection of tokens:
+1. Home/workspace: hierarchy, header, desktop canvas, cover tiles, widgets, dock, empty cells and edit affordances.
+2. Library: cover-led browsing, clear filters/sort/search, useful detail panel, empty/loading/error states.
+3. Tools: purposeful action cards and consistent navigation.
+4. Settings: category navigation and clear controls; no undifferentiated long settings list.
+5. Quick Settings and diagnostics: compact status/action hierarchy and honest unsupported/error states.
+6. Modal/picker families: consistent shell, focus restoration, safe bounds and action footer.
+7. Widgets: useful information density across all six footprints, consistent shells and every data state.
+
+For each slice: implement both themes; RU/EN; controller and touch; all relevant focus/pressed/disabled states; long text and missing artwork; exact 1280×720 geometry; visual fixture; tests; exact-head CI.
+
+### G2.4 — motion, performance and polish (P1)
+1. Add restrained time-based transitions only after static hierarchy is accepted.
+2. Support reduced-motion/low-power behavior; animation never owns input timing.
+3. Profile render calls, font opens/rasterization, texture upload/destruction, frame time and memory on Switch.
+4. Avoid per-frame allocations, backdrop readback/blur and per-tile expensive shadows. Keep a solid fallback for every optional effect.
+
+### Definition of done
+- The six priority screens have reviewed before/after visual fixtures in both themes and both languages.
+- No known P0 font failure; all required RU/EN glyphs render or use a visible deterministic fallback.
+- No stale font job can replace a newer selection; worker cancellation and shutdown are tested.
+- All migrated screens use shared semantic components; legacy drawing branches are inventoried and either removed or explicitly justified.
+- Visual changes preserve real input geometry and controller/touch parity.
+- Exact-head host + standalone + HOME CI is green where applicable; Switch performance and font behavior remain explicitly hardware-gated until tested.
+- A screenshot/visual diff is attached to each screen slice PR. Build success alone is not visual acceptance.
+
 ## 9. Phase H — release and hardware acceptance
 
 A green host suite or successful NRO build is not hardware acceptance.
