@@ -2,7 +2,7 @@
 
 **Audit date:** 2026-12-14  
 **Repository:** moroskinbiba-crypto/Transwitch  
-**Audited source checkpoint:** `source/main.cpp` blob `e46b6bff973a2df088e60861ea7afce09e2f974e`  
+**Audited source checkpoint:** `source/main.cpp` blob `b3093584937c4f1e7bffbf6cafd2ac58639611d4`  
 **Status:** initial source map; not a visual acceptance report. No claim is made that these screens look good or that the migration is complete.
 
 ## 1. Main finding
@@ -24,7 +24,7 @@ Line ranges below refer to the audited source blob above. They are orientation p
 |---|---:|---|---|
 | Home header / status | 5833–5940 | HeaderBand + HeaderTool/Profile chrome, status labels and clock/network/battery | PARTIAL: shared theme chrome, legacy screen composition |
 | Workspace frame / grid | 5943–6024 | WorkspaceFrame, titlebar, empty cells, tile traversal | PARTIAL |
-| Home footer / action hints | 6032–6090 | Status/help text and Edit Mode controls | LEGACY COMPOSITION |
+| Home footer / action hints | 6032–6090 | Context-sensitive status, RU/EN action chips and edit/widget controls using semantic text roles | PARTIAL: typography and labels improved; surface composition still legacy |
 | Workspace dock / desktop tabs | 6095–6163 | DockBackdrop, DockSurface, DockTab theme roles | PARTIAL |
 | Empty desktop state | 6181–6193 | Empty-state panel and add/create actions | LEGACY COMPOSITION |
 | Library | 6217–6561 | LibrarySurface/Header/Toolbar/List/Detail semantic chrome | PARTIAL: theme surfaces exist, information hierarchy still screen-owned |
@@ -98,6 +98,17 @@ Font hardening in the same branch:
 - This substantially narrows the known font failure surface, but does not prove a complete lifecycle fix. PL/TTF startup failures, renderer/device reset behavior, SDL texture upload failure injection, and real SD-removal/reinsert behavior still require dedicated tests.
 
 No before/after screenshots or physical Switch acceptance have been recorded yet. Build success alone cannot close those gates.
+
+## 6.1 Home footer — readable action hints
+
+The Home footer now uses the same fixed `WorkspaceFooterLayout` rectangles and existing controller/touch actions, but no longer renders its primary action labels as 10 px all-caps text:
+
+- Normal, resume, arrange and drag states now have RU/EN action labels. The active action set follows the selected tile and existing mode state.
+- Primary action text uses the semantic Body role; physical button names remain compact Caption badges so users can scan the actual controller mapping.
+- Tile size, remove-tile and widget-settings controls use the same label/key hierarchy. Their existing 44 px hit targets and coordinates are unchanged.
+- The change is paint-only: no new I/O, data queries, allocations or texture creation were introduced into the render traversal.
+
+This is a focused readability slice, not final Home acceptance. The footer surface and other Home regions still need full theme-module composition and reproducible Windows 98/SOCOMA × RU/EN captures.
 
 ## 7. Remaining source audit and acceptance tasks
 
