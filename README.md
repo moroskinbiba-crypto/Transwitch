@@ -39,7 +39,7 @@ DeskNX — нативный домашний экран и лаунчер для
 
     make -j2
 
-Результат: `DeskNX.nro` (также создаётся совместимая копия `desknx.nro`). В GitHub Actions **DeskNX-sdcard** — полный пакет для SD-карты с Noto Sans/Open Sans/Noto Sans Mono и SVG-иконками. Артефакт **DeskNX-native-nro** содержит сам NRO в корне и полную runtime-папку `switch/DeskNX/` с теми же ресурсами. Для корректной типографики копируйте на SD весь каталог `switch/DeskNX`, а не только `DeskNX.nro`: приложение автоматически ищет шрифты в `sdmc:/switch/DeskNX/media/fonts/`. Если скопировать только NRO, приложение перейдёт на системный шрифт Horizon и резервный bitmap fallback, который заметно проще.
+Результат: `DeskNX.nro` (также создаётся совместимая копия `desknx.nro`). В GitHub Actions **DeskNX-sdcard** — полный пакет для SD-карты с Noto Sans/Open Sans/Noto Sans Mono и SVG-иконками. Артефакт **DeskNX-native-nro** содержит сам NRO в корне и полную runtime-папку `switch/DeskNX/` с теми же ресурсами; release также публикует архив **DeskNX-native-runtime.tar.gz**. Для корректной типографики копируйте на SD весь каталог `switch/DeskNX`, а не только `DeskNX.nro`: приложение автоматически ищет шрифты в `sdmc:/switch/DeskNX/media/fonts/`. Если скопировать только NRO, приложение перейдёт на системный шрифт Horizon и резервный bitmap fallback, который заметно проще.
 
 Основной build workflow также собирает библиотечный HOME applet из того же нативного `source/main.cpp`. Этот артефакт предназначен для экспериментальной интеграции HOME и сам по себе не является готовым к установке пакетом.
 
