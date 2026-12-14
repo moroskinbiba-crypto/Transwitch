@@ -233,7 +233,16 @@ public:
                 SDL_RWops* stream = SDL_RWFromConstMem(
                     candidateData.data(), static_cast<int>(candidateData.size()));
                 TTF_Font* candidate = openFontMeasured(stream, fontPixelSize(0));
-                if (candidate) {
+                const bool candidateHasUiGlyphs = candidate &&
+                    desknx::font_glyph::HasRequiredInterfaceGlyphs(
+                        [candidate](std::uint32_t codepoint) {
+                            return TTF_GlyphIsProvided(
+                                candidate, static_cast<Uint16>(codepoint)) != 0;
+                        });
+                if (candidateHasUiGlyphs) {
+                    // A font is not "good" merely because FreeType can open it:
+                    // it must cover the app's Latin and Russian UI before the
+                    // last-known-good face is replaced.
                     closeCustomFonts();
                     customFontData_ = std::move(candidateData);
                     customFonts_[0] = candidate;
@@ -248,6 +257,7 @@ public:
                     if (fontGeneration_ == 0) fontGeneration_ = 1;
                     fittedTextCache_.clear();
                 } else {
+                    if (candidate) TTF_CloseFont(candidate);
                     fontLoadFailed_ = true;
                 }
             } else {
