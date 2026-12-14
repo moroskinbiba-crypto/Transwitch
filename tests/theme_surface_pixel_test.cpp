@@ -1,7 +1,7 @@
 #include "UiComponents.hpp"
 #include <desknx/ThemeModule.hpp>
 
-#include <cassert>
+#include <cassert>\n#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <sys/stat.h>
@@ -76,7 +76,7 @@ int main() {
         assert(ui.button(button, ButtonVariant::Solid,
             ButtonState{true, true, false}, Content, Edge, 10, Accent));
 
-        const auto header = ui.chromeStyle(ThemeChromeRole::HeaderBand, 0, false);
+        const auto header = theme.chromeStyle(ThemeChromeRole::HeaderBand, 0, false,\n            ColorToken{Accent.r, Accent.g, Accent.b, Accent.a});
         const SDL_Rect headerBounds{32, 210, 568, 70};
         assert(ui.chromeSurface(headerBounds, header, 255));
         if (header.accentLine) assert(ui.chromeAccentLine(headerBounds, header));
