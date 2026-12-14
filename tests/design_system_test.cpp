@@ -19,7 +19,10 @@ int main() {
     assert(socoma.layout.panelRadius==18);
     assert(socoma.layout.modalRadius==20);
     assert(socoma.layout.buttonRadius==10);
-    assert(socoma.colors.minimumTouchTarget==44);\n    assert(socoma.colors.radiusSm==10);\n    assert(socoma.colors.radiusLg==16);\n    assert(socoma.colors.radiusXl==22);
+    assert(socoma.colors.minimumTouchTarget==44);
+    assert(socoma.colors.radiusSm==10);
+    assert(socoma.colors.radiusLg==16);
+    assert(socoma.colors.radiusXl==22);
 
     const DesignSystem windows98=CreateDesignSystem(0,accent);
     assert(!windows98.glassSurfaces);

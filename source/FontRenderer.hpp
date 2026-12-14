@@ -59,12 +59,25 @@ public:
 
     bool initialize() {
         performanceFrequency_ = SDL_GetPerformanceFrequency();
-        if (TTF_Init() != 0) return false;
-        ttfReady_ = true;
-        fontLoadMutex_ = SDL_CreateMutex();
+
+        // initialize() may be called after a partial startup recovery or by a
+        // host that re-enters the font subsystem. TTF_Init/plInitialize are
+        // reference-counted/global services: never acquire them twice while
+        // this instance already owns a live session.
+        if (!ttfReady_) {
+            if (TTF_Init() != 0) return false;
+            ttfReady_ = true;
+        }
+
+        // Mutex allocation can fail independently of TTF. In that case the
+        // system/bitmap fallback still works; custom asynchronous font loads
+        // remain disabled until a later initialize() successfully creates it.
+        if (!fontLoadMutex_)
+            fontLoadMutex_ = SDL_CreateMutex();
+
         // The system shared font is the fallback, not a hard dependency:
         // user-installed TTF/OTF fonts work even when pl is unavailable.
-        if (R_SUCCEEDED(plInitialize(PlServiceType_User))) {
+        if (!plReady_ && R_SUCCEEDED(plInitialize(PlServiceType_User))) {
             plReady_ = true;
             (void)plGetSharedFontByType(&sharedFont_, PlSharedFontType_Standard);
         }
