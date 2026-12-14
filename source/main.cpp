@@ -6183,7 +6183,10 @@ void drawScreen() {
         desknx::ui::ButtonVariant::Glass,editing?Color{53,100,156,255}:Color{34,46,64,255},
         Color{144,189,244,110},editing);
     drawSystemIcon(desknx::ui::IconId::Home,editButton.x+12,editButton.y+12,30,WHITE);
-    text(editing?"DONE":"EDIT",editButton.x+52,editButton.y+19,2,WHITE,editButton.x+editButton.width-8);
+    textRole(editing?(languageRussian?"ГОТОВО":"DONE"):
+            (languageRussian?"ПРАВИТЬ":"EDIT"),
+        editButton.x+52,editButton.y+15,desknx::ui::TextRole::Body,
+        WHITE,editButton.x+editButton.width-8);
     static bool modalComposeFailed=false;
     const bool modalComposeOk=gModalLayer.compose(gSurfaceManager.dimAlpha());
     if(!modalComposeOk&&!modalComposeFailed)
@@ -6825,10 +6828,10 @@ void drawScreen() {
              "SELECT A ROW, THEN PRESS A OR LAUNCH",282,153,
              desknx::ui::TextRole::Caption,MUTED,850);
         if(entries.empty()) {
-            text(recentGamesOnly
+            textRole(recentGamesOnly
                  ?(languageRussian?"НЕДАВНИХ ИГР ПОКА НЕТ":"NO RECENT GAMES YET")
                  :(languageRussian?"НЕДАВНИХ ЗАПУСКОВ ПОКА НЕТ":"NO RECENT LAUNCHES YET"),
-                 310,245,2,WHITE,970);
+                 310,241,desknx::ui::TextRole::Body,WHITE,970);
             textRole(languageRussian?"ЗАПУСТИТЕ ИГРУ ИЛИ HOMEBREW, ЧТОБЫ ОНИ ПОЯВИЛИСЬ ЗДЕСЬ":
                  "LAUNCH A GAME OR HOMEBREW APP TO SEE IT HERE",310,276,
                  desknx::ui::TextRole::Body,MUTED,970);
@@ -6869,15 +6872,15 @@ void drawScreen() {
         roundRect(primary.x,primary.y,primary.width,primary.height,10,Color{10,132,255,255});
         const bool hasFavorites=!favoritesView.empty();
         text(hasFavorites?(languageRussian?"ЗАПУСК":"LAUNCH"):
-             (languageRussian?"БИБЛИОТЕКА":"LIBRARY"),
+             (languageRussian?"ОТКРЫТЬ":"LIBRARY"),
              primary.x+10,primary.y+10,desknx::ui::TextRole::Body,
              Color{255,255,255,255},primary.x+primary.width-6);
         if(!hasFavorites) {
-            text(favoriteTitleIds.empty()
+            textRole(favoriteTitleIds.empty()
                  ?(languageRussian?"ЗДЕСЬ ПОКА НЕТ ИЗБРАННОГО":"NO FAVORITES YET")
                  :(languageRussian?"ИЗБРАННЫЕ ИГРЫ ПОКА НЕ НАЙДЕНЫ В КАТАЛОГЕ":
                    "FAVORITES ARE NOT IN THE CURRENT CATALOGUE"),
-                 310,245,2,WHITE,970);
+                 310,241,desknx::ui::TextRole::Body,WHITE,970);
             textRole(languageRussian?"ОТКРОЙТЕ БИБЛИОТЕКУ И ОТМЕТЬТЕ ИГРЫ ЗВЁЗДОЧКОЙ":
                  "OPEN THE LIBRARY AND MARK GAMES WITH THE STAR",310,276,
                  desknx::ui::TextRole::Body,MUTED,970);
