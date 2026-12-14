@@ -442,7 +442,11 @@ jobs:
           BUILD_TARGET=standalone-sd-package bash scripts/write-build-manifest.sh dist/sdcard/BUILD-MANIFEST.txt
           bash scripts/write-package-checksums.sh dist/sdcard
           cp DeskNX.nro dist/native-nro/DeskNX.nro
-          BUILD_TARGET=standalone-nro bash scripts/write-build-manifest.sh dist/native-nro/BUILD-MANIFEST.txt
+          mkdir -p dist/native-nro/switch/DeskNX
+          cp DeskNX.nro dist/native-nro/switch/DeskNX/DeskNX.nro
+          cp -a dist/sdcard/switch/DeskNX/media dist/native-nro/switch/DeskNX/
+          cp README.md dist/native-nro/README-DeskNX-native-runtime.md
+          BUILD_TARGET=standalone-nro-with-runtime-assets bash scripts/write-build-manifest.sh dist/native-nro/BUILD-MANIFEST.txt
           bash scripts/write-package-checksums.sh dist/native-nro
           cp SdOut/switch/DeskNX/bin/Menu/main SdOut/switch/DeskNX/bin/Menu/main.npdm dist/home-applet/switch/DeskNX/bin/Menu/
           BUILD_TARGET=home-library-applet bash scripts/write-build-manifest.sh dist/home-applet/BUILD-MANIFEST.txt
