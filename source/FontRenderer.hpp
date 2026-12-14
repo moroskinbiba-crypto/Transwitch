@@ -3,6 +3,7 @@
 #include <switch.h>
 #include "../include/desknx/FontFileValidation.hpp"
 #include "../include/desknx/FontLoadPolicy.hpp"
+#include "../include/desknx/FontGlyphPolicy.hpp"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
 #include <algorithm>
@@ -32,6 +33,7 @@ public:
         std::uint32_t deferredByBudget{0};
         std::uint32_t rasterFailures{0};
         std::uint32_t uploadFailures{0};
+        std::uint32_t missingGlyphFallbacks{0};
         double textPreparationMs{0.0};
         double rasterizationMs{0.0};
         double textureUploadMs{0.0};
@@ -333,6 +335,7 @@ public:
         const std::uint8_t systemBit=static_cast<std::uint8_t>(1u<<fontIndex);
         const bool systemFaceUnavailable=(systemFontsFailedMask_&systemBit)!=0;
         if(!systemFaceUnavailable &&
+           missingGlyphKeys_.find(systemKey)==missingGlyphKeys_.end() &&
            cache_.find(systemKey)==cache_.end() &&
            emptyTextKeys_.find(systemKey)==emptyTextKeys_.end()) {
             recordUncachedTextMiss();
@@ -340,14 +343,16 @@ public:
         } else if(systemFaceUnavailable && customSelected) {
             const std::string customKey=makeKey(value,scale,color,maxWidth,true);
             if(!customFonts_[fontIndex] ||
-               (cache_.find(customKey)==cache_.end() &&
+               (missingGlyphKeys_.find(customKey)==missingGlyphKeys_.end() &&
+                cache_.find(customKey)==cache_.end() &&
                 emptyTextKeys_.find(customKey)==emptyTextKeys_.end()))
                 recordUncachedTextMiss();
         }
 
         if(customSelected && customFonts_[fontIndex]) {
             const std::string customKey=makeKey(value,scale,color,maxWidth,true);
-            if(cache_.find(customKey)==cache_.end() &&
+            if(missingGlyphKeys_.find(customKey)==missingGlyphKeys_.end() &&
+               cache_.find(customKey)==cache_.end() &&
                emptyTextKeys_.find(customKey)==emptyTextKeys_.end())
                 queued=enqueueRaster(customKey,value,scale,maxWidth,color,true)||queued;
         }
@@ -366,6 +371,7 @@ public:
         rasterQueue_.clear();
         pendingRasterFrames_.clear();
         emptyTextKeys_.clear();
+        missingGlyphKeys_.clear();
         customWarmupRequestedMask_ = 0;
         customFontsOpenedMask_ = 0;
         customFontsFailedMask_ = 0;
@@ -441,6 +447,7 @@ private:
     std::deque<RasterJob> rasterQueue_;
     std::unordered_map<std::string, std::uint64_t> pendingRasterFrames_;
     std::unordered_set<std::string> emptyTextKeys_;
+    std::unordered_set<std::string> missingGlyphKeys_;
     std::uint64_t frameSerial_{0};
     unsigned long long clock_{0};
     uint64_t fontGeneration_{1};
@@ -647,6 +654,7 @@ private:
             // TTF face while custom rasters are created in the background.
             const bool systemFaceUnavailable=(systemFontsFailedMask_&systemBit)!=0;
             if(!systemEntry && !systemFaceUnavailable &&
+               missingGlyphKeys_.find(systemKey)==missingGlyphKeys_.end() &&
                emptyTextKeys_.find(systemKey)==emptyTextKeys_.end()) {
                 recordUncachedTextMiss();
                 if(!enqueueRaster(systemKey,value,scale,maxWidth,color,false))
@@ -655,7 +663,8 @@ private:
             if(systemFaceUnavailable &&
                (!customReady || (!customEntry && !customKnownEmpty)))
                 recordUncachedTextMiss();
-            if(!customEntry && !customKnownEmpty && customReady) {
+            if(!customEntry && !customKnownEmpty && customReady &&
+               missingGlyphKeys_.find(customKey)==missingGlyphKeys_.end()) {
                 if(!enqueueRaster(customKey,value,scale,maxWidth,color,true))
                     ++frameStats_.deferredByBudget;
             }
@@ -685,7 +694,8 @@ private:
             }
             if(!entry) {
                 const std::uint8_t systemBit=static_cast<std::uint8_t>(1u<<fontIndex);
-                if((systemFontsFailedMask_&systemBit)==0) {
+                if((systemFontsFailedMask_&systemBit)==0 &&
+                   missingGlyphKeys_.find(systemKey)==missingGlyphKeys_.end()) {
                     recordUncachedTextMiss();
                     ++frameStats_.cacheMisses;
                     if(!enqueueRaster(systemKey,value,scale,maxWidth,color,false))
@@ -798,6 +808,22 @@ private:
                 // same system request. Drop it; a newly warmed custom face will
                 // enqueue a distinct generation/key when it becomes available.
                 pendingRasterFrames_.erase(job.key);
+                ++processed;
+                continue;
+            }
+
+            if (!desknx::font_glyph::AllGlyphsProvided(
+                    job.text, [font](std::uint32_t codepoint) {
+                        return TTF_GlyphIsProvided(
+                            font, static_cast<Uint16>(codepoint)) != 0;
+                    })) {
+                // A missing glyph is not a successful text raster. Discard
+                // this face's request so drawImpl can use the RU-capable
+                // bitmap fallback (or a custom face that covers the text).
+                pendingRasterFrames_.erase(job.key);
+                if (missingGlyphKeys_.size() >= CacheLimit) missingGlyphKeys_.clear();
+                missingGlyphKeys_.insert(job.key);
+                ++frameStats_.missingGlyphFallbacks;
                 ++processed;
                 continue;
             }
