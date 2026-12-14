@@ -2,8 +2,8 @@
 
 **Operational journal and mandatory agent update protocol:** [docs/DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)  
 **Working integration line:** `main → UX Stages 1–8 → Stages 9–11 → widget Wave A → font stability → design system → theme modules`  
-**Current code integration head:** PR #98 (stacked on PR #97; keep #88 → #89 → #90 → #96 → #97 → #98 intact).  
-**Documentation reconciliation:** PR #99 updates this plan and the development journal; it does not change runtime code.  
+**Current code integration head:** PR #100 (corrective follow-up stacked on PR #98; keep #88 → #89 → #90 → #96 → #97 → #98 → #100 intact).  
+**Documentation reconciliation:** PR #101 updates this plan, the development journal and the canonical product specification; it does not change runtime code.  
 **Safety rule:** keep `main` unchanged until the stacked release candidate passes exact-head CI, code review and the hardware acceptance gates below. Never merge historical stage branches merely because their names look sequential.
 
 ## 1. Repository topology and integration policy
@@ -20,13 +20,13 @@
 
 ## 2. Phase A — restore a green, reproducible candidate
 
-1. Verify exact PR #98 HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` and the corrective PR #100 checks; verify PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` and PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` remain unchanged.
+1. Verify exact PR #100 HEAD `686b40794273702d44f0836227ae45552f9a685d` and its target build; verify PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` and PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` remain unchanged.
 2. Fix compilation/test failures before adding feature work. Do not hide warnings by broad compiler-flag changes.
 3. Review module registration, static link order, HOME applet entrypoint order and both native build targets.
 4. Keep each follow-up scoped and tested; retain a clean base/head chain and avoid force-pushing over unseen work.
 5. Keep PRs in Draft until their own acceptance criteria are met.
 
-**Current finding (checked 2026-12-14):** PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` passed backend CI run `49226388994`, including native standalone NRO, HOME applet, hbloader, qlaunch backend and installer bundle. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` passed its target build in run `49227318946`; it remains a data contract only and is not wired into production qlaunch. PR #98 subsequently advanced to exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` with a workflow-trigger update. Exact-head runs `49228783643` (standalone) and `49228783435` (experimental HOME) both failed: `tests/widget_config_test.cpp` has a conflicting `legacy` declaration/type mismatch, and target compilation reports const-conversion errors in `FontRenderer.hpp` at `SDL_AtomicGet`. PR #100 fixes both issues; its exact-head PR runs `49244452918` and `49244452954` are currently in progress. The rerun of the older d3f8 SHA is not validation of 50fd or #100. None of these CI results is hardware acceptance.
+**Current finding (checked 2026-12-14):** PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` passed backend CI run `49226388994`, including native standalone NRO, HOME applet, hbloader, qlaunch backend and installer bundle. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` passed its target build in run `49227318946`; it remains a data contract only and is not wired into production qlaunch. PR #98 subsequently advanced to exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` with a workflow-trigger update. Exact-head runs `49228783643` (standalone) and `49228783435` (experimental HOME) both failed: `tests/widget_config_test.cpp` has a conflicting `legacy` declaration/type mismatch, and target compilation reports const-conversion errors in `FontRenderer.hpp` at `SDL_AtomicGet`. PR #100 fixes both issues; its exact-head PR runs `49244452918` and `49244452954` are the required validation gates. The rerun of the older d3f8 SHA is not validation of 50fd or #100. None of these CI results is hardware acceptance.
 
 ## 3. Phase B — finish UX and interaction integration
 
