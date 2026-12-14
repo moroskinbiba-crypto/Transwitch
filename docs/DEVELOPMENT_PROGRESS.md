@@ -99,7 +99,7 @@
 | #100 | Fix exact-head widget config test and SDL atomic const errors | `fix/font-loader-target-build-20261214` / `686b40794273702d44f0836227ae45552f9a685d` | PR #98 branch (`50fd70cba32e6fa4b890c34744ea11339d0dc988`) | open, draft; exact-head checks tracked separately |
 | #101 | Release plan and canonical specification reconciliation | `docs/release-state-reconciliation-20261214` / `16669140864ee10a6d063de90b1ed6d5d371e61f` | PR #100 branch | closed, superseded; stale ancestry omitted #100 follow-up fixes |
 | #102 | Frontend overhaul first attempt | `frontend/overhaul-foundation-20261214` / `05fb4f439ad998c55eb938224be1254b4900540d` | PR #101 branch | closed, superseded after exact-head CI exposed stale inherited test fixture |
-| #103 | Frontend Overhaul: font candidate validation, runtime font packaging and first multi-screen typography pass | `frontend/overhaul-20261214` / `23a76d5bf5148a0ea147b919d31ee1950ef76c9f` | `fix/font-loader-target-build-20261214` (PR #100 head) | open, draft; latest recorded exact-head runs 49265092323, 49265092180, 49265092204 in progress on this SHA
+| #103 | Frontend Overhaul: font reliability and screen-by-screen visual redesign | `frontend/overhaul-20261214` / `9df545855b4c01e7301a97f1260c803b34d6eee7` (functional Home footer slice; audit docs follow-up `8e537cceab976efb4266cf4148da0a1b53fbba4f`) | `fix/font-loader-target-build-20261214` (PR #100 head) | open, draft; exact-head CI must be checked on the current tip, not inherited from `ab27fca`
 
 Основная корректная интеграционная цепочка: **PR #86 → PR #87 → PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100 → PR #103**. PR #101/#102 были superseded после обнаружения diverged ancestry: PR #101 head не содержал два follow-up commits PR #100, хотя его base указывал на PR #100. PR #86 — корень этой stacked release chain, а PR #87–#100 наследуют его Network/Controller widget Wave A; отдельно cherry-pick/merge PR #86 не требуется. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
 
@@ -156,7 +156,27 @@ PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988`, base PR #97 exact 
 
 ---
 
+## 1.7. CI на Frontend Overhaul PR #103
+
+На предыдущем exact HEAD `ab27fca0f3fdb170f0705c5ca17998a8d6a006aa` все шесть Actions runs завершились SUCCESS: PR runs `49296416936`, `49296416932`, `49296416712`; push runs `49296405558`, `49296405207`, `49296405254`. Это подтверждает host/DeskNX build, native NRO и experimental HOME backend на том SHA.
+
+После этого выполнены source commit `9df545855b4c01e7301a97f1260c803b34d6eee7` и audit-doc commit `8e537cceab976efb4266cf4148da0a1b53fbba4f`. Результаты CI с `ab27fca` на эти commits не переносятся. Новый exact-head CI требуется проверить после journal update ниже; PR #103 остаётся open/Draft, base не менялся. Физический Switch test не выполнялся.
+
 # 2. ПОСЛЕДНИЕ ПРАВКИ — ПОДРОБНО
+
+### 2026-12-14 — Home footer: контекстные подсказки и читаемые действия
+
+- PR / branch: PR #103 / `frontend/overhaul-20261214`, OPEN/DRAFT; base PR #100 не менялся.
+- Previous functional HEAD: `ab27fca0f3fdb170f0705c5ca17998a8d6a006aa`.
+- New functional source HEAD: `9df545855b4c01e7301a97f1260c803b34d6eee7`; audit documentation follow-up: `8e537cceab976efb4266cf4148da0a1b53fbba4f`.
+- Изменено: `source/main.cpp` — Home footer action hints для normal/resume/edit/drag режимов локализованы RU/EN; основные действия, изменение размера плитки, удаление и настройки виджета перешли на semantic Body text; подписи физических кнопок остались Caption badges. Геометрия взята из существующего `WorkspaceFooterLayout`, не менялась.
+- Документация: `docs/FRONTEND_SCREEN_AUDIT.md` отражает новый source blob и фиксирует footer slice, его границы и оставшиеся критерии.
+- Тесты: новые host tests не добавлялись — правка только screen copy/paint. Существующие geometry/hit-target contracts не изменялись; обязательны точные host/DeskNX/NRO/HOME CI runs на новом HEAD. Локальная target-компиляция отдельно не выполнялась.
+- CI на предыдущем exact HEAD `ab27fca...`: все шесть runs SUCCESS (PR `49296416936`, `49296416932`, `49296416712`; push `49296405558`, `49296405207`, `49296405254`). Эти результаты не считаются доказательством для новых commits.
+- Завершено: более читаемые и локализованные контекстные действия нижней панели Home без изменения input mapping.
+- Частично / не завершено: нет 1280×720 captures, визуальной проверки длинных строк, полной передачи поверхностей footer через theme modules и физического Switch acceptance; это не весь Home redesign.
+- Риски / блокеры: Body text должен быть визуально проверен в обеих темах на реальном шрифте и bitmap fallback; нет аппаратных данных о clipping.
+- Следующий шаг: проверить exact-head CI нового tip, затем довести Home целиком — workspace/tiles/dock/footer как единую композицию — и снять Windows 98/SOCOMA × RU/EN baselines.
 
 ### 2026-12-14 — Frontend Overhaul: font reliability + читаемость экранов
 
@@ -557,13 +577,14 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 ## P0-D. Frontend Overhaul / font reliability
 
-**Статус:** начальный multi-screen typography pass выполнен на PR #103; full screen redesign и font lifecycle acceptance открыты.
+**Статус:** продолжается в PR #103. Font glyph/package hardening и первый multi-screen typography pass есть; Home footer получил отдельный RU/EN readability slice. Full visual redesign, font lifecycle acceptance and hardware validation открыты.
 
-1. Встроенный runtime package теперь содержит полный `switch/DeskNX/media`, а не только DeskNX.nro; Google Fonts источник закреплён на immutable revision; SFNT/cmap/Russian glyph validation запускается на этапе packaging.
+1. Встроенный runtime package содержит полный `switch/DeskNX/media`, а не только DeskNX.nro; Google Fonts источник закреплён на immutable revision; SFNT/cmap/Russian glyph validation запускается на этапе packaging.
 2. Glyph fallback проверяет UTF-8 codepoints перед растеризацией; missing / malformed / non-BMP glyphs переходят на bitmap fallback, а повторные промахи memoized. Custom font candidate допускается только после обязательной Latin/RU glyph probe; last-known-good face не закрывается до прохождения candidate проверки.
-3. Первый UI pass уже затрагивает Home, Library, Tools, Settings, Quick Settings, пустой desktop и Recent/Favorites; RU/EN labels и большие Body roles добавлены там, где позволяют существующие bounds. Touch/controller geometry сохранена.
+3. Первый UI pass затрагивает Home header/workspace/footer, Library, Tools, Settings, Quick Settings, пустой desktop и Recent/Favorites; Home footer action labels локализованы и используют Body/Caption hierarchy. Touch/controller geometry сохранена.
 4. Не закрывать полный font lifecycle: PL/TTF init failures, renderer/device reset, raster/texture upload errors, stale worker completion, SD generation invalidation, cancellation and bounded shutdown требуют failure-injection и platform tests.
-5. Не считать текущие text-role replacements полным redesign. Следующий screen pass должен использовать before/after 1280×720 captures для Windows 98/SOCOMA × RU/EN, long strings, focus/pressed/disabled and modal states; после этого отдельно проверить physical Switch.
+5. Следующий экранный проход — довести Home как цельную композицию, а не только typography snippets: theme-owned surfaces, cover tiles, focus state, dock/footer balance; после каждой области фиксировать 1280×720 captures Windows 98/SOCOMA × RU/EN, long strings, focus/pressed/disabled and modal states.
+6. До реального Switch acceptance не заявлять fonts fixed: проверить пользовательские шрифты, fallback, clipping, texture/memory budget, frame pacing и controller/touch feel.
 
 **Критерий выхода:** exact-head host + standalone NRO + experimental HOME target CI зелёные; screenshot matrix приложена; geometry/input parity сохранена; реальный Switch подтверждает шрифты, clipping, frame pacing, memory и controller/touch feel.
 
@@ -622,6 +643,22 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 ---
 
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
+
+### 2026-12-14 — Home footer: контекстные подсказки и читаемые действия
+
+- PR / branch: PR #103 / `frontend/overhaul-20261214`, open/draft; base PR #100 сохранён.
+- Previous HEAD: `ab27fca0f3fdb170f0705c5ca17998a8d6a006aa`.
+- New functional HEAD: `9df545855b4c01e7301a97f1260c803b34d6eee7`; audit docs follow-up: `8e537cceab976efb4266cf4148da0a1b53fbba4f`.
+- Изменено: Home footer action hints в `source/main.cpp` — RU/EN для normal/resume/edit/drag; Body text для действий, Caption для физических key labels; size/remove/widget settings controls приведены к общей hierarchy. `WorkspaceFooterLayout` и все hitboxes/action mappings без изменений.
+- Документы: `docs/FRONTEND_SCREEN_AUDIT.md` обновлён по новому main.cpp blob и описывает частичную готовность Home footer.
+- Тесты: отдельные host tests не добавлялись для copy-only paint изменения; существующие visual geometry contracts не менялись. Exact-head host, standalone NRO и HOME CI обязательны.
+- CI: на предыдущем exact HEAD `ab27fca...` все шесть PR/push workflows SUCCESS (PR: `49296416936`, `49296416932`, `49296416712`; push: `49296405558`, `49296405207`, `49296405254`). Новые commits должны проверяться заново.
+- Завершено: footer hint text и controller key hierarchy улучшены, RU/EN поддержаны.
+- Частично / не завершено: визуальные captures, clipping review, полноценная theme composition, font lifecycle failure matrix и физический Switch test.
+- Риски / блокеры: визуальное соответствие 1280×720 и длинным RU labels пока не подтверждено на рендерере; сборка нового exact HEAD ожидается.
+- Следующий шаг: exact-head CI → оставшиеся Home regions → визуальные baselines.
+
+
 
 ### 2026-12-14 — Frontend Overhaul, font fallback, package repair and stack repair
 
