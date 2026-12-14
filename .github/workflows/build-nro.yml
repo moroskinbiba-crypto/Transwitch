@@ -65,7 +65,11 @@ jobs:
           BUILD_TARGET=standalone-sd-package bash scripts/write-build-manifest.sh dist/BUILD-MANIFEST.txt
           bash scripts/write-package-checksums.sh dist
           cp DeskNX.nro dist-native/DeskNX.nro
-          BUILD_TARGET=standalone-nro bash scripts/write-build-manifest.sh dist-native/BUILD-MANIFEST.txt
+          mkdir -p dist-native/switch/DeskNX
+          cp DeskNX.nro dist-native/switch/DeskNX/DeskNX.nro
+          cp -a dist/switch/DeskNX/media dist-native/switch/DeskNX/
+          cp README.md dist-native/README-DeskNX-native-runtime.md
+          BUILD_TARGET=standalone-nro-with-runtime-assets bash scripts/write-build-manifest.sh dist-native/BUILD-MANIFEST.txt
           bash scripts/write-package-checksums.sh dist-native
 
       - name: Upload standalone SD-card package
