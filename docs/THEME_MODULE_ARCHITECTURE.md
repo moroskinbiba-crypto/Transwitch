@@ -173,6 +173,10 @@ removes repeated SDL drawing logic from `main.cpp` while preserving header,
 workspace and dock hit geometry. The renderer remains allocation-free for these
 rules and keeps all SDL calls on the render thread.
 
+## Theme-owned Home footer
+
+The workspace Home footer now resolves through the `WorkspaceFooter` chrome role instead of painting the same dark legacy card in both themes. Windows 98 supplies an opaque raised gray panel with black/gray text; SOCOMA supplies an elevated tinted-glass panel with a top accent rail. The shared screen keeps the existing footer bounds and touch/action rectangles, and uses the role's primary, secondary and accent text tokens for contrast. The module still returns immutable style data only; all SDL drawing remains inside `UiComponents` on the render thread.
+
 ## Frontend overhaul status — 2026-12-14
 
 The theme modules and shared semantic component API are present, including theme-owned launcher chrome, Library/Settings/Tools surfaces and semantic typography. This is not equivalent to a finished frontend: the migration notes still identify legacy drawing in `source/main.cpp`, and the existence of a callback/role does not prove that every visible instance is routed through it.
