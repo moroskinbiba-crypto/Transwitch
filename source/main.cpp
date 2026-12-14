@@ -6237,27 +6237,38 @@ void drawScreen() {
             rect(mx+18,my+14,4,88,
                 Color{libraryHeaderChrome.accent.r,libraryHeaderChrome.accent.g,
                       libraryHeaderChrome.accent.b,libraryHeaderChrome.accent.a});
-            text("SOCOMA  /  APPLICATION CONTROL",mx+36,my+20,1,
+            const char* libraryEyebrow=themeIndex==1
+                ?(languageRussian?"SOCOMA / ЦЕНТР ПРИЛОЖЕНИЙ":"SOCOMA / APPLICATION CONTROL")
+                :(languageRussian?"DESKNX / ДИСПЕТЧЕР ПРОГРАММ":"DESKNX / APP MANAGER");
+            textRole(libraryEyebrow,mx+36,my+20,
+                desknx::ui::TextRole::Caption,
                 Color{libraryHeaderChrome.accent.r,libraryHeaderChrome.accent.g,
                       libraryHeaderChrome.accent.b,libraryHeaderChrome.accent.a},mx+mw-30);
-            text("APP LIBRARY",mx+36,my+39,3,
+            textRole(languageRussian?"БИБЛИОТЕКА ПРИЛОЖЕНИЙ":"APP LIBRARY",
+                mx+36,my+39,desknx::ui::TextRole::Subheading,
                 Color{libraryHeaderChrome.primaryText.r,libraryHeaderChrome.primaryText.g,
                       libraryHeaderChrome.primaryText.b,libraryHeaderChrome.primaryText.a},
                 mx+mw-24);
         } else {
-            text("APP LIBRARY",mx+28,my+17,3,
+            textRole(languageRussian?"БИБЛИОТЕКА ПРИЛОЖЕНИЙ":"APP LIBRARY",
+                mx+28,my+17,desknx::ui::TextRole::Subheading,
                 Color{libraryHeaderChrome.primaryText.r,libraryHeaderChrome.primaryText.g,
                       libraryHeaderChrome.primaryText.b,libraryHeaderChrome.primaryText.a},
                 mx+mw-24);
-            text("Installed games, homebrew and system widgets",
-                 mx+30,my+43,1,
+            textRole(languageRussian
+                    ?"Установленные игры, homebrew и системные виджеты"
+                    :"Installed games, homebrew and system widgets",
+                 mx+30,my+43,desknx::ui::TextRole::Body,
                  Color{libraryHeaderChrome.secondaryText.r,
                        libraryHeaderChrome.secondaryText.g,
                        libraryHeaderChrome.secondaryText.b,
                        libraryHeaderChrome.secondaryText.a},mx+mw-24);
         }
-        const char* chipLabels[]={"Y  SEARCH","X  SORT","L/R  FILTER","-  CLEAR",
-            "R STICK RESCAN","B  CLOSE","A  ADD"};
+        const char* chipLabelsEn[]={"Y  SEARCH","X  SORT","L/R  FILTER","-  CLEAR",
+            "R3  RESCAN","B  CLOSE","A  ADD"};
+        const char* chipLabelsRu[]={"Y  ПОИСК","X  СОРТ","L/R  ФИЛЬТР","-  СБРОС",
+            "R3  СКАН","B  ЗАКРЫТЬ","A  ДОБАВИТЬ"};
+        const char** chipLabels=languageRussian?chipLabelsRu:chipLabelsEn;
         for(int i=0;i<desknx::ui::LibraryToolbarLayout::ButtonCount;++i) {
             const auto chip=desknx::ui::LibraryToolbarLayout::button(i,themeIndex);
             const auto chipChrome=themeChrome(
@@ -6333,21 +6344,30 @@ void drawScreen() {
                           libraryListChrome.fill.b,libraryListChrome.fill.a});
         }
         if(!catalogCompleteNow&&available.empty()) {
-            text("PREPARING YOUR LIBRARY",mx+42,my+150,2,WHITE,mx+720);
-            text("The first scan reads installed apps and SD-card homebrew.",
-                 mx+42,my+184,1,MUTED,mx+720);
+            textRole(languageRussian?"ПОДГОТОВКА БИБЛИОТЕКИ":"PREPARING YOUR LIBRARY",
+                mx+42,my+150,desknx::ui::TextRole::Body,WHITE,mx+720);
+            textRole(languageRussian
+                    ?"Первое сканирование читает установленные игры и homebrew с SD-карты."
+                    :"The first scan reads installed apps and SD-card homebrew.",
+                 mx+42,my+181,desknx::ui::TextRole::Body,MUTED,mx+720);
         } else if(catalogCompleteNow&&available.empty()) {
             if(!catalogueNsAvailableNow) {
                 char errorText[96]{};
-                std::snprintf(errorText,sizeof(errorText),"GAME SERVICE UNAVAILABLE  0X%08X",
+                std::snprintf(errorText,sizeof(errorText),"%s  0X%08X",
+                    languageRussian?"СЛУЖБА ИГР НЕДОСТУПНА":"GAME SERVICE UNAVAILABLE",
                     static_cast<unsigned int>(catalogueNsErrorNow));
-                text(errorText,mx+42,my+150,1,RED,mx+720);
-                text("A saved library will appear here when a valid cache is available.",
-                     mx+42,my+180,1,MUTED,mx+720);
+                textRole(errorText,mx+42,my+150,desknx::ui::TextRole::Caption,RED,mx+720);
+                textRole(languageRussian
+                        ?"Сохранённая библиотека появится здесь, когда кэш станет доступен."
+                        :"A saved library will appear here when a valid cache is available.",
+                     mx+42,my+180,desknx::ui::TextRole::Body,MUTED,mx+720);
             } else {
-                text("NO MATCHING APPS",mx+42,my+150,2,WHITE,mx+720);
-                text("Change the filter or clear your search.",
-                     mx+42,my+184,1,MUTED,mx+720);
+                textRole(languageRussian?"НЕТ ПОДХОДЯЩИХ ПРИЛОЖЕНИЙ":"NO MATCHING APPS",
+                    mx+42,my+150,desknx::ui::TextRole::Body,WHITE,mx+720);
+                textRole(languageRussian
+                        ?"Измените фильтр или очистите поисковый запрос."
+                        :"Change the filter or clear your search.",
+                     mx+42,my+181,desknx::ui::TextRole::Body,MUTED,mx+720);
             }
         } else {
             for(int row=0;row<desknx::library_grid::VisibleRows;++row) {
@@ -6463,7 +6483,8 @@ void drawScreen() {
                 std::max(0,std::min(listIndex,static_cast<int>(available.size())-1)))];
             Tile preview{selected.kind,selected.title,selected.data,0,0,1,1,selected.color};
             drawTileIcon(preview,mx+866,my+128,78,true);
-            text(selected.title,mx+798,my+218,2,WHITE,mx+mw-30);
+            textRole(selected.title,mx+798,my+216,
+                desknx::ui::TextRole::Body,WHITE,mx+mw-30);
             std::string detailType=typeName(selected.kind);
             Color detailColor=BLUE;
             if(selected.kind==Kind::Game) {
@@ -6472,38 +6493,51 @@ void drawScreen() {
                     :(languageRussian?"УСТАНОВЛЕНА: ":"INSTALLED: ")+selected.displayVersion;
                 detailColor=BLUE;
             }
-            text(detailType,mx+800,my+252,1,detailColor,mx+mw-30);
+            textRole(detailType,mx+800,my+249,
+                desknx::ui::TextRole::Caption,detailColor,mx+mw-30);
             if(selected.kind==Kind::Game) {
-                text("TITLE ID",mx+800,my+278,1,MUTED,mx+mw-30);
-                text(selected.data,mx+800,my+296,1,WHITE,mx+mw-30);
+                textRole(languageRussian?"ID ЗАГОЛОВКА":"TITLE ID",mx+800,my+278,
+                    desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
+                textRole(selected.data,mx+800,my+294,
+                    desknx::ui::TextRole::Body,WHITE,mx+mw-30);
                 if(selected.occupiedSizeAvailable&&selected.occupiedSizeBytes>0) {
                     char sizeLabel[64]{};
                     const double gib=static_cast<double>(selected.occupiedSizeBytes)/(1024.0*1024.0*1024.0);
-                    if(gib>=1.0)std::snprintf(sizeLabel,sizeof(sizeLabel),"INSTALLED SIZE  %.2f GB",gib);
-                    else std::snprintf(sizeLabel,sizeof(sizeLabel),"INSTALLED SIZE  %.0f MB",
+                    const char* sizePrefix=languageRussian?"РАЗМЕР":"INSTALLED SIZE";
+                    if(gib>=1.0)std::snprintf(sizeLabel,sizeof(sizeLabel),"%s  %.2f GB",sizePrefix,gib);
+                    else std::snprintf(sizeLabel,sizeof(sizeLabel),"%s  %.0f MB",sizePrefix,
                         static_cast<double>(selected.occupiedSizeBytes)/(1024.0*1024.0));
-                    text(sizeLabel,mx+800,my+318,1,MUTED,mx+mw-30);
+                    textRole(sizeLabel,mx+800,my+318,
+                        desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 } else {
-                    text("INSTALLED SIZE  --",mx+800,my+318,1,MUTED,mx+mw-30);
+                    textRole(languageRussian?"РАЗМЕР  --":"INSTALLED SIZE  --",
+                        mx+800,my+318,desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 }
                 if(!selected.playStatsQueried) {
-                    text("PLAY STATS NOT LOADED",mx+800,my+340,1,MUTED,mx+mw-30);
+                    textRole(languageRussian?"СТАТИСТИКА НЕ ЗАГРУЖЕНА":"PLAY STATS NOT LOADED",
+                        mx+800,my+340,desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 } else if(!selected.playStatsAvailable) {
-                    text("PLAY STATS UNAVAILABLE",mx+800,my+340,1,RED,mx+mw-30);
+                    textRole(languageRussian?"СТАТИСТИКА НЕДОСТУПНА":"PLAY STATS UNAVAILABLE",
+                        mx+800,my+340,desknx::ui::TextRole::Caption,RED,mx+mw-30);
                 } else {
                     char playLabel[48]{};
                     const unsigned long long minutes=
                         static_cast<unsigned long long>(selected.playtimeSeconds/60);
                     if(minutes<60)
-                        std::snprintf(playLabel,sizeof(playLabel),"PLAY TIME  %llu MIN",minutes);
+                        std::snprintf(playLabel,sizeof(playLabel),"%s  %llu %s",
+                            languageRussian?"ВРЕМЯ":"PLAY TIME",minutes,
+                            languageRussian?"МИН":"MIN");
                     else
-                        std::snprintf(playLabel,sizeof(playLabel),"PLAY TIME  %lluH %02lluM",
-                                      minutes/60,minutes%60);
-                    text(playLabel,mx+800,my+384,1,MUTED,mx+mw-30);
+                        std::snprintf(playLabel,sizeof(playLabel),"%s  %llu:%02llu",
+                            languageRussian?"ВРЕМЯ":"PLAY TIME",minutes/60,minutes%60);
+                    textRole(playLabel,mx+800,my+384,
+                        desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 }
                 char launchLabel[48]{};
-                std::snprintf(launchLabel,sizeof(launchLabel),"LAUNCHES  %u",selected.launchCount);
-                text(launchLabel,mx+800,my+406,1,MUTED,mx+mw-30);
+                std::snprintf(launchLabel,sizeof(launchLabel),"%s  %u",
+                    languageRussian?"ЗАПУСКИ":"LAUNCHES",selected.launchCount);
+                textRole(launchLabel,mx+800,my+406,
+                    desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 if(selected.lastPlayed!=0) {
                     const std::time_t stamp=static_cast<std::time_t>(selected.lastPlayed);
                     std::tm local{};char dateLabel[48]{};
@@ -6518,10 +6552,14 @@ void drawScreen() {
                 const size_t slash=fileName.find_last_of('/');
                 const std::string folder=slash==std::string::npos?std::string{}:fileName.substr(0,slash);
                 if(slash!=std::string::npos)fileName=fileName.substr(slash+1);
-                text("FILE",mx+800,my+282,1,MUTED,mx+mw-30);
-                text(fileName,mx+800,my+300,1,WHITE,mx+mw-30);
-                text("FOLDER",mx+800,my+326,1,MUTED,mx+mw-30);
-                text(folder,mx+800,my+344,1,WHITE,mx+mw-30);
+                textRole(languageRussian?"ФАЙЛ":"FILE",mx+800,my+282,
+                    desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
+                textRole(fileName,mx+800,my+298,
+                    desknx::ui::TextRole::Body,WHITE,mx+mw-30);
+                textRole(languageRussian?"ПАПКА":"FOLDER",mx+800,my+326,
+                    desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
+                textRole(folder,mx+800,my+342,
+                    desknx::ui::TextRole::Caption,WHITE,mx+mw-30);
                 const uint64_t bytes=cachedNroFileSize(selected.data);
                 if(bytes>0) {
                     char sizeLabel[48]{};
@@ -6532,8 +6570,12 @@ void drawScreen() {
                     text(sizeLabel,mx+800,my+370,1,MUTED,mx+mw-30);
                 }
             } else {
-                text("SYSTEM WIDGET",mx+800,my+282,1,MUTED,mx+mw-30);
-                text("Adds live information to your desktop.",mx+800,my+302,1,WHITE,mx+mw-30);
+                textRole(languageRussian?"СИСТЕМНЫЙ ВИДЖЕТ":"SYSTEM WIDGET",
+                    mx+800,my+282,desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
+                textRole(languageRussian
+                        ?"Показывает актуальную информацию на рабочем столе."
+                        :"Adds live information to your desktop.",
+                    mx+800,my+302,desknx::ui::TextRole::Body,WHITE,mx+mw-30);
             }
             text(std::to_string(listIndex+1)+" OF "+std::to_string(available.size()),
                  mx+800,my+438,1,MUTED,mx+mw-30);
