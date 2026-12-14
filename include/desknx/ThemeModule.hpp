@@ -14,7 +14,7 @@ enum class ThemeChromeRole : std::uint8_t {
     WorkspaceTitlebar, WorkspaceGrid, EmptyCell, WidgetSurface, LibrarySurface, LibraryHeader, LibraryToolbarChip,
     LibraryListSurface, LibraryDetailSurface, SettingsCategory, SettingsRow,
     SettingsBackButton, ToolsMenuCard, ToolsMenuIconBadge, ToolsMenuBackButton,
-    LauncherBackdrop, DockBackdrop, DockSurface, DockTab
+    LauncherBackdrop, WorkspaceFooter, DockBackdrop, DockSurface, DockTab
 };
 struct ThemeChromeStyle {
     ColorToken fill{0,0,0,0};
