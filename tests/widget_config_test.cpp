@@ -24,8 +24,8 @@ int main() {
     assert(restored.style == 2 && restored.refreshSeconds == 30);
     assert(restored.flags == 1u && restored.itemCount == 6);
 
-    const auto legacy = desknx::widgets::parse(Kind::Battery, "");
-    assert(legacy.refreshSeconds == 15 && legacy.flags == 3u);
+    const auto legacyDefaults = desknx::widgets::parse(Kind::Battery, "");
+    assert(legacyDefaults.refreshSeconds == 15 && legacyDefaults.flags == 3u);
     assert(desknx::model::parseKind("X") == Kind::Unsupported);
     assert(desknx::model::parseKind("P") == Kind::Unsupported);
     assert(desknx::model::parseKind("F") == Kind::Favorites);
