@@ -5862,9 +5862,12 @@ void drawScreen() {
         text("OS",19,47,1,MUTED,50);
     }
     struct HeaderTool { int icon; bool active; const char* label; };
+    // Compact localized labels let the persistent navigation use Body
+    // typography without widening its shared controller/touch hit targets.
     const HeaderTool headerTools[]={
-        {2,false,"GALLERY"},{0,appSettingsMenu,"SETTINGS"},
-        {1,false,"PADS"}
+        {2,false,languageRussian?"АЛЬБОМ":"GALLERY"},
+        {0,appSettingsMenu,languageRussian?"НАСТР.":"SETTINGS"},
+        {1,false,languageRussian?"ПАДЫ":"PADS"}
     };
     using HeaderLayout=desknx::ui::LauncherHeaderLayout;
     for(int i=0;i<HeaderLayout::ToolCount;++i) {
@@ -5890,9 +5893,8 @@ void drawScreen() {
         const Color toolTextColor{toolChrome.primaryText.r,toolChrome.primaryText.g,
                                   toolChrome.primaryText.b,toolChrome.primaryText.a};
         drawSystemIcon(item.icon,x+12,bounds.y+7,24,toolIconColor);
-        const int labelWidth=static_cast<int>(std::string(item.label).size())*6;
-        text(item.label,x+std::max(5,(bounds.width-labelWidth)/2),bounds.y+32,1,
-             toolTextColor,x+bounds.width-4);
+        textCenteredRole(item.label,bounds.x+bounds.width/2,bounds.y+32,
+            desknx::ui::TextRole::Body,toolTextColor,bounds.x+3,bounds.x+bounds.width-3);
     }
     // Compact overflow button keeps the quick tools reachable by touch without
     // restoring a fourth top-level navigation destination.
@@ -5936,7 +5938,8 @@ void drawScreen() {
         :(quickInternetAvailable
             ?(quickInternetConnected?"INTERNET":"NO INTERNET")
             :(quickWifiAvailable?(quickWifiEnabled?"WI-FI ON":"WI-FI OFF"):"NETWORK N/A"));
-    text(headerNetwork,clockBadge.x+215,clockBadge.y+19,1,
+    textRole(headerNetwork,clockBadge.x+215,clockBadge.y+15,
+        desknx::ui::TextRole::Body,
         !headerNetworkFresh?MUTED:(quickInternetConnected?GREEN:BLUE),
         clockBadge.x+clockBadge.width-8);
 
@@ -6029,8 +6032,9 @@ void drawScreen() {
     const bool show=statusUntil==0||SDL_GetTicks()<statusUntil;
     roundRect(footer.statusIndicator.x,footer.statusIndicator.y,
         footer.statusIndicator.width,footer.statusIndicator.height,4,show?BLUE:GREEN);
-    text(show?statusText:(editing?"ARRANGE MODE  /  EMPTY CELLS STAY EMPTY":"READY"),
-        footer.statusLabel.x,footer.statusLabel.y,1,show?Color{255,255,255,255}:MUTED,
+    textRole(show?statusText:(editing?"ARRANGE MODE  /  EMPTY CELLS STAY EMPTY":"READY"),
+        footer.statusLabel.x,footer.statusLabel.y,
+        desknx::ui::TextRole::Body,show?Color{255,255,255,255}:MUTED,
         footer.statusLabel.x+footer.statusLabel.width);
     if(!dragging) {
         const char* globalHints=languageRussian
