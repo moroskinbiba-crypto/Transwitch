@@ -2,7 +2,7 @@
 
 **Operational journal and mandatory agent update protocol:** [docs/DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)  
 **Working integration line:** `main → UX Stages 1–8 → Stages 9–11 → widget Wave A → font stability → design system → theme modules`  
-**Current code integration head:** PR #100 (corrective follow-up stacked on PR #98; keep #88 → #89 → #90 → #96 → #97 → #98 → #100 intact).  
+**Current code integration head:** PR #100 (corrective follow-up stacked on PR #98; keep #86 → #87 → #88 → #89 → #90 → #96 → #97 → #98 → #100 intact).  
 **Documentation reconciliation:** PR #101 updates this plan, the development journal and the canonical product specification; it does not change runtime code.  
 **Safety rule:** keep `main` unchanged until the stacked release candidate passes exact-head CI, code review and the hardware acceptance gates below. Never merge historical stage branches merely because their names look sequential.
 
