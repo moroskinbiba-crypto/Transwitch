@@ -99,7 +99,7 @@
 | #100 | Fix exact-head widget config test and SDL atomic const errors | `fix/font-loader-target-build-20261214` / `686b40794273702d44f0836227ae45552f9a685d` | PR #98 branch (`50fd70cba32e6fa4b890c34744ea11339d0dc988`) | open, draft; exact-head checks tracked separately |
 | #101 | Release plan and canonical specification reconciliation | `docs/release-state-reconciliation-20261214` / `16669140864ee10a6d063de90b1ed6d5d371e61f` | PR #100 branch | closed, superseded; stale ancestry omitted #100 follow-up fixes |
 | #102 | Frontend overhaul first attempt | `frontend/overhaul-foundation-20261214` / `05fb4f439ad998c55eb938224be1254b4900540d` | PR #101 branch | closed, superseded after exact-head CI exposed stale inherited test fixture |
-| #103 | Frontend Overhaul: font reliability and screen-by-screen visual redesign | `frontend/overhaul-20261214` / source `a122612b8d1c5459a8d7e65f5bee420c74e388d0`; theme module/test commits `8b7a6b1f`, `f595ab91`, `61c3834e`, `826d25ba`; audit docs `df96e0d7`, `ca5a8c49` | `fix/font-loader-target-build-20261214` (PR #100 head) | open, draft; exact-head runs are being created/queued (see §1.8)
+| #103 | Frontend Overhaul: font reliability and screen-by-screen visual redesign | `frontend/overhaul-20261214` / source `a942a274c15e30b3e1a46efea819f0a7fd75bfab`; theme module/test commits `8b7a6b1f`, `f595ab91`, `61c3834e`, `826d25ba`; audit docs `df96e0d7`, `b2b03c02` | `fix/font-loader-target-build-20261214` (PR #100 head) | open, draft; latest text-only follow-up awaits its own exact-head workflows
 
 Основная корректная интеграционная цепочка: **PR #86 → PR #87 → PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100 → PR #103**. PR #101/#102 были superseded после обнаружения diverged ancestry: PR #101 head не содержал два follow-up commits PR #100, хотя его base указывал на PR #100. PR #86 — корень этой stacked release chain, а PR #87–#100 наследуют его Network/Controller widget Wave A; отдельно cherry-pick/merge PR #86 не требуется. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
 
@@ -162,13 +162,32 @@ PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988`, base PR #97 exact 
 
 После этого выполнены source commit `9df545855b4c01e7301a97f1260c803b34d6eee7` и audit-doc commit `8e537cceab976efb4266cf4148da0a1b53fbba4f`. Результаты CI с `ab27fca` на эти commits не переносятся. Новый exact-head CI требуется проверить после journal update ниже; PR #103 остаётся open/Draft, base не менялся. Физический Switch test не выполнялся.
 
-## 1.8. CI на current PR #103 tip before this journal update
+## 1.8. CI на Frontend Overhaul — exact-head checkpoint
 
-Exact branch tip before this journal-only commit: `ca5a8c4978ba1af37a514cb80c388f3f66ea9527`. Functional source HEAD: `a122612b8d1c5459a8d7e65f5bee420c74e388d0`. It includes the full theme-owned WorkspaceFooter role and the final follow-up that replaces the temporary hard-coded resume warning color with the active DesignSystem warning token.
+For docs/source tip `149074e5c9b403bd84368f49c2c71e81eb3c5bd1` (functional source `a122612b8d1c5459a8d7e65f5bee420c74e388d0)), the following results were observed:
+- Push native NRO `49302175186`: **SUCCESS**.
+- PR native NRO `49302188829`: **SUCCESS**.
+- Push DeskNX `49302175264`: host test stages, including independent theme module contracts, were SUCCESS; native standalone and HOME applet stages were still in progress at the last job snapshot.
+- PR DeskNX `49302188836`: host test stages, including independent theme module contracts, were SUCCESS; native standalone and HOME applet stages were still in progress.
+- Push experimental HOME `49302175304` and PR experimental HOME `49302188815`: host test suites, including theme module and visual policy tests, were SUCCESS; compatible libnx / target builds were still in progress.
+- No failed steps were observed in the six runs at that snapshot.
 
-For the superseded docs/source tip `03387376...`, push runs were queued/in progress and PR runs were queued; those results do not validate the current code. On exact tip `ca5a8c...`, the Actions lookup currently returned only push Native NRO run `49302084274` — QUEUED; no PR runs or other workflow runs were returned yet. Do not infer success or failure for runs that have not appeared. Poll exact SHA again after the journal commit. Earlier exact-head `ab27fca...` six runs were SUCCESS, but do not use them as evidence for current changes. No physical Switch test performed.
+The current source was then refined in `a942a274c15e30b3e1a46efea819f0a7fd75bfab` to abbreviate Russian actions in the narrow hint chips and avoid clipping; docs follow-up `b2b03c02fc4e7c3b34f5e4b0de0569fe2e6fff93` records it. On `b2b03c...`, Actions lookup had not yet returned current-tip runs. Therefore the above SUCCESS statuses validate the previous functional source, not the latest shortened-label change. PR #103 remains open/Draft and base unchanged. No physical Switch test performed.
 
 # 2. ПОСЛЕДНИЕ ПРАВКИ — ПОДРОБНО
+
+### 2026-12-14 — Home footer: label width and theme contrast polish
+
+- PR / branch: PR #103 / `frontend/overhaul-20261214`, OPEN/DRAFT; base PR #100 unchanged.
+- Previous functional source HEAD: `a122612b8d1c5459a8d7e65f5bee420c74e388d0`.
+- New functional source HEAD: `a942a274c15e30b3e1a46efea819f0a7fd75bfab`.
+- Changed: Russian action labels in 140/120 px hint chips are shortened (`ОТКР.`, `ДОБ.`, `ПРАВ.`, `ПОЗ.`, `ДВИГ.`, `БРОС.`, etc.) so Body typography remains within the existing text bounds. Remove action copy is shortened to `УДАЛИТЬ`; English copy retained. No geometry or action mapping changed.
+- Audit: `docs/FRONTEND_SCREEN_AUDIT.md` source checkpoint is `adddc803915dc9463f26e9287c6400731759d58e`, commit `b2b03c02fc4e7c3b34f5e4b0de0569fe2e6fff93`.
+- Tests: no new pure string-width test yet; the target's existing screenshot/rendered-frame path and physical 1280×720 capture remain required.
+- Prior CI checkpoint on `149074e5...`: push + PR native NRO both SUCCESS; all host test stages in DeskNX/HOME suites including theme module contracts SUCCESS; standalone/HOME target builds were still in progress without failures. Latest source commit `a942a274...` has not yet been validated by its own Actions runs.
+- Completed: footer actions have theme-aware contrast and safer compact Russian copy; controls stay within fixed touch bounds.
+- Not done: actual screenshot clipping review, full Home workspace/dock redesign, font lifecycle failure matrix and physical Switch test.
+- Next: query exact-head workflows on the latest source; then continue Home workspace tiles and dock as the next coherent visual slice.
 
 ### 2026-12-14 — Home footer: semantic warning color correction
 
@@ -611,7 +630,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 ## P0-D. Frontend Overhaul / font reliability
 
-**Статус:** продолжается в PR #103. Font glyph/package hardening и multi-screen typography pass есть; Home footer переведён на theme-owned visual chrome and contrast-aware text. Full screen redesign, complete font lifecycle and hardware acceptance remain open.
+**Статус:** продолжается в PR #103. Home footer now uses theme-owned shell and contrast tokens; compact RU action labels avoid obvious width overruns, pending visual proof.
 
 1. Runtime package содержит полный `switch/DeskNX/media`, а не только DeskNX.nro; Google Fonts pinned to immutable revision; SFNT/cmap/Russian glyph validation запускается на packaging.
 2. Glyph fallback проверяет UTF-8 codepoints перед растеризацией; missing / malformed / non-BMP glyphs переходят на deterministic bitmap fallback, misses memoized. Custom font candidate допускается только после Latin/RU probe including Ё; last-known-good face не заменяется до успешной проверки.
