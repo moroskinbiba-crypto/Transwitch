@@ -4,13 +4,12 @@
 
 ## 0. Инвентаризация и обязательные ограничения
 
-Текущая model::Kind / WidgetConfig содержит 10 существующих типов: Clock, Battery, System, Recent, Storage, Calendar, Nextendo, Favorites, GameLibrary, QuickSettings. Модель поддерживает размеры 1×1, 2×1, 3×1, 2×2, 3×2, 2×3.
+Текущая model::Kind / WidgetConfig содержит 9 действующих базовых типов: Clock, Battery, System, Recent, Storage, Calendar, Favorites, GameLibrary, QuickSettings. Целевой каталог содержит 20 типов: 9 базовых и 11 предлагаемых. Модель поддерживает размеры 1×1, 2×1, 3×1, 2×2, 3×2, 2×3.
 
 Наличие enum/config не означает, что весь виджет реализован. В исходниках есть важные ограничения:
 - WidgetFactory содержит mock Battery с фиксированными 75% и mock Recent Game. Это prototype; mock запрещено показывать в production.
 - AtmosphereVersion decoder и Joy-Con coarse battery helper существуют; это не доказывает полноценный telemetry provider.
 - Storage statvfs telemetry существует, но это не доказывает безопасный SD hotplug lifecycle всех workers.
-- Nextendo presence feed существует; friends feed не подключён и требует OAuth scope friends.
 - QuickSettingsState описывает музыку, яркость, BGM/SFX, airplane, Wi-Fi и power actions, но наличие state machine не доказывает наличие системного adapter для каждого control.
 - Candidate хранит playtime/lastPlayed/launchCount; это не доказывает полноценную персистентную историю Recent.
 - Calendar/Favorites/GameLibrary имеют model/config; production persistence, actions и все размеры требуют отдельной проверки.
@@ -141,27 +140,7 @@
 
 **Приёмка:** leap years, month/year rollover, русская локаль, длинная заметка, failed write, reopen, wake.
 
-## 7. Nextendo — онлайн-активность
-
-**Назначение:** aggregate online count и активные игры Nextendo. Friends — отдельный будущий тип.
-
-**Источники:** NextendoPlayers presence feed; отдельные feed status, total online, per-title counts, updatedAt, compatibility metadata. Friends feed не подключён без OAuth friends scope. Polling coalesced/bounded/backoff, не при focus.
-
-**Размеры**
-- **1×1:** Total online крупно + status/age; без top game.
-- **2×1:** Total online слева; Active games + лидирующая игра справа.
-- **3×1:** Total online / Active games / Top game + count.
-- **2×2:** Total + Active сверху; две самые активные игры снизу.
-- **3×2:** header total/active/age; top 4–6 игр с artwork/title/count.
-- **2×3:** Total/status; рейтинг до шести игр; Updated age + Retry.
-
-**Состояния:** COLD/LOADING skeleton, не 0; READY — ноль только после успешного ответа; REFRESHING сохраняет данные; STALE cache + age; PARTIAL counts есть, metadata нет; EMPTY — успешный feed без игроков; OFFLINE banner + stale cache; UNAVAILABLE endpoint unsupported; SETUP_REQUIRED только при реальной конфигурации; ERROR parse/API error + stale cache.
-
-**Действия:** A activity details; Refresh PENDING/CONFIRMED/TIMEOUT. Hidden workspace — slow cadence.
-
-**Приёмка:** zero/empty/error, offline, timeout, malformed payload, duplicate IDs, unknown title, 30s minimum refresh, shutdown.
-
-## 8. Favorites — избранное
+## 7. Favorites — избранное
 
 **Назначение:** быстрый пользовательский доступ к закреплённым Game/Homebrew. Порядок задаёт пользователь.
 
@@ -181,7 +160,7 @@
 
 **Приёмка:** 0/1/6/100 entries, duplicates, reorder, uninstall/reinstall, moved NRO, write fail, migration.
 
-## 9. Game Library — сводка библиотеки
+## 8. Game Library — сводка библиотеки
 
 **Назначение:** counts Games/Homebrew, последние записи, переход в полный каталог. Не мини-копия Library UI.
 
@@ -201,7 +180,7 @@
 
 **Приёмка:** Games/Homebrew separation, system tools excluded, partial/truncated scan, zero results, uninstall, hidden workspace.
 
-## 10. Quick Settings — быстрые настройки
+## 9. Quick Settings — быстрые настройки
 
 **Назначение:** быстрый доступ к реально работающим настройкам DeskNX/Horizon. Наличие поля в QuickSettingsState не подтверждает системный adapter.
 
@@ -225,27 +204,27 @@
 
 Все новые типы — предложения. До добавления enum/tiles требуется provider/API audit. Не реализовывать на mock values.
 
-## 11. Network Status — состояние сети (P0)
+## 10. Network Status — состояние сети (P0)
 
-**Назначение:** раздельно показывать Wi-Fi link, интернет-доступ и доступность Nextendo endpoint. Wi-Fi не гарантирует интернет.
+**Назначение:** раздельно показывать Wi-Fi link и интернет-доступ. Наличие Wi-Fi не гарантирует интернет.
 
-**Источники:** Horizon network API; async bounded reachability probe; Nextendo health из существующего provider snapshot, без дублирующего запроса. SSID скрыт по умолчанию; IP/MAC только в Diagnostics по запросу.
+**Источники:** только локальные Horizon network APIs и общий SystemTelemetry snapshot. Не создавать внешний presence/health service. SSID скрыт по умолчанию; IP/MAC только в Diagnostics по запросу.
 
 **Размеры**
 - **1×1:** Wi-Fi icon + Подключено / Нет сети / Проверка.
 - **2×1:** Wi-Fi link слева; Internet state справа.
-- **3×1:** Wi-Fi / Internet / Nextendo endpoint.
+- **3×1:** Wi-Fi / Internet / тип подключения, если подтверждён.
 - **2×2:** крупный Wi-Fi status + optional SSID сверху; Internet, gateway/DNS check, last check снизу.
-- **3×2:** header link+internet; строки Wi-Fi, Internet, Nextendo; footer age + Retry.
-- **2×3:** Connection, optional SSID, Internet, Nextendo, last check вертикально.
+- **3×2:** header link+internet; строки Wi-Fi, Internet, тип подключения; footer snapshot age + Retry.
+- **2×3:** Connection, optional SSID, Internet, last check вертикально.
 
-**Состояния:** COLD/LOADING «Проверка сети»; READY — link/internet/service независимы; REFRESHING сохраняет snapshot; STALE age каждого результата; PARTIAL Wi-Fi known, probe failed или endpoint not checked; OFFLINE — точная причина Wi-Fi disconnected/no internet; UNAVAILABLE network API; ERROR probe error distinct from offline. EMPTY/SETUP_REQUIRED неприменимы.
+**Состояния:** COLD/LOADING «Проверка сети»; READY — Wi-Fi link и internet status доступны; REFRESHING сохраняет предыдущий snapshot; STALE показывает возраст данных; PARTIAL — известен link, но часть метрик недоступна; OFFLINE — только подтверждённые Wi-Fi disconnected или no internet; UNAVAILABLE network API; ERROR отличается от OFFLINE. EMPTY/SETUP_REQUIRED неприменимы.
 
 **Действия:** A Diagnostics; Retry PENDING; SSID visibility setting. Hidden workspace не инициирует probe.
 
 **Приёмка:** airplane, Wi-Fi off, associated/no internet, captive portal, DNS failure, endpoint timeout, wake, privacy logs.
 
-## 12. Controller Status — контроллеры (P1)
+## 11. Controller Status — контроллеры (P1)
 
 **Назначение:** подключённые контроллеры, тип, player slot и coarse battery. Использовать общий Battery provider, не дублировать HID polling.
 
@@ -265,7 +244,7 @@
 
 **Приёмка:** handheld, docked, split Joy-Con, Pro Controller, detach/reconnect, HID unavailable, battery reuse, wake.
 
-## 13. Playtime — игровая статистика (P1)
+## 12. Playtime — игровая статистика (P1)
 
 **Назначение:** playtime, launches, last played; различать официальную PDM статистику и локальную DeskNX launch history.
 
@@ -285,7 +264,7 @@
 
 **Приёмка:** PDM unavailable, zero playtime, large hours, timezone, uninstalled title, Homebrew local-only, no double count, rate limit.
 
-## 14. Notes — быстрые заметки (P1)
+## 13. Notes — быстрые заметки (P1)
 
 **Назначение:** общий список заметок без обязательной даты. Calendar остаётся календарём заметок по датам.
 
@@ -305,7 +284,7 @@
 
 **Приёмка:** interrupted atomic save, full SD, long Cyrillic, emoji, duplicate titles, index unavailable, draft recovery, Calendar migration.
 
-## 15. Profile — активный пользователь (P1)
+## 14. Profile — активный пользователь (P1)
 
 **Назначение:** показывать активный профиль и объяснять, какой профиль будет использован при запуске. Не раскрывать UID.
 
@@ -325,7 +304,7 @@
 
 **Приёмка:** standalone vs HOME, applet return, unavailable account service, missing avatar, Cyrillic name, StartupUserAccount=None, no UID in UI/log.
 
-## 16. Screenshot Gallery — скриншоты (P2)
+## 15. Screenshot Gallery — скриншоты (P2)
 
 **Назначение:** последние screenshots и переход в Album. Не обещать видео thumbnails/MP4.
 
@@ -345,7 +324,7 @@
 
 **Приёмка:** Album applet return/focus restore, large gallery, corrupt image, unsupported format, missing SD, memory cap, no synchronous decode.
 
-## 17. Downloads & Transfers — передачи файлов (P2)
+## 16. Downloads & Transfers — передачи файлов (P2)
 
 **Назначение:** реальные DeskNX операции: downloads, artwork fetch, import/export/cache jobs. Не притворяться системным download manager.
 
@@ -365,7 +344,7 @@
 
 **Приёмка:** cancellation race, unknown total, completion while focused, network loss, shutdown, duplicate task, queue saturation. Только после central task API.
 
-## 18. Update Center — обновления (P2)
+## 17. Update Center — обновления (P2)
 
 **Назначение:** DeskNX release info и verified metadata. Не устанавливать firmware, NSP или системные обновления.
 
@@ -385,11 +364,11 @@
 
 **Приёмка:** invalid signature/hash, rollback, offline cache, prerelease, no release, HOS warning. No firmware operation.
 
-## 19. Friends — друзья онлайн (P2, OAuth gate)
+## 18. Friends — друзья онлайн (P2, OAuth gate)
 
-**Назначение:** friends online and game; отдельно от Nextendo total online.
+**Назначение:** показывать присутствие друзей только при наличии отдельного поддерживаемого provider и явного согласия пользователя. Сейчас функция не входит в активный runtime.
 
-**Источники:** Nextendo OAuth + explicit friends scope and consent. No friend data without opt-in. Token secure storage; never widget config/log. Privacy: hide names/show online only/revoke.
+**Источники:** provider и permission contract пока отсутствуют. Не добавлять mock-данные, scraping или сетевые зависимости без отдельного ADR и consent/ревокации.
 
 **Размеры**
 - **1×1:** friends online count; without scope — lock + Connect.
@@ -405,7 +384,7 @@
 
 **Приёмка:** official API/scope audit, token threat model, consent/revoke, no token logs, empty/unavailable, expired token. Не начинать без официального endpoint.
 
-## 20. Music — локальный аудиоплеер (P2)
+## 19. Music — локальный аудиоплеер (P2)
 
 **Назначение:** управлять локальным DeskNX player, если production audio engine существует. Не заявлять Spotify/streaming.
 
@@ -425,9 +404,9 @@
 
 **Приёмка:** audio lifecycle, wake, corrupt file, empty playlist, long Cyrillic metadata, rapid transport, volume bounds. Только после backend audit.
 
-## 21. System Alerts — системные события (P3)
+## 20. System Alerts — системные события (P3)
 
-**Назначение:** события DeskNX: scan failure, SD unavailable, Nextendo offline, cache/task errors. Не подменять Horizon notification center.
+**Назначение:** события DeskNX: scan failure, SD unavailable, cache/task errors. Не подменять Horizon notification center.
 
 **Источники:** unified event bus: severity, source, timestamp, dedupe key, expiry, action route. Bounded history, no secrets/paths. Event-driven.
 
@@ -439,7 +418,7 @@
 - **3×2:** до четырёх alerts with severity/source/action.
 - **2×3:** vertical list до шести events, severity/time/source.
 
-**Состояния:** COLD/LOADING event bus initializing; READY current alerts; REFRESHING неприменимо; STALE historical age, old event не означает active condition; PARTIAL некоторые sources disabled; EMPTY no active/unread = healthy; OFFLINE Nextendo event, widget local; UNAVAILABLE event bus; SETUP_REQUIRED category selection; ERROR persistence failure, live event stays in memory.
+**Состояния:** COLD/LOADING event bus initializing; READY current alerts; REFRESHING неприменимо; STALE historical age, old event не означает active condition; PARTIAL некоторые sources disabled; EMPTY no active/unread = healthy; UNAVAILABLE event bus; SETUP_REQUIRED category selection; ERROR persistence failure, live event stays in memory.
 
 **Действия:** mark read/open source; dismiss != resolve; clear all confirmation. Edit Mode blocks actions.
 
@@ -447,7 +426,7 @@
 
 # ЧАСТЬ III. ЕДИНЫЕ ТРЕБОВАНИЯ
 
-## 22. Матрица применимости состояний
+## 21. Матрица применимости состояний
 
 | Виджет | Empty | Offline | Partial | Setup required | Unavailable source |
 |---|---|---|---|---|---|
@@ -457,7 +436,6 @@
 | Recent | Да | Нет | missing title | Нет | history store |
 | Storage | Нет | Нет | free/total | Нет | SD/statvfs |
 | Calendar | note only | Нет | notes store | Нет | notes storage |
-| Nextendo | Да | Да | title metadata | возможно | endpoint |
 | Favorites | Да | Нет | missing entries | Нет | favorites store |
 | GameLibrary | Да | Нет | NS/NRO | возможно | catalogue |
 | QuickSettings | Нет | internet only | per control | возможно | adapter |
@@ -471,9 +449,9 @@
 | Update Center | Up-to-date=READY | Да | changelog | channel | release endpoint |
 | Friends | Да | Да | metadata | OAuth scope | friends API |
 | Music | Да | source-specific | metadata | playlist | audio engine |
-| Alerts | Да | Nextendo event | sources | categories | event bus |
+| Alerts | Да | source event | sources | categories | event bus |
 
-## 23. Правила компоновки и интеракции
+## 22. Правила компоновки и интеракции
 - 1×1: ровно один primary answer и максимум одна подпись.
 - 2×1: primary + один secondary block.
 - 3×1: максимум три читаемых блока.
@@ -488,7 +466,7 @@
 - Edit Mode принадлежит workspace editor: mini-app actions disabled.
 - Touch/controller ownership использует общую arbitration logic.
 
-## 24. Config и совместимость
+## 23. Config и совместимость
 Текущий WidgetConfig W1 хранит style/refresh/flags/itemCount. Перед расширением:
 1. Старые W1 строки продолжают читаться.
 2. Ввести W2 или keyed versioned extension.
@@ -498,7 +476,7 @@
 6. Миграция W1→W2 идемпотентна и покрыта тестами.
 7. Unknown widget type сохраняется через Unsupported/unknownTypeCode.
 
-## 25. Visual fixtures и тесты
+## 24. Visual fixtures и тесты
 Для каждого shipped Widget × Size создать 6 fixtures. Для каждого применимого размера — READY, LOADING, STALE, PARTIAL, EMPTY, OFFLINE, UNAVAILABLE, SETUP_REQUIRED, ERROR, FOCUSED, EDIT_SELECTED, DRAGGING, RESIZING, PENDING, REJECTED, TIMEOUT. Универсальный placeholder не заменяет видоспецифичный state.
 
 Проверить 0/1/9/99/100/999/9999, большие GB, unknown total, длинные русские title/names/months/notes, единицы, unknown sensor, duplicate IDs, missing metadata/artwork, timestamp 0/future/timezone, empty successful collection и truncated list.
@@ -507,7 +485,7 @@
 
 Аппаратно: handheld/docked, sleep/wake, Joy-Con detach/attach, Pro Controller, SD unmount/reinsert, network off/on, system applet return, long session, low memory. CI не является hardware pass.
 
-## 26. План реализации
+## 25. План реализации
 **Wave A — audit десяти существующих:** найти production render/provider/config/actions; статус implemented/partial/mock/unavailable/not tested; изолировать WidgetFactory mocks; проверить реальные шесть layouts.
 
 **Wave B — общий snapshot/state renderer:** WidgetSnapshot/Availability, общие Status/Empty/Error/Retry components; миграция по одному типу, не big-bang; fixtures, русская локаль, обе темы.
@@ -518,5 +496,5 @@
 
 **Release gate:** подтверждённые источники; ноль mock values в production; все шесть размеров и применимые состояния проверены; действия подтверждаются источником; draw без I/O; W1 migration; CI green; hardware tests отмечены PASS/FAIL/NOT TESTED.
 
-## 27. Архитектурное решение
+## 26. Архитектурное решение
 Сначала довести десять существующих типов до надёжного контракта. Затем добавить пять локально реализуемых/подтверждаемых типов первой волны. Friends, Music и Transfers зависят от API/подсистем, которые нельзя объявлять готовыми только на основании UI state/mock model. Не добавлять все новые типы одним большим релизом.
