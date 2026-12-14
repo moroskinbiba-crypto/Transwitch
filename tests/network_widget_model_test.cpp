@@ -16,11 +16,16 @@ int main() {
     assert(typeCode(Kind::Recent) == "R");
     assert(typeCode(Kind::Storage) == "V");
     assert(typeCode(Kind::Calendar) == "A");
-    assert(typeCode(Kind::Nextendo) == "X");
+    // Retired type codes remain inert so legacy layouts survive migration.
+    assert(parseKind("X") == Kind::Unsupported);
+    assert(parseKind("P") == Kind::Unsupported);
+    desknx::model::Tile legacyX{};
+    legacyX.kind = Kind::Unsupported;
+    legacyX.unknownTypeCode = "X";
+    assert(typeCode(legacyX) == "X");
     assert(typeCode(Kind::Favorites) == "F");
     assert(typeCode(Kind::GameLibrary) == "L");
     assert(typeCode(Kind::QuickSettings) == "Q");
-    assert(parseKind("P") == Kind::Nextendo); // legacy alias remains valid
     assert(typeCode(Kind::NetworkStatus) == "W");
     assert(parseKind("W") == Kind::NetworkStatus);
 
