@@ -40,13 +40,11 @@ jobs:
 
       - name: Verify pinned Switch toolchain packages
         run: |
-          dkp-pacman -Q libnx switch-libsodium switch-curl switch-sdl2 switch-sdl2_image switch-sdl2_ttf
-          test -s /opt/devkitpro/portlibs/switch/lib/libsodium.a
+          dkp-pacman -Q libnx switch-curl switch-sdl2 switch-sdl2_image switch-sdl2_ttf
 
       - name: Verify Switch network dependencies
         run: |
           test -s /opt/devkitpro/portlibs/switch/lib/libcurl.a
-          test -s /opt/devkitpro/portlibs/switch/lib/libsodium.a
 
       - name: Validate shell scripts
         run: bash -n scripts/install-system.sh scripts/uninstall-system.sh scripts/package-runtime-assets.sh scripts/write-build-manifest.sh scripts/write-package-checksums.sh scripts/install-host-build-deps.sh tests/test-recovery.sh tests/test-build-provenance.sh
@@ -130,7 +128,7 @@ jobs:
           /tmp/desknx-font-validation-test
 
       - name: Install host test dependencies from an immutable Debian snapshot
-        run: bash scripts/install-host-build-deps.sh zlib1g-dev libcurl4-openssl-dev libsodium-dev pkg-config libsdl2-dev
+        run: bash scripts/install-host-build-deps.sh zlib1g-dev libcurl4-openssl-dev pkg-config libsdl2-dev
 
       - name: Test SDL pixel output from the shared tile renderer
         run: |
@@ -267,7 +265,7 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/workspace_navigation_layout_test.cpp -o /tmp/desknx-workspace-navigation-test
           /tmp/desknx-workspace-navigation-test
 
-      - name: Test Media Picker, Nextendo and SteamGridDB modal geometry
+      - name: Test Media Picker and SteamGridDB modal geometry
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/modal_picker_layout_test.cpp -o /tmp/desknx-modal-picker-layout-test
           /tmp/desknx-modal-picker-layout-test
@@ -303,11 +301,6 @@ jobs:
           /tmp/desknx-steamgriddb-client-test
           c++ -std=c++17 -Wall -Wextra -Werror -pthread -Iinclude -Isource tests/steamgriddb_cache_test.cpp source/SteamGridDbCache.cpp -o /tmp/desknx-steamgriddb-cache-test
           /tmp/desknx-steamgriddb-cache-test
-
-      - name: Test signed Nextendo game catalog verification
-        run: |
-          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/nextendo_game_catalog_test.cpp source/NextendoGameCatalog.cpp $(pkg-config --cflags --libs libsodium libcurl) -o /tmp/desknx-nextendo-game-catalog-test
-          /tmp/desknx-nextendo-game-catalog-test
 
       - name: Test IPC protocol validation boundaries
         run: |
@@ -353,11 +346,6 @@ jobs:
 
       - name: Test install and recovery logic on a temporary fake SD card
         run: bash tests/test-recovery.sh
-
-      - name: Test Nextendo presence snapshot and expiry rules
-        run: |
-          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/nextendo_players_test.cpp -o /tmp/desknx-nextendo-test
-          /tmp/desknx-nextendo-test
 
       - name: Test hold-to-drag and page-swipe gestures
         run: |
