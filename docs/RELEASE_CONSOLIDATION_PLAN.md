@@ -14,6 +14,10 @@
 - Stage 2A and Stage 3A/3B helpers are present in the unified baseline and their host tests run in the current CI. Their roadmap is still open: production backend state ownership, runtime SD lifecycle, complete data-domain migrations and hardware validation are not proven by those helper tests.
 - All changes must be additive, migration-safe and bounded. Persisted enum/type IDs and existing file formats must remain compatible. Any migration must validate into a separate buffer, retain the original, and publish atomically.
 
+## 1.1. Canonical product specification
+
+`docs/GLOBAL_PRODUCT_TECHNICAL_UI_UX_SPEC.md` is the single normative product/backend/UI-UX target document carried by PR #99. It consolidates the strongest requirements from the overlapping draft specifications #91, #92 and #93 and explicitly distinguishes the release-candidate state from `main`. PRs #91 and #92 are superseded; PR #93's specification is incorporated here. Do not merge the three competing drafts independently or maintain parallel widget counts. Historical audits and widget catalogues remain supporting material only when they do not conflict with the canonical specification.
+
 ## 2. Phase A — restore a green, reproducible candidate
 
 1. Verify exact PR #98 HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` and the corrective PR #100 checks; verify PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` and PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` remain unchanged.
