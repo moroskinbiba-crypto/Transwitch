@@ -2,7 +2,7 @@
 
 **Audit date:** 2026-12-14  
 **Repository:** moroskinbiba-crypto/Transwitch  
-**Audited source checkpoint:** `source/main.cpp` blob `5cb472ac1ef6b3491e78db960af9e5cbc033deb1`  
+**Audited source checkpoint:** `source/main.cpp` blob `757aa93bfe84483667067ccc9a4761d95fe62ce5`  
 **Status:** initial source map; not a visual acceptance report. No claim is made that these screens look good or that the migration is complete.
 
 ## 1. Main finding
@@ -117,7 +117,7 @@ The Home footer now uses the same fixed `WorkspaceFooterLayout` rectangles and e
 - Normal, resume, arrange and drag states now have RU/EN action labels. The active action set follows the selected tile and existing mode state.
 - Primary action text uses the semantic Body role; physical button names remain compact Caption badges so users can scan the actual controller mapping.
 - Tile size, remove-tile and widget-settings controls use the same label/key hierarchy. Their existing 44 px hit targets and coordinates are unchanged.
-- Footer shell now uses the semantic `WorkspaceFooter` role: Win98 is an opaque raised gray panel with dark text, SOCOMA is an elevated tinted-glass panel with a top accent rail. Primary/secondary/accent text colors come from the active theme contract.
+- Footer shell now uses the semantic `WorkspaceFooter` role: Win98 is an opaque raised gray panel with dark text, SOCOMA is an elevated tinted-glass panel with a top accent rail. Primary/secondary/accent text colors come from the active theme contract. The resume warning label also reads its foreground from the active theme's semantic warning token instead of using a hard-coded color.
 - The change is paint-only: no new I/O, data queries, allocations or texture creation were introduced in the render traversal.
 
 This is a focused readability/theme slice, not final Home acceptance. The surrounding Home composition, per-theme captures and physical Switch verification remain open.
