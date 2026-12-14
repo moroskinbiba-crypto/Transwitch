@@ -1,3 +1,5 @@
+> **ARCHIVED (2026-12-14):** Nextendo popular-games overlay described in this stage was retired and removed from source, tests, and CI in PR #96. This document is kept only as historical design/implementation context; the feature is not part of DeskNX.
+
 # UX Stage 8 — Media Picker, Nextendo and SteamGridDB
 
 ## Scope
