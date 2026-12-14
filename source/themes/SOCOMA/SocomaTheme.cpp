@@ -137,6 +137,11 @@ ThemeChromeStyle chrome(ThemeChromeRole role,int variant,bool active,ColorToken 
   s.radius=10;s.material=SurfaceMaterial::Glass;s.drawSurface=true;break;
  case ThemeChromeRole::LauncherBackdrop:
   s.fullBleed=true;break;
+ case ThemeChromeRole::WorkspaceFooter:
+  s.fill={10,20,31,190};s.edge={110,170,194,88};
+  s.radius=14;s.material=SurfaceMaterial::ElevatedGlass;s.drawSurface=true;
+  s.accentLine=true;s.accentLinePlacement=ThemeAccentLinePlacement::Top;
+  s.accentLineInset=16;s.accentLineHeight=2;s.accent.a=142;break;
  case ThemeChromeRole::DockBackdrop:
   break;
  case ThemeChromeRole::DockSurface:
