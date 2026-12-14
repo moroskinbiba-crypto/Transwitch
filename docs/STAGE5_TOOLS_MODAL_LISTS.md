@@ -1,3 +1,5 @@
+> **HISTORICAL UX STAGE:** This snapshot predates removal of the Nextendo surface. Any Nextendo dialog/list mentions below describe an obsolete implementation and are not current UI requirements. Current modal contracts live in the global UX spec and current source.
+
 # UX Stage 5 — Tools navigation and modal list parity
 
 ## Scope
