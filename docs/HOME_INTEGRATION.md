@@ -11,10 +11,10 @@ The standard CI builds the standalone NRO and the library applet. A separate wor
 
 ## Build-path clarification
 
-The standalone NRO and the HOME library applet use different UI implementations:
+The standalone NRO and HOME library applet use the same production native C++/SDL2 UI implementation:
 
-- `src-switch/main.cpp` is the standalone NRO WebKit host. The web UI is built from `src/App.tsx` and packaged in RomFS.
-- `source/main.cpp` is the production native HOME UI. It owns MenuReady, heartbeat, backend IPC, title/NRO launch, controller and touch input, catalogue refresh, appearance settings, workspace layout, and diagnostics.
+- `source/main.cpp` is the production UI entry point used by the standalone NRO and the HOME library applet. It owns rendering, controller/touch input, catalogue refresh, appearance settings, workspace layout and diagnostics; in HOME mode it also owns the versioned menu IPC client and heartbeat.
+- `Makefile.switch` builds the standalone NRO directly from the native source tree. No WebKit host, HTML bundle, React runtime, browser applet or website RomFS is part of this target.
 - `projects/DeskNXMenu/source/main.cpp` is a simplified prototype entry point and is intentionally excluded from the release HOME applet.
 - The remaining `source/*.cpp` and `projects/DeskNXMenu/source/*.cpp` files provide supporting modules. `projects/DeskNXMenu/Makefile` puts `../../source` first in VPATH so its production `main.cpp` wins, then filters the prototype `main.cpp` out of the menu source list.
 
