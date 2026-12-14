@@ -61,7 +61,7 @@ bool isWidget(model::Kind kind) {
     return kind==model::Kind::Clock || kind==model::Kind::Battery ||
            kind==model::Kind::System || kind==model::Kind::Recent ||
            kind==model::Kind::Storage || kind==model::Kind::Calendar ||
-           kind==model::Kind::Nextendo || kind==model::Kind::Favorites ||
+           kind==model::Kind::Favorites ||
            kind==model::Kind::GameLibrary ||
            kind==model::Kind::QuickSettings;
 }
