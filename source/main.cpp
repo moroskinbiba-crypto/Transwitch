@@ -29,8 +29,6 @@
 #include "slaunch_applications.hpp"
 #include "../include/desknx/Diagnostics.hpp"
 #include "../include/desknx/Localization.hpp"
-#include "../include/desknx/NextendoPlayers.hpp"
-#include "../include/desknx/NextendoGameCatalog.hpp"
 #include "../include/desknx/WidgetLayout.hpp"
 #include "../include/desknx/WidgetSensors.hpp"
 #include "catalog_view.hpp"
@@ -112,9 +110,6 @@ constexpr const char* CALENDAR_NOTES_BAK = "sdmc:/switch/DeskNX/calendar-notes.b
 constexpr const char* FAVORITES_FILE = "sdmc:/switch/DeskNX/favorites.tsv";
 constexpr const char* FAVORITES_TMP = "sdmc:/switch/DeskNX/favorites.tmp";
 constexpr const char* FAVORITES_BAK = "sdmc:/switch/DeskNX/favorites.bak";
-constexpr const char* NEXTENDO_CATALOG_FILE = "sdmc:/switch/DeskNX/nextendo-game-catalog.json";
-constexpr const char* NEXTENDO_CATALOG_TMP = "sdmc:/switch/DeskNX/nextendo-game-catalog.tmp";
-constexpr const char* NEXTENDO_CATALOG_BAK = "sdmc:/switch/DeskNX/nextendo-game-catalog.bak";
 constexpr const char* SETTINGS_FILE = "sdmc:/switch/DeskNX/settings.ini";
 constexpr const char* SETTINGS_TMP = "sdmc:/switch/DeskNX/settings.tmp";
 constexpr const char* SETTINGS_BAK = "sdmc:/switch/DeskNX/settings.bak";
@@ -147,7 +142,6 @@ bool motionEffects=false; // optional low-cost screen fade and selection pulse
 Uint32 uiTransitionStart=0;
 std::uint32_t lastUiScreenState=UINT32_MAX;
 std::string wallpaperPath, fontPath, iconPackPath, steamGridDbApiKey;
-std::string nextendoClientId;
 bool launcherSettingsSavePending=false;
 Uint32 launcherSettingsSaveDue=0;
 struct LauncherSettingsSaveJob { std::string contents; std::uint64_t storageGeneration{0}; };
@@ -184,19 +178,6 @@ SDL_mutex* storageCommitMutex = nullptr;
 desknx::storage::ControlPlane gStorageControlPlane;
 SDL_Thread* catalogueThread = nullptr;
 SDL_atomic_t catalogueStop{};
-SDL_Thread* nextendoThread = nullptr;
-SDL_mutex* nextendoMutex = nullptr;
-SDL_atomic_t nextendoStop{};
-SDL_atomic_t nextendoConfiguredRefreshMs{};
-SDL_atomic_t nextendoNetworkReady{};
-SDL_atomic_t nextendoConsecutiveFailures{};
-SDL_atomic_t nextendoLastSuccessTick{};
-SDL_atomic_t nextendoCatalogRefreshRequested{};
-desknx::nextendo::PresenceFeed nextendoFeed;
-desknx::nextendo::GameCatalog nextendoGameCatalog;
-bool nextendoCatalogAvailable=false;
-std::string nextendoCatalogStatus="NOT CONFIGURED";
-desknx::nextendo::PopularGames nextendoPopularCache{};
 struct CatalogueScanRequest {
     bool forceRefresh{false};
     bool reinitializeNs{false};
@@ -368,7 +349,7 @@ std::uint64_t widgetCollectionFavoritesRevision=UINT64_MAX;
 std::uint64_t widgetCollectionRecentRevision=UINT64_MAX;
 bool favoritesOpen=false, recentGamesOnly=false, gameLibraryMode=false;
 int favoritesIndex=0, favoritesOffset=0;
-enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite, WorkspacePicker, MediaPicker, Nextendo };
+enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite, WorkspacePicker, MediaPicker };
 enum class SettingsTouchMode : std::uint8_t { None, Row, Decrease, Increase };
 bool settingsTouchTracking=false,settingsTouchMoved=false;
 SDL_FingerID settingsTouchFingerId=0;
@@ -457,8 +438,6 @@ int resetAppearanceFocus=1;
 bool workspaceSettingsReturnToLauncher=false;
 // Focus loss invalidates held-stick repeat state on the next controller poll.
 bool gInputFocusResetPending=false;
-bool nextendoOpen=false;
-int nextendoSelected=0,nextendoOffset=0;
 bool quickSettingsOpen=false;
 int quickSettingsIndex=0;
 bool quickSettingsSnapshotLoaded=false;
@@ -1437,11 +1416,6 @@ void loadLauncherSettings() {
             const long parsed=std::strtol(value.c_str(),&end,10);
             if(end&&*end=='\0'&&parsed>=-1&&parsed<static_cast<long>(COLORS.size()))
                 accentColorIndex=static_cast<int>(parsed);
-        } else if(key=="nextendo_client_id") {
-            bool valid=!value.empty()&&value.size()<=128;
-            for(unsigned char ch:value)
-                if(!(std::isalnum(ch)||ch=='_'||ch=='-'))valid=false;
-            if(valid)nextendoClientId=value;
         } else if(key=="steamgriddb_key") {
             modernSteamGridKeySeen=true;
             bool valid=value.size()<=64;
@@ -1539,7 +1513,6 @@ std::string serializeLauncherSettingsSnapshot() {
        <<"motion="<<desknx::ui::MotionModeSettingName(gMotionController.mode())<<"\n"
        <<"accent="<<accentColorIndex<<"\n"
        <<"steamgriddb_key="<<steamGridDbApiKey<<"\n"
-       <<"nextendo_client_id="<<nextendoClientId<<"\n"
        <<"wallpaper="<<safeField(wallpaperPath)<<"\n"
        <<"font="<<safeField(fontPath)<<"\n"
        <<"iconpack="<<safeField(iconPackPath)<<"\n"
@@ -2159,8 +2132,7 @@ int configuredWidgetRefresh(Kind kind) {
         found=true;
     }
     seconds=found?seconds:desknx::widgets::defaults(kind).refreshSeconds;
-    // Keep a modest minimum polling interval for the remote Nextendo endpoint.
-    return kind==Kind::Nextendo?std::max(30,seconds):seconds;
+    return seconds;
 }
 std::string typeName(Kind k) {
     switch(k) {
@@ -2172,7 +2144,6 @@ std::string typeName(Kind k) {
         case Kind::Recent:return "WIDGET / RECENT GAMES";
         case Kind::Storage:return "WIDGET / STORAGE";
         case Kind::Calendar:return "WIDGET / CALENDAR";
-        case Kind::Nextendo:return "WIDGET / NEXTENDO";
         case Kind::Favorites:return "WIDGET / FAVORITES";
         case Kind::GameLibrary:return "WIDGET / GAME LIBRARY";
         case Kind::QuickSettings:return "WIDGET / QUICK SETTINGS";
@@ -2886,314 +2857,6 @@ bool catalogueScanCancelRequested(void* context) {
     return SDL_AtomicGet(&catalogueStop)!=0 ||
         (request && !storageGenerationMatches(request->storageGeneration));
 }
-bool nextendoCancelRequested(void*) {
-    return SDL_AtomicGet(&nextendoStop) != 0;
-}
-
-bool publishNextendoCatalog(desknx::nextendo::GameCatalog&& catalog,
-                            const char* source,
-                            const std::uint64_t* expectedGeneration=nullptr) {
-    const std::uint64_t revision=catalog.revision;
-    const std::size_t count=catalog.games.size();
-    if(!nextendoMutex)return false;
-
-    // Cache snapshots are SD-owned: validate and publish while holding the
-    // mount lock so a remount cannot slip between the final check and swap.
-    // Lock order is storageCommitMutex -> nextendoMutex.
-    const bool generationGuarded=expectedGeneration!=nullptr;
-    bool storageLocked=false;
-    if(generationGuarded) {
-        if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
-        storageLocked=true;
-        if(!gStorageControlPlane.matchesGeneration(*expectedGeneration)) {
-            SDL_UnlockMutex(storageCommitMutex);
-            return false;
-        }
-    }
-    if(SDL_LockMutex(nextendoMutex)!=0) {
-        if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
-        return false;
-    }
-    nextendoGameCatalog=std::move(catalog);
-    nextendoCatalogAvailable=true;
-    nextendoCatalogStatus="VERIFIED";
-    SDL_UnlockMutex(nextendoMutex);
-    if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
-    desknx::diag::Write("nextendo_catalog","verified",
-        "source=%s revision=%llu titles=%zu",source,
-        static_cast<unsigned long long>(revision),count);
-    return true;
-}
-
-bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
-                              std::string& error,
-                              const std::uint64_t* expectedGeneration=nullptr) {
-    const char* paths[]={NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK};
-    if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
-        error="SD CARD CHANGED BEFORE CACHE LOAD";
-        return false;
-    }
-    for(const char* path:paths) {
-        struct stat st{};
-        if(stat(path,&st)!=0||!S_ISREG(st.st_mode)||st.st_size<=0||
-           static_cast<std::uint64_t>(st.st_size)>512u*1024u)continue;
-        std::ifstream input(path,std::ios::binary);
-        if(!input)continue;
-        std::string envelope((std::istreambuf_iterator<char>(input)),
-                             std::istreambuf_iterator<char>());
-        if(input.bad()||envelope.size()!=static_cast<std::size_t>(st.st_size))continue;
-        if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
-            error="SD CARD CHANGED DURING CACHE READ";
-            return false;
-        }
-        if(!desknx::nextendo::parseSignedGameCatalog(envelope,
-            static_cast<std::int64_t>(std::time(nullptr)),catalog,error))continue;
-        if(expectedGeneration && !storageGenerationMatches(*expectedGeneration)) {
-            error="SD CARD CHANGED DURING CACHE VALIDATION";
-            return false;
-        }
-        if(path!=NEXTENDO_CATALOG_FILE)
-            setStatus("NEXTENDO CATALOG RESTORED FROM BACKUP",3000);
-        return true;
-    }
-    if(error.empty())error="NO VERIFIED CATALOG CACHE";
-    return false;
-}
-
-bool saveNextendoCatalogCache(const std::string& envelope,
-                              std::uint64_t expectedGeneration) {
-    if(envelope.empty()||envelope.size()>512u*1024u||
-       !storageGenerationIsCurrent(expectedGeneration))return false;
-    mkdir("sdmc:/switch",0777);
-    mkdir(CFG_DIR,0777);
-    const auto status=desknx::persist::writeAtomically(
-        NEXTENDO_CATALOG_TMP,NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK,
-        envelope,commitSdCardForGeneration,&expectedGeneration,
-        "nextendo-catalog-temp","nextendo-catalog-publish",true,true);
-    return status==desknx::persist::WriteStatus::Success;
-}
-
-desknx::nextendo::VersionVerdict nextendoVersionVerdict(
-    const std::string& titleId,const std::string& installedVersion) {
-    if(!nextendoMutex||!desknx::model::isTitleId(titleId))
-        return {desknx::nextendo::CompatibilityState::Unknown,{}};
-    char* end=nullptr;
-    const unsigned long long id=std::strtoull(titleId.c_str(),&end,16);
-    if(end!=titleId.c_str()+titleId.size()||id==0)
-        return {desknx::nextendo::CompatibilityState::Unknown,{}};
-    SDL_LockMutex(nextendoMutex);
-    const std::int64_t now=static_cast<std::int64_t>(std::time(nullptr));
-    const bool fresh=nextendoCatalogAvailable&&nextendoGameCatalog.fresh(now);
-    const auto verdict=fresh?
-        nextendoGameCatalog.check(static_cast<std::uint64_t>(id),installedVersion):
-        desknx::nextendo::VersionVerdict{};
-    SDL_UnlockMutex(nextendoMutex);
-    return verdict;
-}
-
-std::string nextendoCatalogStatusText() {
-    if(!nextendoMutex)return "NEXTENDO CATALOG UNAVAILABLE";
-    SDL_LockMutex(nextendoMutex);
-    std::string value=nextendoCatalogStatus;
-    if(nextendoCatalogAvailable&&
-       !nextendoGameCatalog.fresh(static_cast<std::int64_t>(std::time(nullptr))))
-        value="CATALOG EXPIRED";
-    SDL_UnlockMutex(nextendoMutex);
-    return value;
-}
-
-int nextendoThreadMain(void*) {
-    SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
-    const std::uint64_t initialCacheGeneration=
-        storageMountGenerationSnapshot.load(std::memory_order_acquire);
-    bool networkReady = false;
-    unsigned int consecutiveFailures = 0;
-    SDL_AtomicSet(&nextendoNetworkReady,0);
-    SDL_AtomicSet(&nextendoConsecutiveFailures,0);
-    std::uint64_t nextAttempt = SDL_GetTicks64() + 8000;
-    std::uint64_t nextCatalogAttempt = 0;
-    bool catalogCacheLoaded = false;
-    while (!SDL_AtomicGet(&nextendoStop)) {
-        const std::uint64_t now = SDL_GetTicks64();
-        if(!catalogCacheLoaded) {
-            catalogCacheLoaded=true;
-            desknx::nextendo::GameCatalog cached;
-            std::string cacheError;
-            if(loadNextendoCatalogCache(cached,cacheError,&initialCacheGeneration)) {
-                const std::int64_t expires=cached.expiresAt;
-                if(!publishNextendoCatalog(std::move(cached),"sd-cache",
-                    &initialCacheGeneration))
-                    cacheError="SD CARD CHANGED BEFORE CACHE PUBLISH";
-                const std::int64_t remaining=std::max<std::int64_t>(
-                    60000,expires-static_cast<std::int64_t>(std::time(nullptr)));
-                nextCatalogAttempt=now+std::min<std::uint64_t>(
-                    6u*60u*60u*1000u,
-                    static_cast<std::uint64_t>(remaining/2)*1000u);
-            } else {
-                SDL_LockMutex(nextendoMutex);
-                nextendoCatalogStatus=nextendoClientId.empty()?
-                    "CLIENT ID REQUIRED":"CATALOGUE NOT AVAILABLE";
-                SDL_UnlockMutex(nextendoMutex);
-                desknx::diag::Write("nextendo_catalog","cache_unavailable",
-                    "reason=%s",cacheError.c_str());
-            }
-        }
-        if (now >= nextAttempt) {
-            if (!networkReady) {
-                networkReady = desknx::nextendo::initializeNetwork();
-                SDL_AtomicSet(&nextendoNetworkReady,networkReady?1:0);
-                desknx::diag::Write("nextendo", networkReady ? "network_ready" : "network_init_failed",
-                    "retry_ms=%u", networkReady ? 0u : 30000u);
-                if (!networkReady) {
-                    nextAttempt = now + 30000;
-                    SDL_Delay(250);
-                    continue;
-                }
-            }
-            desknx::nextendo::PlayerSnapshot snapshot;
-            const bool ok = desknx::nextendo::fetchSnapshot(
-                snapshot,nextendoCancelRequested,nullptr);
-            if (ok && nextendoMutex) {
-                SDL_LockMutex(nextendoMutex);
-                const bool applied = nextendoFeed.apply(snapshot, SDL_GetTicks64());
-                if (applied)
-                    nextendoPopularCache=desknx::nextendo::rankPopularGames(snapshot);
-                SDL_UnlockMutex(nextendoMutex);
-                consecutiveFailures = 0;
-                SDL_AtomicSet(&nextendoConsecutiveFailures,0);
-                SDL_AtomicSet(&nextendoLastSuccessTick,
-                    static_cast<int>(static_cast<Uint32>(SDL_GetTicks())));
-                desknx::diag::Write("nextendo", applied ? "snapshot_updated" : "snapshot_rejected",
-                    "titles=%zu total=%u", snapshot.perTitle.size(), snapshot.total);
-            } else {
-                ++consecutiveFailures;
-                SDL_AtomicSet(&nextendoConsecutiveFailures,
-                    static_cast<int>(consecutiveFailures));
-                desknx::diag::Write("nextendo", "snapshot_failed",
-                    "network_ready=%d consecutive_failures=%u",
-                    networkReady ? 1 : 0,consecutiveFailures);
-                // curl/socket sessions occasionally become unusable after a
-                // long Wi-Fi outage. Recreate the whole network stack instead
-                // of endlessly polling with the stale session.
-                if(consecutiveFailures>=3) {
-                    desknx::diag::Write("nextendo","network_recovery",
-                        "action=reinitialize failures=%u",consecutiveFailures);
-                    if(networkReady)desknx::nextendo::shutdownNetwork();
-                    networkReady=false;
-                    SDL_AtomicSet(&nextendoNetworkReady,0);
-                    consecutiveFailures=0;
-                    SDL_AtomicSet(&nextendoConsecutiveFailures,0);
-                    nextAttempt=now+8000;
-                    SDL_Delay(250);
-                    continue;
-                }
-            }
-            const int configuredMs=SDL_AtomicGet(&nextendoConfiguredRefreshMs);
-            const std::uint32_t refreshMs=configuredMs>=30000?
-                static_cast<std::uint32_t>(configuredMs):
-                static_cast<std::uint32_t>(desknx::nextendo::RefreshIntervalMs);
-            nextAttempt = now + refreshMs;
-        }
-        if(networkReady) {
-            std::string clientId;
-            SDL_LockMutex(nextendoMutex);
-            clientId=nextendoClientId;
-            SDL_UnlockMutex(nextendoMutex);
-            const bool forceRefresh=SDL_AtomicGet(&nextendoCatalogRefreshRequested)!=0;
-            if(forceRefresh)SDL_AtomicSet(&nextendoCatalogRefreshRequested,0);
-            if(!clientId.empty()&&(forceRefresh||now>=nextCatalogAttempt)) {
-                std::string envelope,fetchError;
-                desknx::nextendo::GameCatalog catalog;
-                if(desknx::nextendo::fetchGameCatalog(clientId,envelope,fetchError,
-                    nextendoCancelRequested,nullptr)) {
-                    std::string parseError;
-                    if(desknx::nextendo::parseSignedGameCatalog(envelope,
-                        static_cast<std::int64_t>(std::time(nullptr)),catalog,parseError)) {
-                        const std::int64_t expires=catalog.expiresAt;
-                        publishNextendoCatalog(std::move(catalog),"network");
-                        std::uint64_t cacheGeneration=0;
-                        if(!captureStorageGeneration(cacheGeneration)||
-                           !saveNextendoCatalogCache(envelope,cacheGeneration))
-                            desknx::diag::Write("nextendo_catalog","cache_save_failed",
-                                "verified_in_memory=1");
-                        const std::int64_t remaining=std::max<std::int64_t>(
-                            60000,expires-static_cast<std::int64_t>(std::time(nullptr)));
-                        nextCatalogAttempt=now+std::min<std::uint64_t>(
-                            6u*60u*60u*1000u,
-                            static_cast<std::uint64_t>(remaining/2)*1000u);
-                    } else {
-                        SDL_LockMutex(nextendoMutex);
-                        nextendoCatalogStatus="SIGNATURE OR SCHEMA REJECTED";
-                        SDL_UnlockMutex(nextendoMutex);
-                        desknx::diag::Write("nextendo_catalog","rejected",
-                            "reason=%s",parseError.c_str());
-                        nextCatalogAttempt=now+5u*60u*1000u;
-                    }
-                } else {
-                    SDL_LockMutex(nextendoMutex);
-                    if(!nextendoCatalogAvailable)
-                        nextendoCatalogStatus="CATALOGUE UNAVAILABLE";
-                    SDL_UnlockMutex(nextendoMutex);
-                    desknx::diag::Write("nextendo_catalog","fetch_failed",
-                        "reason=%s",fetchError.c_str());
-                    nextCatalogAttempt=now+5u*60u*1000u;
-                }
-            }
-        }
-        SDL_Delay(250);
-    }
-    if (networkReady) desknx::nextendo::shutdownNetwork();
-    SDL_AtomicSet(&nextendoNetworkReady,0);
-    return 0;
-}
-
-unsigned nextendoPlayersForTitle(const std::string& titleId) {
-    if (!nextendoMutex || !desknx::model::isTitleId(titleId)) return 0;
-    char* end = nullptr;
-    const unsigned long long id = std::strtoull(titleId.c_str(), &end, 16);
-    if (end != titleId.c_str() + titleId.size() || id == 0) return 0;
-    SDL_LockMutex(nextendoMutex);
-    const unsigned count = nextendoFeed.playersFor(static_cast<std::uint64_t>(id), SDL_GetTicks64());
-    SDL_UnlockMutex(nextendoMutex);
-    return count;
-}
-
-bool nextendoPlayersSnapshotForTitle(const std::string& titleId,unsigned& players) {
-    players=0;
-    if(!nextendoMutex||!desknx::model::isTitleId(titleId))return false;
-    char* end=nullptr;
-    const unsigned long long id=std::strtoull(titleId.c_str(),&end,16);
-    if(end!=titleId.c_str()+titleId.size()||id==0)return false;
-    bool fresh=false;
-    SDL_LockMutex(nextendoMutex);
-    const std::uint64_t now=SDL_GetTicks64();
-    fresh=nextendoFeed.hasTitleSnapshot(static_cast<std::uint64_t>(id),now);
-    if(fresh)players=nextendoFeed.playersFor(static_cast<std::uint64_t>(id),now);
-    SDL_UnlockMutex(nextendoMutex);
-    return fresh;
-}
-
-
-desknx::nextendo::PopularGames nextendoPopularSnapshot() {
-    desknx::nextendo::PopularGames result{};
-    if (!nextendoMutex) return result;
-    SDL_LockMutex(nextendoMutex);
-    if (nextendoFeed.hasTotal(SDL_GetTicks64()))
-        result=nextendoPopularCache;
-    SDL_UnlockMutex(nextendoMutex);
-    return result;
-}
-
-std::string nextendoTotalLabel() {
-    if (!nextendoMutex) return "NEXTENDO --";
-    SDL_LockMutex(nextendoMutex);
-    const std::uint64_t now = SDL_GetTicks64();
-    const bool fresh = nextendoFeed.hasTotal(now);
-    const unsigned total = nextendoFeed.total(now);
-    SDL_UnlockMutex(nextendoMutex);
-    return fresh ? "NEXTENDO " + std::to_string(total) : "NEXTENDO --";
-}
-
 int catalogueThreadMain(void* context) {
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
     if(SDL_AtomicGet(&catalogueStop)!=0)return 0;
@@ -3420,44 +3083,6 @@ Result showKeyboard(SwkbdConfig* config, char* output, size_t outputSize) {
 }
 #endif
 
-void editNextendoClientId() {
-    if(!sdMounted) {
-        setStatus(languageRussian?"ТРЕБУЕТСЯ SD ДЛЯ СОХРАНЕНИЯ":"SD CARD REQUIRED TO SAVE CLIENT ID",3000);
-        return;
-    }
-    SwkbdConfig config{};
-    if(R_FAILED(swkbdCreate(&config,0))) {
-        setStatus("KEYBOARD UNAVAILABLE",2500);
-        return;
-    }
-    swkbdConfigMakePresetDefault(&config);
-    swkbdConfigSetHeaderText(&config,
-        languageRussian?"Nextendo Client ID":"Nextendo Client ID");
-    swkbdConfigSetInitialText(&config,nextendoClientId.c_str());
-    char value[129]{};
-    std::snprintf(value,sizeof(value),"%s",nextendoClientId.c_str());
-    const Result rc=showKeyboard(&config,value,sizeof(value));
-    swkbdClose(&config);
-    if(R_FAILED(rc))return;
-    const std::size_t length=std::strlen(value);
-    bool valid=length>0&&length<=128;
-    for(std::size_t i=0;i<length;++i) {
-        const unsigned char ch=static_cast<unsigned char>(value[i]);
-        if(!(std::isalnum(ch)||ch=='_'||ch=='-'))valid=false;
-    }
-    if(!valid) {
-        setStatus(languageRussian?"НЕКОРРЕКТНЫЙ CLIENT ID":"INVALID CLIENT ID",3000);
-        return;
-    }
-    if(nextendoMutex)SDL_LockMutex(nextendoMutex);
-    nextendoClientId=value;
-    if(nextendoMutex)SDL_UnlockMutex(nextendoMutex);
-    scheduleLauncherSettingsSave(0);
-    SDL_AtomicSet(&nextendoCatalogRefreshRequested,1);
-    setStatus(languageRussian?
-        "CLIENT ID СОХРАНЁН — КАТАЛОГ NEXTENDO ОБНОВИТСЯ":
-        "CLIENT ID SAVED — NEXTENDO CATALOG WILL REFRESH",4000);
-}
 bool isSafeNroPath(const std::string& path) {
     constexpr char prefix[] = "sdmc:/switch/";
     if (path.compare(0, sizeof(prefix) - 1, prefix) != 0 ||
@@ -3849,40 +3474,6 @@ void prepareWidgetCollectionSnapshots() {
     widgetCollectionRecentRevision=recentLaunchRevision;
 }
 
-struct NextendoWidgetSnapshot {
-    bool fresh{false};
-    unsigned total{0};
-    unsigned activeTitles{0};
-    unsigned topPlayers{0};
-    std::string topGame;
-};
-NextendoWidgetSnapshot nextendoWidgetSnapshot() {
-    static NextendoWidgetSnapshot cached;
-    static std::uint64_t cachedAt=0;
-    const std::uint64_t now=SDL_GetTicks64();
-    if(cachedAt!=0&&now-cachedAt<5000)return cached;
-    NextendoWidgetSnapshot result;
-    const auto games=catalogueSnapshot();
-    if(nextendoMutex)SDL_LockMutex(nextendoMutex);
-    result.fresh=nextendoFeed.hasFreshSnapshot(now);
-    if(result.fresh) {
-        result.total=nextendoFeed.total(now);
-        result.activeTitles=nextendoFeed.activeTitleCount(now);
-        for(const auto& game:games) {
-            if(game.kind!=Kind::Game||!desknx::model::isTitleId(game.data))continue;
-            const auto players=nextendoFeed.playersFor(
-                static_cast<desknx::nextendo::TitleId>(std::strtoull(game.data.c_str(),nullptr,16)),now);
-            if(players>result.topPlayers) {
-                result.topPlayers=players;
-                result.topGame=game.title;
-            }
-        }
-    }
-    if(nextendoMutex)SDL_UnlockMutex(nextendoMutex);
-    cached=result;
-    cachedAt=now;
-    return result;
-}
 std::vector<HistoryEntry> recentEntriesForModal() {
     if(!recentGamesOnly)return recentLaunches;
     std::vector<HistoryEntry> games;
@@ -4493,7 +4084,7 @@ void defaultLayout() {
     desks[2].tiles={
         Tile{Kind::Clock,"Clock","",0,0,2,1,1},
         Tile{Kind::Battery,"Battery","",2,0,2,1,2},
-        Tile{Kind::Nextendo,"Nextendo","",4,0,2,1,0},
+        Tile{Kind::NetworkStatus,"Network status","",4,0,2,1,0},
         Tile{Kind::Recent,"Recent games","",0,1,2,1,6},
         Tile{Kind::Favorites,"Favorites","",2,1,2,1,8},
         Tile{Kind::GameLibrary,"Game library","",4,1,2,1,9},
@@ -5011,19 +4602,6 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
             SDL_Color{86,58,22,238},SDL_Color{0,0,0,0},12);
         text(languageRussian?"ВОЗВРАТ":"RESUME",badgeX+8,viewport.y+16,1,
              Color{255,220,158,255},badgeX+badgeW-5);
-    }
-    if(tile.kind==Kind::Game) {
-        const unsigned online=nextendoPlayersForTitle(tile.data);
-        if(online>0) {
-            const std::string count=std::to_string(online);
-            const int badgeWidth=38+static_cast<int>(count.size())*8;
-            (void)gTileRenderer.badgeSurface(
-                SDL_Rect{viewport.x+8,viewport.y+8,badgeWidth,25},
-                SDL_Color{5,18,15,224},SDL_Color{0,0,0,0},13);
-            roundRect(viewport.x+15,viewport.y+16,9,9,5,GREEN);
-            text(count,viewport.x+29,viewport.y+15,1,Color{255,255,255,255},
-                 viewport.x+badgeWidth-5);
-        }
     }
 }
 void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
@@ -5606,64 +5184,6 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             if(!wide&&favoritesWidget&&dataB)
                 label(std::to_string(favoriteTitleIds.size())+
                     (languageRussian?" СОХРАНЕНО":" SAVED"),r.y+r.h-18);
-        } else if(t.kind==Kind::Nextendo) {
-            // The compact tile's primary metric is the global online total.
-            // Per-game rows are useful only once the tile has room to show them.
-            const auto presence=nextendoWidgetSnapshot();
-            const auto popular=nextendoPopularSnapshot();
-            const std::string heading=presence.fresh
-                ?"NEXTENDO  /  "+std::to_string(presence.total)+" ONLINE"
-                :"NEXTENDO  /  ONLINE STATUS UNKNOWN";
-            label(heading,metrics.headerY);
-            if(!presence.fresh) {
-                textCentered(languageRussian?"СТАТУС НЕДОСТУПЕН":"STATUS UNKNOWN",
-                             center,metrics.clampY(bodyTop+8,8),1,MUTED,left,right);
-            } else if(compact) {
-                const Color totalColor=presence.total>0?GREEN:WHITE;
-                textCentered(std::to_string(presence.total),center,
-                             metrics.clampY(bodyTop+5,8),3,totalColor,left,right);
-                textCentered(languageRussian?"ИГРОКОВ ОНЛАЙН":"PLAYERS ONLINE",
-                             center,metrics.clampY(bodyTop+43,8),1,MUTED,left,right);
-                if(presence.activeTitles>0)
-                    label(std::to_string(presence.activeTitles)+
-                        (languageRussian?" АКТИВНЫХ ИГР":" ACTIVE GAMES"),
-                        r.y+r.h-18);
-            } else if(presence.total==0) {
-                textCentered(languageRussian?"СЕЙЧАС НЕТ ИГРОКОВ":"NO PLAYERS ONLINE",
-                             center,metrics.clampY(bodyTop+8,8),1,MUTED,left,right);
-            } else if(!popular.available||popular.count==0) {
-                textCentered(std::to_string(presence.total)+
-                    (languageRussian?" ИГРОКОВ ОНЛАЙН":" PLAYERS ONLINE"),
-                    center,metrics.clampY(bodyTop+8,8),2,GREEN,left,right);
-                textCentered(languageRussian
-                    ?"НЕТ ДАННЫХ ПО УСТАНОВЛЕННЫМ ИГРАМ"
-                    :"NO INSTALLED GAME BREAKDOWN",
-                    center,metrics.clampY(bodyTop+48,8),1,MUTED,left,right);
-            } else {
-                const int count=std::min<int>(
-                    metrics.visibleItems(static_cast<int>(popular.count)),
-                    static_cast<int>(popular.count));
-                const int columns=metrics.gridColumns;
-                const int rows=(count+columns-1)/columns;
-                const int gap=6;
-                const int cellW=std::max(1,(right-left-gap*(columns-1))/columns);
-                const int cellH=std::max(30,(bottom-bodyTop-gap*(rows-1))/rows);
-                for(int i=0;i<count;++i) {
-                    const int col=i%columns,row=i/columns;
-                    const int x=left+col*(cellW+gap);
-                    const int y=bodyTop+row*(cellH+gap);
-                    const auto& game=popular.games[static_cast<std::size_t>(i)];
-                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
-                    text(std::to_string(i+1)+".",x+6,y+5,1,BLUE,x+cellW-5);
-                    text(game.title?game.title:"Unknown game",x+22,y+5,1,WHITE,x+cellW-5);
-                    text(std::to_string(game.players)+
-                         (languageRussian?" ИГР.":" PLAYERS"),
-                         x+6,y+cellH/2+1,1,GREEN,x+cellW-5);
-                }
-                if(!banner)
-                    label(languageRussian?"САМЫЕ ПОПУЛЯРНЫЕ ИГРЫ":"TOP ONLINE GAMES",
-                          r.y+r.h-18);
-            }
         } else if(t.kind==Kind::ControllerStatus) {
             // The controller list is copied from the shared HID telemetry
             // worker. This branch performs no HID service calls.
@@ -6097,7 +5617,6 @@ void cancelStaleModalTouchCaptures() {
         case ModalListTouchMode::RemoveFavorite: modalOwner=SurfaceId::Favorites;break;
         case ModalListTouchMode::WorkspacePicker: modalOwner=SurfaceId::WorkspacePicker;break;
         case ModalListTouchMode::MediaPicker: modalOwner=SurfaceId::MediaPicker;break;
-        case ModalListTouchMode::Nextendo: modalOwner=SurfaceId::Nextendo;break;
         case ModalListTouchMode::None: break;
     }
     if(modalListTouchTracking&&
@@ -6138,7 +5657,6 @@ void refreshSurfaceManager() {
     if(recentOpen)(void)gSurfaceManager.push(SurfaceId::RecentGames,true,true,174);
     if(favoritesOpen)(void)gSurfaceManager.push(SurfaceId::Favorites,true,true,174);
     if(widgetEditorOpen)(void)gSurfaceManager.push(SurfaceId::WidgetEditor,true,true,174);
-    if(nextendoOpen)(void)gSurfaceManager.push(SurfaceId::Nextendo,true,true,174);
     if(systemMenu)(void)gSurfaceManager.push(SurfaceId::SystemMenu,true,true,174);
     if(appSettingsMenu)(void)gSurfaceManager.push(SurfaceId::LauncherSettings,true,true,174);
     if(diagnosticsOpen)(void)gSurfaceManager.push(SurfaceId::Diagnostics,true,true,174);
@@ -6400,11 +5918,6 @@ void drawScreen() {
 #else
     text("SYSTEM",profile.x+284,profile.y+19,1,MUTED,profile.x+358);
 #endif
-    const auto nextendoBadge=HeaderLayout::nextendoIndicator;
-    uiButton(nextendoBadge.x,nextendoBadge.y,nextendoBadge.width,nextendoBadge.height,18,
-        desknx::ui::ButtonVariant::Chip,Color{32,43,59,235},Color{255,255,255,18});
-    text(nextendoTotalLabel(),nextendoBadge.x+14,nextendoBadge.y+19,1,GREEN,
-        nextendoBadge.x+nextendoBadge.width-12);
     const auto clockBadge=HeaderLayout::clockIndicator;
     uiButton(clockBadge.x,clockBadge.y,clockBadge.width,clockBadge.height,18,
         desknx::ui::ButtonVariant::Chip,Color{32,43,59,235},Color{255,255,255,18});
@@ -6413,6 +5926,16 @@ void drawScreen() {
     text(battery>=0?std::to_string(battery)+"%":"BAT --",
         clockBadge.x+146,clockBadge.y+19,1,battery>=20?GREEN:RED,
         clockBadge.x+clockBadge.width-5);
+    const bool headerNetworkFresh=quickSettingsSnapshotLoaded&&quickSettingsSnapshotTick!=0&&
+        static_cast<Uint32>(SDL_GetTicks()-quickSettingsSnapshotTick)<=15000;
+    const std::string headerNetwork=!headerNetworkFresh
+        ?(languageRussian?"СЕТЬ --":"NETWORK --")
+        :(quickInternetAvailable
+            ?(quickInternetConnected?"INTERNET":"NO INTERNET")
+            :(quickWifiAvailable?(quickWifiEnabled?"WI-FI ON":"WI-FI OFF"):"NETWORK N/A"));
+    text(headerNetwork,clockBadge.x+215,clockBadge.y+19,1,
+        !headerNetworkFresh?MUTED:(quickInternetConnected?GREEN:BLUE),
+        clockBadge.x+clockBadge.width-8);
 
     const auto workspaceChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceFrame);
     const auto& workspaceLayout=gUiComponents.designSystem().layout;
@@ -6819,26 +6342,6 @@ void drawScreen() {
                         appBadge=candidate.displayVersion.empty()
                             ?(languageRussian?"ВЕРСИЯ Н/Д":"VERSION N/A")
                             :"v"+candidate.displayVersion;
-                        const auto verdict=nextendoVersionVerdict(
-                            candidate.data,candidate.displayVersion);
-                        switch(verdict.state) {
-                            case desknx::nextendo::CompatibilityState::Accepted:
-                                badgeColor=GREEN;
-                                break;
-                            case desknx::nextendo::CompatibilityState::UpdateRequired:
-                                appBadge=verdict.recommended.empty()?"UPDATE REQUIRED":
-                                    "UPDATE  v"+verdict.recommended;
-                                badgeColor=Color{255,190,82,255};
-                                break;
-                            case desknx::nextendo::CompatibilityState::Disabled:
-                                appBadge="NEXTENDO OFF";
-                                badgeColor=RED;
-                                break;
-                            case desknx::nextendo::CompatibilityState::NotListed:
-                            case desknx::nextendo::CompatibilityState::Unknown:
-                                badgeColor=MUTED;
-                                break;
-                        }
                     }
                     const bool artworkCandidate=candidate.kind==Kind::Game||
                         candidate.kind==Kind::Nro;
@@ -6941,9 +6444,6 @@ void drawScreen() {
                 detailType=selected.displayVersion.empty()
                     ?(languageRussian?"УСТАНОВЛЕНА: Н/Д":"INSTALLED: N/A")
                     :(languageRussian?"УСТАНОВЛЕНА: ":"INSTALLED: ")+selected.displayVersion;
-                // Do not present Nintendo's eShop update state as an online
-                // compatibility signal. Nextendo's signed catalogue will own
-                // the green/amber verdict once the app has a registered client ID.
                 detailColor=BLUE;
             }
             text(detailType,mx+800,my+252,1,detailColor,mx+mw-30);
@@ -6960,42 +6460,10 @@ void drawScreen() {
                 } else {
                     text("INSTALLED SIZE  --",mx+800,my+318,1,MUTED,mx+mw-30);
                 }
-                const auto compatibility=nextendoVersionVerdict(
-                    selected.data,selected.displayVersion);
-                std::string compatibilityLabel="NEXTENDO  /  UNKNOWN";
-                Color compatibilityColor=MUTED;
-                switch(compatibility.state) {
-                    case desknx::nextendo::CompatibilityState::Accepted:
-                        compatibilityLabel="NEXTENDO  /  ONLINE VERSION";
-                        compatibilityColor=GREEN;
-                        break;
-                    case desknx::nextendo::CompatibilityState::UpdateRequired:
-                        compatibilityLabel=compatibility.recommended.empty()
-                            ?"NEXTENDO  /  UPDATE REQUIRED":
-                            "NEXTENDO  /  UPDATE TO v"+compatibility.recommended;
-                        compatibilityColor=Color{255,190,82,255};
-                        break;
-                    case desknx::nextendo::CompatibilityState::Disabled:
-                        compatibilityLabel="NEXTENDO  /  ONLINE DISABLED";
-                        compatibilityColor=RED;
-                        break;
-                    case desknx::nextendo::CompatibilityState::NotListed:
-                        compatibilityLabel="NEXTENDO  /  NOT LISTED";
-                        break;
-                    case desknx::nextendo::CompatibilityState::Unknown:
-                        break;
-                }
-                text(compatibilityLabel,mx+800,my+340,1,compatibilityColor,mx+mw-30);
-                unsigned onlinePlayers=0;
-                const bool onlineFresh=nextendoPlayersSnapshotForTitle(selected.data,onlinePlayers);
-                char onlineLabel[64]{};
-                if(onlineFresh)std::snprintf(onlineLabel,sizeof(onlineLabel),"ONLINE  %u PLAYERS",onlinePlayers);
-                else std::snprintf(onlineLabel,sizeof(onlineLabel),"ONLINE  UNKNOWN (NEXTENDO)");
-                text(onlineLabel,mx+800,my+362,1,onlineFresh?(onlinePlayers?GREEN:MUTED):MUTED,mx+mw-30);
                 if(!selected.playStatsQueried) {
-                    text("PLAY STATS NOT LOADED",mx+800,my+384,1,MUTED,mx+mw-30);
+                    text("PLAY STATS NOT LOADED",mx+800,my+340,1,MUTED,mx+mw-30);
                 } else if(!selected.playStatsAvailable) {
-                    text("PLAY STATS UNAVAILABLE",mx+800,my+384,1,RED,mx+mw-30);
+                    text("PLAY STATS UNAVAILABLE",mx+800,my+340,1,RED,mx+mw-30);
                 } else {
                     char playLabel[48]{};
                     const unsigned long long minutes=
@@ -7424,56 +6892,6 @@ void drawScreen() {
                  302,600,1,BLUE,970);
         }
     }
-    if(gSurfaceManager.contains(SurfaceId::Nextendo)) {
-        const auto popular=nextendoPopularSnapshot();
-        const int popularCount=static_cast<int>(popular.count);
-        nextendoSelected=popularCount>0
-            ?std::max(0,std::min(popularCount-1,nextendoSelected)):0;
-        nextendoOffset=desknx::ui::NextendoLayout::offsetForSelection(
-            nextendoSelected,nextendoOffset,popularCount);
-
-        modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,30});
-        text(languageRussian?"NEXTENDO  /  ПОПУЛЯРНЫЕ ИГРЫ":
-            "NEXTENDO  /  POPULAR GAMES",266,104,3,WHITE,850);
-        text(popular.available
-                ?std::to_string(popular.totalPlayers)+(languageRussian?" ИГРОКОВ В СЕТИ":" PLAYERS ONLINE")
-                :(languageRussian?"НЕТ СВЕЖИХ ДАННЫХ":"NO LIVE DATA"),
-            268,149,1,popular.available?GREEN:MUTED,850);
-        const auto close=desknx::ui::NextendoLayout::closeButton;
-        roundRect(close.x,close.y,close.width,close.height,9,Color{49,52,61,255});
-        text(languageRussian?"B НАЗАД":"B BACK",close.x+20,close.y+16,1,WHITE,close.x+close.width-8);
-        if(!popular.available) {
-            text(languageRussian?"ПОДКЛЮЧЕНИЕ К NEXTENDO...":
-                "CONNECTING TO NEXTENDO...",290,238,2,MUTED,980);
-        } else if(popular.count==0) {
-            text(languageRussian?"НЕТ ИГР С АКТИВНЫМ ОНЛАЙНОМ":
-                "NO SUPPORTED GAMES ARE ONLINE",290,238,2,MUTED,980);
-        } else {
-            const int visible=desknx::ui::NextendoLayout::visibleCount(nextendoOffset,popularCount);
-            for(int rowIndex=0;rowIndex<visible;++rowIndex) {
-                const int index=nextendoOffset+rowIndex;
-                const auto row=desknx::ui::NextendoLayout::row(rowIndex);
-                const bool selected=index==nextendoSelected;
-                if(selected)roundRect(row.x,row.y,row.width,row.height,9,Color{39,61,88,255});
-                roundRect(row.x+12,row.y+10,26,24,8,Color{32,66,91,255});
-                text(std::to_string(index+1),row.x+20,row.y+16,1,BLUE,row.x+38);
-                text(popular.games[index].title?popular.games[index].title:"Unknown game",
-                     row.x+56,row.y+15,2,selected?Color{255,255,255,255}:MUTED,row.x+610);
-                text(std::to_string(popular.games[index].players)+
-                    (languageRussian?" В СЕТИ":" ONLINE"),
-                    row.x+640,row.y+17,1,GREEN,row.x+row.width-10);
-            }
-        }
-        const auto clientId=desknx::ui::NextendoLayout::clientIdButton;
-        roundRect(clientId.x,clientId.y,clientId.width,clientId.height,10,Color{34,45,62,255});
-        text(languageRussian?"Y  ID КЛИЕНТА":"Y  CLIENT ID",clientId.x+18,clientId.y+16,1,WHITE,
-            clientId.x+clientId.width-10);
-        const std::string catalogStatus=nextendoCatalogStatusText();
-        text((languageRussian?"КАТАЛОГ  /  ":"CATALOG  /  ")+catalogStatus,
-            510,588,1,MUTED,1000);
-        text(languageRussian?"В СЕТИ ДРУЗЬЯ  /  НУЖЕН ДОСТУП OAUTH":
-            "FRIENDS ONLINE  /  OAUTH FRIENDS SCOPE REQUIRED",510,608,1,MUTED,1000);
-    }
     if(gSurfaceManager.contains(SurfaceId::SystemMenu)) {
         using ToolLayout=desknx::ui::ToolsMenuLayout;
         modalCard(110,104,1060,512,Color{17,24,36,255},Color{255,255,255,25});
@@ -7783,17 +7201,13 @@ void drawScreen() {
         const auto iconStats=gIconCache.stats();
         const auto backgroundStats=gWorkspaceBackgroundCache.stats();
         const auto fontStats=gFontRenderer.lastFrameStats();
-        const Uint32 lastNetworkSuccess=static_cast<Uint32>(
-            SDL_AtomicGet(&nextendoLastSuccessTick));
-        const Uint32 networkAge=lastNetworkSuccess==0
-            ?0:SDL_GetTicks()-lastNetworkSuccess;
+        const bool localNetworkFresh=quickSettingsSnapshotLoaded&&quickSettingsSnapshotTick!=0&&
+            static_cast<Uint32>(SDL_GetTicks()-quickSettingsSnapshotTick)<=15000;
         bool ready=false,complete=false,truncated=false,nsAvailable=false,catalogueStale=false;
         std::uint32_t nsError=0;
         size_t games=0,nros=0;
         readCatalogueState(ready,complete,truncated,&nsAvailable,&nsError,
                            &games,&nros,&catalogueStale);
-        const int failures=SDL_AtomicGet(&nextendoConsecutiveFailures);
-        const bool networkReady=SDL_AtomicGet(&nextendoNetworkReady)!=0;
 
         const auto& layout=desknx::ui::DiagnosticsLayout{};
         modalCard(layout.surface.x,layout.surface.y,layout.surface.width,layout.surface.height,
@@ -7831,18 +7245,18 @@ void drawScreen() {
         text(cacheText,176,226,1,BLUE,580);
 
         softCard(628,126,452,132,Color{23,34,49,255},Color{255,255,255,18});
-        text("NETWORK / NEXTENDO",652,146,2,WHITE,1050);
-        text(networkReady?"NETWORK SESSION READY":"NETWORK SESSION OFFLINE",
-             652,178,1,networkReady?okColor:warnColor,1050);
+        text("LOCAL NETWORK",652,146,2,WHITE,1050);
+        text(localNetworkFresh?quickNetworkStatus:
+             (languageRussian?"НЕТ СВЕЖЕГО СНИМКА":"NO FRESH SNAPSHOT"),
+             652,178,1,localNetworkFresh?(quickInternetConnected?okColor:warnColor):MUTED,1050);
         char networkText[96]{};
-        if(lastNetworkSuccess!=0)
-            std::snprintf(networkText,sizeof(networkText),
-                "LAST UPDATE %u SEC AGO  /  FAILURES %d",networkAge/1000,failures);
-        else
-            std::snprintf(networkText,sizeof(networkText),
-                "NO SUCCESSFUL UPDATE YET  /  FAILURES %d",failures);
-        text(networkText,652,202,1,MUTED,1050);
-        text(nextendoTotalLabel(),652,226,1,BLUE,1050);
+        std::snprintf(networkText,sizeof(networkText),"WI-FI %s  /  INTERNET %s",
+            quickWifiAvailable?(quickWifiEnabled?"ON":"OFF"):"N/A",
+            quickInternetAvailable?(quickInternetConnected?"CONNECTED":"DISCONNECTED"):"UNKNOWN");
+        text(localNetworkFresh?networkText:(languageRussian?"СОСТОЯНИЕ НЕИЗВЕСТНО":"STATE UNKNOWN"),
+             652,202,1,MUTED,1050);
+        text(quickSettingsSnapshotLoaded?quickNetworkStatus:
+             (languageRussian?"СЕТЬ НЕДОСТУПНА":"NETWORK UNAVAILABLE"),652,226,1,BLUE,1050);
 
         softCard(152,278,452,132,Color{23,34,49,255},Color{255,255,255,18});
         text("APPLICATION CATALOGUE",176,298,2,WHITE,580);
@@ -7902,8 +7316,8 @@ void drawScreen() {
         text("BACKGROUND TASKS",176,462,2,WHITE,580);
         char workerText[112]{};
         std::snprintf(workerText,sizeof(workerText),
-            "CATALOGUE %s  /  NEXTENDO %s",
-            catalogueThread?"STARTED":"OFF",nextendoThread?"RUNNING":"OFF");
+            "CATALOGUE %s  /  STORAGE %s",
+            catalogueThread?"STARTED":"OFF",storageStatsThread?"RUNNING":"OFF");
         text(workerText,176,494,1,catalogueThread?okColor:warnColor,580);
         std::snprintf(workerText,sizeof(workerText),
             "STORAGE %s  /  PDM %s",
@@ -8499,7 +7913,7 @@ bool isWidgetKind(Kind kind) {
     switch(kind) {
         case Kind::Clock: case Kind::Battery: case Kind::System:
         case Kind::Recent: case Kind::Storage: case Kind::Calendar:
-        case Kind::Nextendo: case Kind::Favorites: case Kind::GameLibrary:
+        case Kind::Favorites: case Kind::GameLibrary:
         case Kind::QuickSettings: case Kind::NetworkStatus:
         case Kind::ControllerStatus:
             return true;
@@ -8537,7 +7951,6 @@ std::string widgetEditorStyleLabel(Kind kind,int style) {
         case Kind::Recent:return style==0?"LIST":style==1?"COVERS":"COMPACT";
         case Kind::Storage:return style==0?"FREE SPACE":style==1?"SPACE USAGE":"CAPACITY";
         case Kind::Calendar:return style==0?"MONTH":style==1?"DAY CARD":"AGENDA";
-        case Kind::Nextendo:return style==0?"ONLINE SUMMARY":style==1?"ACTIVITY FIRST":"NETWORK STATUS";
         case Kind::Favorites:return style==0?"LIST":style==1?"COVER STRIP":"COMPACT";
         case Kind::GameLibrary:return style==0?"LIST":style==1?"COVER STRIP":"COMPACT";
         case Kind::QuickSettings:return style==0?"TOGGLE GRID":style==1?"COMPACT GRID":"STATUS GRID";
@@ -8554,7 +7967,6 @@ std::string widgetEditorDataLabel(unsigned bit) {
         case Kind::Recent: return bit==0?"MORE ENTRIES":"GAME COVERS";
         case Kind::Storage: return bit==0?"FREE OR USED":"USAGE BAR";
         case Kind::Calendar: return bit==0?"SHOW WEEKDAY":"SHOW TIME";
-        case Kind::Nextendo: return bit==0?"ONLINE TOTAL":"TOP ACTIVITY";
         case Kind::Favorites: return bit==0?"SHOW COVER ICONS":"SAVED COUNT";
         case Kind::GameLibrary:
             return bit==0?"RECENT FIRST":bit==1?"SHOW COVER ICONS":"RANDOM GAME ON OPEN";
@@ -8628,8 +8040,6 @@ void adjustWidgetEditor(int direction) {
             break;
     }
     tile->data=desknx::widgets::serialize(config);
-    if(tile->kind==Kind::Nextendo)
-        SDL_AtomicSet(&nextendoConfiguredRefreshMs,configuredWidgetRefresh(Kind::Nextendo)*1000);
     layoutUserModified=true;
     saveNow();
 }
@@ -9374,12 +8784,6 @@ void activateWidget(const Tile& t) {
         "kind=%s title=%s width=%d height=%d",
         typeName(t.kind).c_str(),t.title.c_str(),t.w,t.h);
     switch(t.kind) {
-        case Kind::Nextendo:
-            nextendoSelected=0;
-            nextendoOpen=true;
-            setStatus(languageRussian?"ПОПУЛЯРНЫЕ ИГРЫ NEXTENDO":
-                "NEXTENDO POPULAR GAMES");
-            break;
         case Kind::Battery:
             refreshBattery();
             diagnosticsOpen=true;
@@ -9446,7 +8850,7 @@ void activateWidget(const Tile& t) {
             break;
     }
     desknx::diag::Write("widgets","activate_end","kind=%s modal=%d",
-        typeName(t.kind).c_str(),nextendoOpen?1:0);
+        typeName(t.kind).c_str(),gSurfaceManager.hasBlockingSurface()?1:0);
 }
 
 void launch(const Tile& t) {
@@ -9622,11 +9026,6 @@ void launch(const Tile& t) {
         openFavorites();
     } else if(t.kind==Kind::GameLibrary) {
         openGameLibraryCatalogue();
-    } else if(t.kind==Kind::Nextendo) {
-        const auto snapshot=nextendoWidgetSnapshot();
-        setStatus(snapshot.fresh?"NEXTENDO: "+std::to_string(snapshot.total)+
-            " ONLINE / "+std::to_string(snapshot.activeTitles)+" ACTIVE GAMES":
-            "NEXTENDO STATUS UNKNOWN",3000);
     } else setStatus(lastLaunched);
 }
 void keyInput(u64 keys, bool fromRepeat) {
@@ -9731,25 +9130,6 @@ void keyInput(u64 keys, bool fromRepeat) {
             if(keys&HidNpadButton_Y)steamGridDbRestoreSystem();
             if(keys&HidNpadButton_X)steamGridDbEditSearchTitle();
         }
-        return;
-    }
-    if(gSurfaceManager.isTop(SurfaceId::Nextendo)) {
-        if(keys&HidNpadButton_Y) {
-            editNextendoClientId();
-            return;
-        }
-        if(keys&HidNpadButton_B || keys&HidNpadButton_A) {
-            nextendoOpen=false;
-            return;
-        }
-        const auto popular=nextendoPopularSnapshot();
-        const int count=static_cast<int>(popular.count);
-        if(count>0&&keys&HidNpadButton_Up)
-            nextendoSelected=(nextendoSelected-1+count)%count;
-        if(count>0&&keys&HidNpadButton_Down)
-            nextendoSelected=(nextendoSelected+1)%count;
-        nextendoOffset=desknx::ui::NextendoLayout::offsetForSelection(
-            nextendoSelected,nextendoOffset,count);
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::UserPicker)) {
@@ -10329,38 +9709,6 @@ void touchInput(const SDL_Event&e) {
                 mediaPickerIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
                 mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
                     mediaPickerIndex,mediaPickerOffset,count);
-            } else if(modalListTouchMode==ModalListTouchMode::Nextendo&&
-                      gSurfaceManager.isTop(SurfaceId::Nextendo)) {
-                const int count=static_cast<int>(nextendoPopularSnapshot().count);
-                const int pickerSteps=delta/desknx::ui::NextendoLayout::RowStep;
-                nextendoSelected=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
-                nextendoOffset=desknx::ui::NextendoLayout::offsetForSelection(
-                    nextendoSelected,nextendoOffset,count);
-            }
-        }
-        return;
-    }
-    if(gSurfaceManager.isTop(SurfaceId::Nextendo)) {
-        if(e.type==SDL_FINGERDOWN) {
-            const int x=static_cast<int>(e.tfinger.x*SW);
-            const int y=static_cast<int>(e.tfinger.y*SH);
-            if(desknx::ui::NextendoLayout::closeButton.contains(x,y)) {
-                nextendoOpen=false;
-            } else if(desknx::ui::NextendoLayout::clientIdButton.contains(x,y)) {
-                editNextendoClientId();
-            } else {
-                const int index=desknx::ui::NextendoLayout::indexAt(
-                    x,y,nextendoOffset,static_cast<int>(nextendoPopularSnapshot().count));
-                if(index>=0) {
-                    nextendoSelected=index;
-                    modalListTouchTracking=true;
-                    modalListTouchMoved=false;
-                    modalListTouchFingerId=e.tfinger.fingerId;
-                    modalListTouchStartX=x;
-                    modalListTouchStartY=y;
-                    modalListTouchStartIndex=index;
-                    modalListTouchMode=ModalListTouchMode::Nextendo;
-                }
             }
         }
         return;
@@ -11256,9 +10604,7 @@ int main(int,char**) {
     desknx::diag::Write("storage","commit_mutex_ready",
         "available=%d",storageCommitMutex?1:0);
     playStatsMutex=SDL_CreateMutex();
-    nextendoMutex=SDL_CreateMutex();
     storageStatsMutex=SDL_CreateMutex();
-    nextendoFeed.setEnabled(true);
 
     // Match SLauncher's startup order: query the real firmware version and
     // publish it to libnx BEFORE initializing version-gated NS services.
@@ -11438,8 +10784,6 @@ int main(int,char**) {
         setStatus(message, 6000);
     }
     SDL_AtomicSet(&catalogueStop,0);
-    SDL_AtomicSet(&nextendoConfiguredRefreshMs,
-        configuredWidgetRefresh(Kind::Nextendo)*1000);
     gSystemTelemetryReady=gSystemTelemetry.start(setsysServiceReady);
     if(!gSystemTelemetryReady)
         desknx::diag::Write("telemetry","worker_start_failed",
@@ -11453,8 +10797,6 @@ int main(int,char**) {
             storageMountGenerationSnapshot.load(std::memory_order_acquire);
     catalogueThread=SDL_CreateThread(catalogueThreadMain,
         "DeskNX catalogue",&catalogueInitialRequest);
-    nextendoThread=SDL_CreateThread(nextendoThreadMain,"Nextendo online counts",nullptr);
-    if(!nextendoThread)desknx::diag::Write("nextendo","thread_create_failed","online counts disabled");
     if(!catalogueThread){
         desknx::diag::Write("catalogue", "thread_create_failed", "fallback= synchronous_scan");
         setStatus("BACKGROUND SCAN UNAVAILABLE",3000);
@@ -11613,11 +10955,8 @@ int main(int,char**) {
         // it is never opened by the widget renderer.
         if(hasWidgetKind(Kind::System)&&!atmosphereVersionAvailable)
             refreshAtmosphereVersion();
-        // Build the bounded Nextendo summary before tile rendering. The
-        // helper caches for five seconds and performs no network request here.
         if(hasWidgetKind(Kind::Favorites)||hasWidgetKind(Kind::GameLibrary))
             prepareWidgetCollectionSnapshots();
-        if(hasWidgetKind(Kind::Nextendo))(void)nextendoWidgetSnapshot();
         const Uint32 persistenceNow=SDL_GetTicks();
         if(activeWorkspaceMarkerPending&&static_cast<Sint32>(persistenceNow-activeWorkspaceMarkerDue)>=0)
             measureMainLoopStage(8,[&]{(void)flushActiveWorkspaceSave();});
@@ -11744,14 +11083,12 @@ int main(int,char**) {
 #endif
     gSystemTelemetry.stop();
     gSystemTelemetryReady=false;
-    SDL_AtomicSet(&nextendoStop,1);
     drainLauncherSettingsSave();
     drainAuxiliarySaves();
     // Queue the last transient preview cleanup while the SteamGridDB worker
     // is still accepting maintenance jobs; shutdown then drains and joins it.
     steamGridDbDestroyPreview();
     gSteamGridDbService.shutdown();
-    if(nextendoThread){SDL_WaitThread(nextendoThread,nullptr);nextendoThread=nullptr;}
     // The storage worker only publishes a small snapshot, but it still owns
     // an SD read path and the shared mutex. Stop/join it before destroying
     // that mutex or unmounting SDMC.
@@ -11800,7 +11137,6 @@ int main(int,char**) {
     gIconCache.shutdown();gVectorIconCache.shutdown();gFontRenderer.shutdown();
     IMG_Quit();
     if (playStatsMutex) SDL_DestroyMutex(playStatsMutex);
-    if (nextendoMutex) SDL_DestroyMutex(nextendoMutex);
     if (storageStatsMutex) SDL_DestroyMutex(storageStatsMutex);
     if (ipcMutex) SDL_DestroyMutex(ipcMutex);
     if (storageCommitMutex) SDL_DestroyMutex(storageCommitMutex);
