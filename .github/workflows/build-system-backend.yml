@@ -100,6 +100,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -Iprojects/common/include tests/model_test.cpp source/Layout.cpp source/catalog_view.cpp -o /tmp/desknx-model-test
           /tmp/desknx-model-test
 
+      - name: Test Horizon backend adapter data contract
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iprojects/common/include tests/backend_adapter_contract_test.cpp -o /tmp/desknx-backend-adapter-contract-test
+          /tmp/desknx-backend-adapter-contract-test
+
       - name: Test bounded maintenance job queue policy
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/bounded_job_queue_test.cpp -o /tmp/desknx-bounded-job-queue-test
