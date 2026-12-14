@@ -81,9 +81,8 @@ jobs:
 
       - name: Verify pinned Switch toolchain packages
         run: |
-          dkp-pacman -Q libnx switch-libsodium switch-curl switch-sdl2 switch-sdl2_image switch-sdl2_ttf
+          dkp-pacman -Q libnx switch-curl switch-sdl2 switch-sdl2_image switch-sdl2_ttf
           test -s /opt/devkitpro/portlibs/switch/lib/libcurl.a
-          test -s /opt/devkitpro/portlibs/switch/lib/libsodium.a
 
       - name: Check repository hygiene
         run: bash scripts/check-repo-hygiene.sh
@@ -206,7 +205,7 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/workspace_navigation_layout_test.cpp -o /tmp/desknx-workspace-navigation-test
           /tmp/desknx-workspace-navigation-test
 
-      - name: Test Media Picker, Nextendo and SteamGridDB modal geometry
+      - name: Test Media Picker and SteamGridDB modal geometry
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/modal_picker_layout_test.cpp -o /tmp/desknx-modal-picker-layout-test
           /tmp/desknx-modal-picker-layout-test
@@ -237,11 +236,6 @@ jobs:
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/theme_visual_policy_test.cpp source/themes/ThemeRegistry.cpp source/themes/Windows98/Windows98Theme.cpp source/themes/SOCOMA/SocomaTheme.cpp -o /tmp/desknx-theme-policy-test
           /tmp/desknx-theme-policy-test
-
-      - name: Test Nextendo presence snapshot and expiry rules
-        run: |
-          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/nextendo_players_test.cpp -o /tmp/desknx-nextendo-test
-          /tmp/desknx-nextendo-test
 
       - name: Test production menu liveness controller
         run: |
