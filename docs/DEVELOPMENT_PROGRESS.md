@@ -96,11 +96,13 @@
 | #96 | Полное удаление Nextendo, безопасная миграция старых X/P плиток и сверка widget/product docs | `remove/nextendo-retirement-20261214` / `52b0d264a49dd891d9760c01a7daca061ff531b1` | PR #90 branch (`0365f7a2baaaacb3130290192075e2f171cbc7f3`) | open, draft; exact-head backend CI SUCCESS |
 | #97 | Lossless Horizon backend adapter data contract + host tests | `runtime/horizon-adapter-contract-20261214` / `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` | PR #96 branch (`52b0d264a49dd891d9760c01a7daca061ff531b1`) | open, draft; exact-head backend CI SUCCESS |
 | #98 | Cancellable custom-font loader with SD mount-generation checks | `runtime/font-worker-cancellation-20261214` / `50fd70cba32e6fa4b890c34744ea11339d0dc988` | PR #97 branch (`6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`) | open, draft; exact-head standalone and HOME builds FAILED on test/compiler errors; #100 fixes submitted |
-| #100 | Fix exact-head widget config test and SDL atomic const errors | `fix/font-loader-target-build-20261214` / `686b40794273702d44f0836227ae45552f9a685d` | PR #98 branch (`50fd70cba32e6fa4b890c34744ea11339d0dc988`) | open, draft; exact-head PR builds in progress |
+| #100 | Fix exact-head widget config test and SDL atomic const errors | `fix/font-loader-target-build-20261214` / `686b40794273702d44f0836227ae45552f9a685d` | PR #98 branch (`50fd70cba32e6fa4b890c34744ea11339d0dc988`) | open, draft; exact-head checks tracked separately |
+| #101 | Release plan, development journal and canonical specification reconciliation | `docs/release-state-reconciliation-20261214` / `16669140864ee10a6d063de90b1ed6d5d371e61f` | PR #100 branch | open, draft; docs-only |
+| #102 | Frontend overhaul plan + initial font glyph fallback hardening | `frontend/overhaul-foundation-20261214` / `627cfd799e221de82f1810697b30e9d951ed0e1a` | PR #101 branch | open, draft; exact-head native CI in progress
 
-Основная интеграционная цепочка: **PR #86 → PR #87 → PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100**. PR #86 — корень этой stacked release chain, а PR #87–#100 наследуют его Network/Controller widget Wave A; отдельно cherry-pick/merge PR #86 не требуется. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
+Основная интеграционная цепочка: **PR #86 → PR #87 → PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100 → PR #101 → PR #102**. PR #101 adds canonical documentation; PR #102 is the first frontend/typography follow-up. PR #86 — корень этой stacked release chain, а PR #87–#100 наследуют его Network/Controller widget Wave A; отдельно cherry-pick/merge PR #86 не требуется. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
 
-PR #88, #89, #90, #96, #97, #98 и #100 открыты и остаются Draft. PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` — backend CI run `49226388994` SUCCESS. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` — PR run `49227318946` SUCCESS, включая target build. PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` — standalone run `49228783643` and HOME run `49228783435` FAILED: widget config test compilation errors and SDL atomic const-conversion errors. PR #100 fixes both; PR runs `49244452918` and `49244452954` are in progress. `main` remains `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` and was not modified.
+PR #88, #89, #90, #96, #97, #98, #100, #101 и #102 открыты и остаются Draft. PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` — backend CI run `49226388994` SUCCESS. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` — PR run `49227318946` SUCCESS, включая target build. PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` — standalone run `49228783643` and HOME run `49228783435` FAILED: widget config test compilation errors and SDL atomic const-conversion errors. PR #100 fixes both; PR runs `49244452918` and `49244452954` are in progress. `main` remains `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` and was not modified.
 
 Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. Кодовые PR #96–#100 не влиты в main.
 
@@ -536,11 +538,11 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 **Критерий выхода:** документированное соответствие каждого production event и action + parity tests для всех side-effect boundaries; production build сохраняет прежнего владельца состояния до доказанного переключения.
 
 ## P0-D. Frontend Overhaul / font reliability
-1. Составить фактическую карту экран → painter → theme role → typography path → input geometry.
-2. Воспроизвести сбой шрифтов и проверить PL/TTF init, fallback, кириллицу, cache, renderer reset, upload, SD generation и worker shutdown.
-3. Обеспечить last-known-good font и проверенный RU/EN fallback; добавить failure-injection tests.
-4. Только после этого начать визуальную миграцию Home → Library → Tools → Settings → Quick Settings → dialogs/widgets.
-5. Принимать каждый экран по скриншотам 1280×720 в Windows 98/SOCOMA и RU/EN, не по наличию токенов/классов.
+1. PR #102: glyph coverage guard + memoized fallback, host regression test, immutable Google Fonts source pin and package-time Russian glyph validator (CI pending).
+2. Finish font lifecycle audit: PL/TTF init, last-known-good promotion, cache/renderer reset, texture upload, SD generation and worker shutdown; add failure injection.
+3. Build actual screen → painter → theme role → typography path → input geometry map.
+4. Ensure last-known-good font and deterministic RU/EN fallback; then migrate Home → Library → Tools → Settings → Quick Settings → dialogs/widgets.
+5. Accept each screen by 1280×720 screenshots in Windows 98/SOCOMA and RU/EN, not by token/class existence.
 
 ## P1-A. Довести Windows 98 / SOCOMA
 
@@ -598,22 +600,19 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
 
-### 2026-12-14 — Frontend Overhaul принят как отдельный продуктовый этап
+### 2026-12-14 — Frontend Overhaul + первый glyph fallback hardening
 
-- PR / branch: новая ветка `frontend/overhaul-foundation-20261214`, создана от точного HEAD PR #101 `16669140864ee10a6d063de90b1ed6d5d371e61f`; отдельный Draft PR будет создан после фиксации документации.
-- Previous HEAD: `16669140864ee10a6d063de90b1ed6d5d371e61f` (PR #101).
-- New HEAD: будет записан после последовательных обновлений плановых документов; runtime-код пока не менялся.
-- Изменено: в маршрут добавлен отдельный Phase G2 Frontend Overhaul. Он разделяет реальную визуальную готовность и наличие архитектурных заготовок; включает обязательный аудит всех экранов, проверку фактических painter/theme/input связей, RU/EN visual fixtures 1280×720, исправление FontRenderer как P0, проверку кириллического glyph coverage, last-known-good font, renderer reset, SD generation/cancellation/shutdown, затем поэкранный редизайн Home, Library, Tools, Settings, Quick Settings, modal/picker и widgets.
-- Тесты: документационные изменения; runtime tests не запускались, так как runtime-код в этой записи не менялся.
-- CI на exact HEAD: ещё не запущен для новой ветки; будет указан после создания PR.
-- Завершено: проведена первичная проверка текущих дизайн-документов и исходников. В репозитории уже существуют VisualEngine, DesignSystem, VisualTokens, ThemeRegistry, статические Windows98/SOCOMA modules и semantic typography, но это не доказывает завершение экранной миграции. `docs/THEME_MODULE_ARCHITECTURE.md` прямо оставляет legacy drawing в `source/main.cpp`. `FontRenderer` содержит worker/cancellation/cache machinery, однако полноценное отсутствие fallback/glyph/upload/lifecycle дефектов не доказано.
-- Частично / не завершено: не выполнен полный source-to-screen inventory; не проверены actual runtime screenshots; не подтверждена причина пользовательских сбоев шрифтов; нет аппаратной проверки кириллицы и renderer reset; визуальная миграция экранов не начата в этой ветке.
-- Риски / блокеры: нельзя считать проблему шрифтов исправленной только по успешной сборке. Нужна проверка системного PL shared font, fallback coverage, TTF open/raster/upload failure и состояния при SD removal. Не менять геометрию hitboxes без парных input-тестов.
-- Следующий шаг: закончить трассировку экранов и font lifecycle на exact candidate, добавить regression tests и устранить подтверждённые дефекты; затем сделать первый законченный визуальный slice Home для обеих тем.
+- PR / branch: PR #102, frontend/overhaul-foundation-20261214, stacked on PR #101.
+- Previous HEAD: 16669140864ee10a6d063de90b1ed6d5d371e61f (PR #101).
+- New HEAD: 627cfd799e221de82f1810697b30e9d951ed0e1a (PR #102 at this checkpoint).
+- Изменено: добавлен Phase G2 в release route; обновлены canonical spec, design system, theme architecture и этот журнал. В FontRenderer добавлена проверка покрытия glyph через TTF_GlyphIsProvided; строки с отсутствующими/неподдерживаемыми glyph не растрируются с .notdef, а переходят в bitmap fallback. Missing-glyph keys memoized и не создают повторные raster jobs каждый кадр. Добавлены include/desknx/FontGlyphPolicy.hpp, tests/font_glyph_policy_test.cpp и host CI step. Font package downloads теперь используют immutable Google Fonts commit 7a92fad970e79826733300494456a860f010669a; package-time validator проверяет SFNT directory и русский алфавит + Ё/ё.
+- Тесты: regression test добавлен; package validator подключён в scripts/package-runtime-assets.sh. Ни один из них пока не объявлен успешным до завершения exact-head CI.
+- CI на exact HEAD: run 49248861439 (Build DeskNX, push) и 49248868435 (experimental HOME backend, pull_request) выполняются на SHA 627cfd799e221de82f1810697b30e9d951ed0e1a; последняя проверка показывала инициализацию контейнеров, host tests ещё не стартовали.
+- Завершено: документированный маршрут и первый узкий runtime fix, направленный на missing Cyrillic glyph/tofu behavior; package font source больше не плавает вместе с upstream main.
+- Частично / не завершено: полная причина всех font failures не установлена; PL/TTF init, candidate promotion, renderer reset, raster/upload failure, SD removal and shutdown audit остаются открыты. Screen-to-painter inventory и screenshot baseline не готовы; ни один major screen пока не переработан.
+- Риски / блокеры: TTF_GlyphIsProvided и package cmap validator должны пройти target/host CI; нужно проверить фактическое поведение на Switch. Bitmap fallback остаётся компактным пиксельным fallback, а не заменой качественному Noto Sans. Не менять hitboxes без input parity tests.
+- Следующий шаг: получить CI результат exact HEAD; исправить любые target/API/validator failures; затем продолжить font lifecycle audit и построить screen-to-painter map перед Home visual slice.
 
-
-
-Новые записи добавляй **в начало этого раздела**, сразу после заголовка. Старые записи не удаляй.
 
 ### 2026-12-14 — Lossless Horizon adapter contract (без раннего переключения qlaunch)
 
