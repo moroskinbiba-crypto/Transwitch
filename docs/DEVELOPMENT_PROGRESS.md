@@ -95,13 +95,14 @@
 | #90 | Backend lifecycle + generation-safe catalogue and SteamGridDB cache | `runtime/backend-machine-idempotency-20261211` / `0365f7a2baaaacb3130290192075e2f171cbc7f3` | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
 | #96 | Полное удаление Nextendo, безопасная миграция старых X/P плиток и сверка widget/product docs | `remove/nextendo-retirement-20261214` / `52b0d264a49dd891d9760c01a7daca061ff531b1` | PR #90 branch (`0365f7a2baaaacb3130290192075e2f171cbc7f3`) | open, draft; exact-head backend CI SUCCESS |
 | #97 | Lossless Horizon backend adapter data contract + host tests | `runtime/horizon-adapter-contract-20261214` / `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` | PR #96 branch (`52b0d264a49dd891d9760c01a7daca061ff531b1`) | open, draft; exact-head backend CI SUCCESS |
-| #98 | Cancellable custom-font loader with SD mount-generation checks | `runtime/font-worker-cancellation-20261214` / `d3f8d9879827a6921bd0640280f6c6d538f12a07` | PR #97 branch (`6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`) | open, draft; host tests SUCCESS; first target build cancelled; rerun attempt 2 in progress |
+| #98 | Cancellable custom-font loader with SD mount-generation checks | `runtime/font-worker-cancellation-20261214` / `50fd70cba32e6fa4b890c34744ea11339d0dc988` | PR #97 branch (`6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`) | open, draft; exact-head standalone and HOME builds FAILED on test/compiler errors; #100 fixes submitted |
+| #100 | Fix exact-head widget config test and SDL atomic const errors | `fix/font-loader-target-build-20261214` / `686b40794273702d44f0836227ae45552f9a685d` | PR #98 branch (`50fd70cba32e6fa4b890c34744ea11339d0dc988`) | open, draft; exact-head PR builds in progress |
 
-Основная интеграционная цепочка: **PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98**. PR #86 остаётся отдельной старой цепочкой: его Network/Controller slices требуют отдельного reconciliation и не считаются автоматически перенесёнными в release chain. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
+Основная интеграционная цепочка: **PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100**. PR #86 остаётся отдельной старой цепочкой: его Network/Controller slices требуют отдельного reconciliation и не считаются автоматически перенесёнными в release chain. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
 
-PR #88, #89, #90, #96, #97 и #98 открыты и остаются Draft. PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` — backend CI run `49226388994` SUCCESS, включая native standalone NRO, HOME applet, hbloader, qlaunch backend и installer bundle. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` — PR run `49227318946` SUCCESS, включая target build. PR #98 exact HEAD `d3f8d9879827a6921bd0640280f6c6d538f12a07` — host tests SUCCESS в run `49228226423`, но target build cancelled на шаге 53; rerun attempt 2/job `151496493298` выполняется. PR #99 — docs-only reconciliation. `main` остаётся `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`, напрямую не изменялся.
+PR #88, #89, #90, #96, #97, #98 и #100 открыты и остаются Draft. PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` — backend CI run `49226388994` SUCCESS. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` — PR run `49227318946` SUCCESS, включая target build. PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` — standalone run `49228783643` and HOME run `49228783435` FAILED: widget config test compilation errors and SDL atomic const-conversion errors. PR #100 fixes both; PR runs `49244452918` and `49244452954` are in progress. `main` remains `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` and was not modified.
 
-Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. Последние два коммита main — документационные обновления release plan/backend event map; кодовые PR #96–#98 не влиты в main.
+Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. Кодовые PR #96–#100 не влиты в main.
 
 Не менять PR base и не сливать Draft PR ради упрощения графа. Перед следующей работой снова перепроверь все SHA и topology.
 
@@ -121,11 +122,11 @@ PR #88, #89, #90, #96, #97 и #98 открыты и остаются Draft. PR #
 - SD package artifact ID 16702707279; SHA-256 `23ec706e48678e4d55521c26600b065b09e2e43108b47f4725fda3f2c6428003`.
 - Standalone NRO archive artifact ID 16703031585; SHA-256 `03d734ce1e2097ddbca651cfb162ac2f1c260327629252eda04b5f30b646d1c1`.
 - Внутренний `switch/DeskNX/DeskNX.nro`: SHA-256 `0e106ed1a2698574acc41d1be0f1333e899026c400b95f449e70825f86f242b6`.
-- Это старый артефакт на PR #90 checkpoint, не сборка PR #96–#98 и не stable release. Перед пользовательской установкой нужен свежий пакет с актуального exact-head CI.
+- Это старый артефакт на PR #90 checkpoint, не сборка PR #96–#100 и не stable release. Перед пользовательской установкой нужен свежий пакет с актуального exact-head CI.
 
 ## 1.3. CI PR #96 — Nextendo retirement follow-up
 
-PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1`; PR check run `49226388994` завершился **SUCCESS**. Host tests и target build steps прошли, включая compatible libnx, Atmosphère libstratosphere, standalone NRO/library applet, hbloader, qlaunch backend, installer bundle и upload system bundle. Это CI, не hardware acceptance.
+PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1`; PR check run `49226388994` завершился **SUCCESS**, включая host tests, compatible libnx, Atmosphère libstratosphere, standalone NRO/library applet, hbloader, qlaunch backend, installer bundle и upload system bundle. Это CI, не hardware acceptance.
 
 ## 1.4. CI PR #97 — Horizon adapter contract
 
@@ -133,13 +134,13 @@ PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`, base PR #96 exact 
 
 ## 1.5. CI PR #98 — Font worker cancellation
 
-PR #98 exact HEAD `d3f8d9879827a6921bd0640280f6c6d538f12a07`, base PR #97 exact HEAD `6c3d59f...`.
-- Run `49228226423`, attempt 1: repository hygiene и все host tests завершились SUCCESS; `Build compatible libnx master` был cancelled, а последующие target steps skipped. Это не compile failure, но и не успешная target build.
-- Rerun attempt 2 сейчас выполняется: job ID `151496493298`. Проверить итоговый conclusion до объявления PR #98 green.
-- Старый push run `49228060804` относится к промежуточному SHA `be868bd...` и не является проверкой exact HEAD.
+PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988`, base PR #97 exact HEAD `6c3d59f...`.
+- Runs `49228783643` (standalone) and `49228783435` (experimental HOME) both **FAILED**. Standalone failed at `Test widget configuration persistence and validation`: `legacy` was declared twice with different types and the tile-code assertion passed `widgets::Config` instead of `model::Tile`.
+- Experimental HOME failed compiling `FontRenderer.hpp`: `fontLoadRequestIsCurrent(...) const` passed const SDL atomics to SDL 2.28 `SDL_AtomicGet`, which requires non-const pointers.
+- PR #100 changes the test fixture name and removes the invalid const qualifier. Its exact-head PR runs `49244452918` and `49244452954` are in progress; wait for both before calling this fixed.
+- Rerun attempt 2 of older run `49228226423` validates SHA `d3f8d987...`, not current SHA `50fd70c...`; do not treat it as current-head evidence.
 
-PR #98 добавляет revision- и SD-generation-bound чтение custom font с bounded cancellation checkpoints, stale completion rejection и join worker до teardown storage mutex. SDL/TTF open и texture work остаются на render thread; auto-remount не добавляется.
-
+## 1.6. CI PR #89
 ## 1.6. CI PR #89
 ## 1.6. CI PR #89
 
