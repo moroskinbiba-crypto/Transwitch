@@ -30,6 +30,32 @@ mechanical pass.** Production code has Horizon-specific ownership and side
 effects that are not represented by the pure model. Running both state
 machines as independent owners would be worse than the current split.
 
+## 1.1. Adapter transfer contract foundation (PR #97)
+
+`projects/common/include/desknx/BackendAdapterContract.hpp` now defines plain,
+host-testable data records for the information that must survive a Horizon
+adapter boundary:
+
+- Title ID, request ID, AccountUid low/high, launch flags and origin
+  (`MenuCommand` vs `ExternalAmRequest`);
+- explicit background-start eligibility, limited to external AM requests;
+- bounded Homebrew NRO path and argv payload in one request;
+- distinct Sleep, Reboot and Shutdown values;
+- explicit Applet Holder stop status and action outcome/native result code.
+
+The companion host test is
+`tests/backend_adapter_contract_test.cpp`. It validates payload preservation,
+title/user consistency, path traversal/extension/terminator checks, power-kind
+separation and the holder-close commit barrier.
+
+**This is not yet a Horizon adapter and does not change current ownership.**
+The records are not linked to the qlaunch runtime, do not consume AM/IPC events,
+do not execute Horizon actions and do not replace the real `PendingOperationGate`
+or `MenuLiveness`. The current `BackendMachine` still lacks the full production
+event and lifecycle semantics. PR #97 is a foundation for the adapter/parity
+work, not a production migration.
+
+
 ## 2. Existing production event sources
 
 | Production source | Existing handling | Candidate model mapping | Required side-effect boundary |
