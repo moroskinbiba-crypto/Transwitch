@@ -224,3 +224,8 @@ The shared chrome role set now includes a semantic destructive dialog action. Wi
 - Rebuilt Quick Settings rows from the SettingsRow theme role. Idle/selected text now comes from the active theme; the brightness track uses inset/accent tokens and Windows 98 gets square geometry.
 - Added a dedicated DialogDestructiveAction role and migrated the appearance-reset confirmation to theme-owned danger/secondary actions and semantic text colors. This avoids white-on-silver or grey-on-dark contrast failures.
 - Existing dialog geometry, focus index, command behavior, and controller/touch routing are unchanged.
+
+
+## Screen-pass checkpoint — Recent, Favorites and Widget Editor
+
+The recent/favorites browser and widget editor now use shared SettingsRow, SettingsBackButton, ToolsMenuCard and DialogDestructiveAction chrome. This removes fixed dark rows with theme-dependent text that became unreadable in Windows 98, while preserving the original row geometry, focus index, action mapping and artwork previews.

@@ -6907,13 +6907,27 @@ void drawScreen() {
             :(languageRussian?"НЕДАВНИЕ ЗАПУСКИ":"RECENTLY OPENED");
         text(heading,266,104,3,WHITE,820);
         const auto back=ListLayout::backButton;
-        roundRect(back.x,back.y,back.width,back.height,10,Color{49,52,61,255});
-        text(languageRussian?"B НАЗАД":"B BACK",back.x+10,back.y+14,1,WHITE,back.x+back.width-5);
+        const auto listBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            listBackChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",
+            back.x+10,back.y+8,desknx::ui::TextRole::Body,
+            Color{listBackChrome.primaryText.r,listBackChrome.primaryText.g,
+                  listBackChrome.primaryText.b,listBackChrome.primaryText.a},
+            back.x+back.width-5);
         const auto primary=ListLayout::primaryButton;
-        roundRect(primary.x,primary.y,primary.width,primary.height,10,Color{10,132,255,255});
+        const auto launchChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{primary.x,primary.y,primary.width,primary.height},
+            launchChrome,surfaceOpacity);
         textRole(languageRussian?"ЗАПУСК":"LAUNCH",
-             primary.x+10,primary.y+10,desknx::ui::TextRole::Body,
-             Color{255,255,255,255},primary.x+primary.width-6);
+             primary.x+10,primary.y+8,desknx::ui::TextRole::Body,
+             Color{launchChrome.primaryText.r,launchChrome.primaryText.g,
+                   launchChrome.primaryText.b,launchChrome.primaryText.a},
+             primary.x+primary.width-6);
         textRole(languageRussian?"ВЫБЕРИТЕ СТРОКУ И НАЖМИТЕ A ИЛИ «ЗАПУСК»":
              "SELECT A ROW, THEN PRESS A OR LAUNCH",282,153,
              desknx::ui::TextRole::Caption,MUTED,850);
@@ -6934,16 +6948,25 @@ void drawScreen() {
                 const int index=recentOffset+row;
                 const auto& entry=entries[static_cast<std::size_t>(index)];
                 const auto bounds=ListLayout::row(row);
-                roundRect(bounds.x,bounds.y+2,bounds.width,bounds.height-4,9,
-                    index==recentIndex?Color{45,61,82,255}:Color{22,31,44,210});
+                const bool selectedRow=index==recentIndex;
+                const auto rowChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::SettingsRow,0,selectedRow);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{bounds.x,bounds.y+2,bounds.width,bounds.height-4},
+                    rowChrome,surfaceOpacity);
                 Tile iconTile{entry.kind,entry.title,entry.data,0,0,1,1,index%12};
-                drawTileIcon(iconTile,bounds.x+12,bounds.y+8,28,index==recentIndex);
-                text(entry.title,bounds.x+58,bounds.y+14,2,
-                    index==recentIndex?Color{255,255,255,255}:MUTED,850);
+                drawTileIcon(iconTile,bounds.x+12,bounds.y+8,28,selectedRow);
+                textRole(entry.title,bounds.x+58,bounds.y+8,
+                    desknx::ui::TextRole::Body,
+                    Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                          rowChrome.primaryText.b,rowChrome.primaryText.a},850);
                 const char* kindLabel=entry.kind==Kind::Game
                     ?(languageRussian?"ИГРА":"GAME"):"HOMEBREW";
-                text(kindLabel,bounds.x+592,bounds.y+15,1,
-                    index==recentIndex?BLUE:MUTED,bounds.x+bounds.width-12);
+                textRole(kindLabel,bounds.x+592,bounds.y+10,
+                    desknx::ui::TextRole::Caption,
+                    Color{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                          rowChrome.secondaryText.b,rowChrome.secondaryText.a},
+                    bounds.x+bounds.width-12);
             }
         }
         text(languageRussian?"A  ЗАПУСТИТЬ     B  НАЗАД":"A  LAUNCH SELECTED     B  BACK",
@@ -6956,15 +6979,31 @@ void drawScreen() {
         textRole(languageRussian?"ИЗБРАННЫЕ ИГРЫ":"FAVORITE GAMES",
             266,104,desknx::ui::TextRole::Heading,WHITE,820);
         const auto back=ListLayout::backButton;
-        roundRect(back.x,back.y,back.width,back.height,10,Color{49,52,61,255});
-        text(languageRussian?"B НАЗАД":"B BACK",back.x+10,back.y+14,1,WHITE,back.x+back.width-5);
+        const auto favoritesBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            favoritesBackChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",
+            back.x+10,back.y+8,desknx::ui::TextRole::Body,
+            Color{favoritesBackChrome.primaryText.r,favoritesBackChrome.primaryText.g,
+                  favoritesBackChrome.primaryText.b,favoritesBackChrome.primaryText.a},
+            back.x+back.width-5);
         const auto primary=ListLayout::primaryButton;
-        roundRect(primary.x,primary.y,primary.width,primary.height,10,Color{10,132,255,255});
         const bool hasFavorites=!favoritesView.empty();
+        const auto favoritesPrimaryChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{primary.x,primary.y,primary.width,primary.height},
+            favoritesPrimaryChrome,surfaceOpacity);
         textRole(hasFavorites?(languageRussian?"ЗАПУСК":"LAUNCH"):
              (languageRussian?"ОТКРЫТЬ":"LIBRARY"),
-             primary.x+10,primary.y+10,desknx::ui::TextRole::Body,
-             Color{255,255,255,255},primary.x+primary.width-6);
+             primary.x+10,primary.y+8,desknx::ui::TextRole::Body,
+             Color{favoritesPrimaryChrome.primaryText.r,
+                   favoritesPrimaryChrome.primaryText.g,
+                   favoritesPrimaryChrome.primaryText.b,
+                   favoritesPrimaryChrome.primaryText.a},
+             primary.x+primary.width-6);
         if(!hasFavorites) {
             textRole(favoriteTitleIds.empty()
                  ?(languageRussian?"ЗДЕСЬ ПОКА НЕТ ИЗБРАННОГО":"NO FAVORITES YET")
@@ -6987,16 +7026,28 @@ void drawScreen() {
                 const int index=favoritesOffset+row;
                 const auto& game=favoritesView[static_cast<std::size_t>(index)];
                 const auto bounds=ListLayout::row(row);
-                roundRect(bounds.x,bounds.y+2,bounds.width,bounds.height-4,9,
-                    index==favoritesIndex?Color{45,61,82,255}:Color{22,31,44,210});
-                drawTileIcon(game,bounds.x+12,bounds.y+8,28,index==favoritesIndex);
+                const bool selectedRow=index==favoritesIndex;
+                const auto rowChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::SettingsRow,0,selectedRow);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{bounds.x,bounds.y+2,bounds.width,bounds.height-4},
+                    rowChrome,surfaceOpacity);
+                drawTileIcon(game,bounds.x+12,bounds.y+8,28,selectedRow);
                 const auto remove=ListLayout::favoriteRemoveTarget(row);
-                text(game.title,bounds.x+58,bounds.y+14,2,
-                    index==favoritesIndex?Color{255,255,255,255}:MUTED,remove.x-8);
-                roundRect(remove.x+4,remove.y+4,remove.width-8,remove.height-8,9,
-                    index==favoritesIndex?Color{57,76,99,255}:Color{35,45,58,255});
+                textRole(game.title,bounds.x+58,bounds.y+8,
+                    desknx::ui::TextRole::Body,
+                    Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                          rowChrome.primaryText.b,rowChrome.primaryText.a},
+                    remove.x-8);
+                const auto removeChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::DialogDestructiveAction,0,false);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{remove.x+4,remove.y+4,remove.width-8,remove.height-8},
+                    removeChrome,surfaceOpacity);
                 drawSystemIcon(desknx::ui::IconId::StarFilled,
-                    remove.x+12,remove.y+12,20,GREEN);
+                    remove.x+12,remove.y+12,20,
+                    Color{removeChrome.icon.r,removeChrome.icon.g,
+                          removeChrome.icon.b,removeChrome.icon.a});
             }
             text(std::to_string(favoritesView.size())+
                  (languageRussian?"  ИЗБРАННЫХ ИГР":"  FAVORITES SAVED"),
@@ -7033,15 +7084,28 @@ void drawScreen() {
             text(typeName(widgetEditorKind)+"  /  CHANGES SAVE AUTOMATICALLY",
                  302,150,1,MUTED,970);
             const auto closeButton=desknx::ui::WidgetEditorLayout::closeButton();
-            roundRect(closeButton.x,closeButton.y,closeButton.width,closeButton.height,
-                10,Color{52,61,74,255});
-            text("B BACK",916,119,1,WHITE,980);
+            const auto widgetEditorBackChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsBackButton);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{closeButton.x,closeButton.y,
+                         closeButton.width,closeButton.height},
+                widgetEditorBackChrome,surfaceOpacity);
+            textRole("B BACK",closeButton.x+10,closeButton.y+8,
+                desknx::ui::TextRole::Body,
+                Color{widgetEditorBackChrome.primaryText.r,
+                      widgetEditorBackChrome.primaryText.g,
+                      widgetEditorBackChrome.primaryText.b,
+                      widgetEditorBackChrome.primaryText.a},
+                closeButton.x+closeButton.width-6);
             for(int row=0;row<rowCount;++row) {
                 const auto rowBounds=desknx::ui::WidgetEditorLayout::row(row);
                 const int y=rowBounds.y;
                 const bool selected=row==widgetEditorRow;
-                roundRect(rowBounds.x,rowBounds.y,rowBounds.width,rowBounds.height,10,selected?
-                    Color{39,69,103,255}:Color{24,34,49,255});
+                const auto rowChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{rowBounds.x,rowBounds.y,rowBounds.width,rowBounds.height},
+                    rowChrome,surfaceOpacity);
                 std::string label;
                 if(row==0)label="SIZE";
                 else if(row==1)label="STYLE";
@@ -7050,17 +7114,37 @@ void drawScreen() {
                 else if(row==refreshRow)label="REFRESH RATE";
                 else if(row==itemCountRow)label="ITEM COUNT";
                 else label="FINISH";
-                text(label,316,y+15,1,selected?Color{255,255,255,255}:MUTED,660);
-                text(values[row],700,y+14,1,selected?GREEN:BLUE,876);
+                textRole(label,316,y+9,desknx::ui::TextRole::Body,
+                    Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                          rowChrome.primaryText.b,rowChrome.primaryText.a},660);
+                const Color valueColor=selected
+                    ?Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                           rowChrome.primaryText.b,rowChrome.primaryText.a}
+                    :Color{rowChrome.accent.r,rowChrome.accent.g,
+                           rowChrome.accent.b,rowChrome.accent.a};
+                textRole(values[row],700,y+9,desknx::ui::TextRole::Body,
+                    valueColor,876);
                 if(row<finishRow) {
                     const auto decrease=desknx::ui::WidgetEditorLayout::decrementButton(row);
                     const auto increase=desknx::ui::WidgetEditorLayout::incrementButton(row);
-                    roundRect(decrease.x,decrease.y,decrease.width,decrease.height,
-                        8,Color{46,58,75,255});
-                    text("−",decrease.x+12,decrease.y+7,2,WHITE,decrease.x+decrease.width-2);
-                    roundRect(increase.x,increase.y,increase.width,increase.height,
-                        8,Color{46,58,75,255});
-                    text("+",increase.x+12,increase.y+7,2,WHITE,increase.x+increase.width-2);
+                    const auto adjustChrome=themeChrome(
+                        desknx::ui::ThemeChromeRole::LibraryToolbarChip,0,selected);
+                    (void)gUiComponents.chromeSurface(
+                        SDL_Rect{decrease.x,decrease.y,decrease.width,decrease.height},
+                        adjustChrome,surfaceOpacity);
+                    textRole("−",decrease.x+12,decrease.y+4,
+                        desknx::ui::TextRole::Body,
+                        Color{adjustChrome.primaryText.r,adjustChrome.primaryText.g,
+                              adjustChrome.primaryText.b,adjustChrome.primaryText.a},
+                        decrease.x+decrease.width-2);
+                    (void)gUiComponents.chromeSurface(
+                        SDL_Rect{increase.x,increase.y,increase.width,increase.height},
+                        adjustChrome,surfaceOpacity);
+                    textRole("+",increase.x+12,increase.y+4,
+                        desknx::ui::TextRole::Body,
+                        Color{adjustChrome.primaryText.r,adjustChrome.primaryText.g,
+                              adjustChrome.primaryText.b,adjustChrome.primaryText.a},
+                        increase.x+increase.width-2);
                 }
             }
             text("UP / DOWN  ROW     LEFT / RIGHT  CHANGE     A  APPLY",

@@ -918,3 +918,5 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Standardized the remaining Home shell surfaces (header band, brand/profile badges and dock) on the shared theme chrome painter; generic card fallback is retained only for renderer/component failure.
 
 - Migrated Diagnostics actions, Media Picker controls/rows, Power Menu, User Picker, Quick Settings and reset confirmation onto semantic theme chrome. Quick Settings now uses proper idle/selected surface colors, inset brightness track and semantic success/warning colors; reset confirmation has a dedicated destructive action role.
+
+- Migrated Recent/Favorites list rows, back/launch actions, favorite removal surfaces and Widget Editor rows/+/- controls onto theme chrome roles. This fixes low-contrast fixed-dark rows in Windows 98 without changing navigation geometry.
