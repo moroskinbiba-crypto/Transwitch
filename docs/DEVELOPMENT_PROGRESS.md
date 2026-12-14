@@ -128,16 +128,24 @@ GitHub создал merge ref b34454061beafdf829b82ba2d9c6457bc9a96be3, кото
 
 ## 1.3. CI PR #96 — Nextendo retirement follow-up
 
-PR #96: `remove/nextendo-retirement-20261214`, base PR #90. На первом push exact HEAD `e11e76ddefab36b9d92a5dd7b43b2d8cc5b5df5f` backend CI `49225448591` завершился **FAILURE** на host model test: проверки сериализованной раскладки ожидали буквальные символы `\\t`, а формат DESKNX использует реальные tab-разделители. Это была ошибка тестового ожидания, не failure production code. Исправление внесено в `tests/model_test.cpp` коммитом `6ce9c4b039cdc6bae4514609a2ba18fa167d2a20`.
+PR #96 exact HEAD: `52b0d264a49dd891d9760c01a7daca061ff531b1`. На промежуточных HEAD исправлены последовательные host-test regressions: таб-разделители в layout assertions, устаревший `Kind::Nextendo` switch в WidgetFactory и stale type assertions в controller/network model tests. Эти изменения присутствуют на текущем HEAD.
 
-Для exact HEAD `6ce9c4b039cdc6bae4514609a2ba18fa167d2a20`:
-- Build experimental DeskNX HOME backend (push) — run `49225742930`, **IN_PROGRESS** на момент записи.
-- Build experimental DeskNX HOME backend (pull_request) — run `49225751233`, **PENDING** на момент записи.
-- Отдельный Build DeskNX run для этого HEAD ещё не обнаружен; проверить после завершения текущего Actions dispatch.
+Exact-head runs:
+- Build experimental DeskNX HOME backend (push) — run `49226380101`, **IN_PROGRESS**.
+- Build experimental DeskNX HOME backend (pull_request) — run `49226388994`, **IN_PROGRESS**.
 
-Предыдущий failure не переносить на исправленный SHA. До завершения exact-head PR/push checks не объявлять эту ветку зелёной.
+На момент последней проверки job ещё выполнялся. Не объявлять PR #96 green и не использовать промежуточные успешные test steps как доказательство полного exact-head build. Native standalone workflow не был запущен для этого stacked PR.
 
-## 1.4. CI PR #89
+## 1.4. CI PR #97 — Horizon adapter contract
+
+PR #97 exact HEAD: `5de5f2418ea351eff99461fa84a99c40daf50164`, base PR #96 exact HEAD `52b0d264...`.
+- Build experimental DeskNX HOME backend (push) — run `49226769373`, **IN_PROGRESS**.
+- Build experimental DeskNX HOME backend (pull_request) — run `49226898341`, **IN_PROGRESS**.
+- New host contract test was also compiled locally with `g++ -std=c++17 -Wall -Wextra -Werror` and printed `backend_adapter_contract_test: ok`; exact CI remains authoritative and pending.
+
+PR #97 defines typed data-transfer contracts only. It is not linked into qlaunch and does not change production state ownership or watchdog ownership.
+
+## 1.5. CI PR #89
 
 На точном HEAD PR #89 `a759d4f322736a2e4058e10071b25489f45b7c67` ранее завершились SUCCESS:
 - Build DeskNX — run `48728294451`;
