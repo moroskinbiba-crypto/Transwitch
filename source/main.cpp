@@ -5858,8 +5858,8 @@ void drawScreen() {
         softCard(10,12,44,56,
             Color{brandChrome.fill.r,brandChrome.fill.g,brandChrome.fill.b,brandChrome.fill.a},
             Color{brandChrome.edge.r,brandChrome.edge.g,brandChrome.edge.b,brandChrome.edge.a});
-        text("TX",19,22,2,BLUE,50);
-        text("OS",19,47,1,MUTED,50);
+        text("DN",19,22,2,BLUE,50);
+        text("NX",19,47,1,MUTED,50);
     }
     struct HeaderTool { int icon; bool active; const char* label; };
     // Compact localized labels let the persistent navigation use Body
@@ -5917,27 +5917,39 @@ void drawScreen() {
     drawSystemIcon(desknx::ui::IconId::User,profile.x+16,profile.y+10,27,
         Color{profileChrome.icon.r,profileChrome.icon.g,
               profileChrome.icon.b,profileChrome.icon.a});
-    text(selectedUserLabel,profile.x+56,profile.y+17,2,WHITE,profile.x+262);
+    textRole(selectedUserLabel,profile.x+56,profile.y+15,
+        desknx::ui::TextRole::Body,WHITE,profile.x+270);
 #ifdef DESKNX_SYSTEM_APPLET
-    text("CHANGE",profile.x+284,profile.y+19,1,BLUE,profile.x+358);
+    textRole(languageRussian?"СМЕНИТЬ":"CHANGE",profile.x+284,profile.y+15,
+        desknx::ui::TextRole::Caption,BLUE,profile.x+358);
 #else
-    text("SYSTEM",profile.x+284,profile.y+19,1,MUTED,profile.x+358);
+    textRole(languageRussian?"СИСТ.":"SYSTEM",profile.x+284,profile.y+15,
+        desknx::ui::TextRole::Caption,MUTED,profile.x+358);
 #endif
     const auto clockBadge=HeaderLayout::clockIndicator;
     uiButton(clockBadge.x,clockBadge.y,clockBadge.width,clockBadge.height,18,
         desknx::ui::ButtonVariant::Chip,Color{32,43,59,235},Color{255,255,255,18});
     text(clockText(),clockBadge.x+28,clockBadge.y+13,3,WHITE,clockBadge.x+124);
     rect(clockBadge.x+136,clockBadge.y+10,1,26,Color{255,255,255,30});
-    text(battery>=0?std::to_string(battery)+"%":"BAT --",
-        clockBadge.x+146,clockBadge.y+19,1,battery>=20?GREEN:RED,
-        clockBadge.x+clockBadge.width-5);
+    const Color batteryColor=battery<0?MUTED:(battery<20?RED:GREEN);
+    const std::string batteryLabel=battery>=0
+        ?std::to_string(battery)+"%"
+        :(languageRussian?"АКБ --":"BAT --");
+    textRole(batteryLabel,clockBadge.x+146,clockBadge.y+15,
+        desknx::ui::TextRole::Body,batteryColor,clockBadge.x+205);
     const bool headerNetworkFresh=quickSettingsSnapshotLoaded&&quickSettingsSnapshotTick!=0&&
         static_cast<Uint32>(SDL_GetTicks()-quickSettingsSnapshotTick)<=15000;
     const std::string headerNetwork=!headerNetworkFresh
         ?(languageRussian?"СЕТЬ --":"NETWORK --")
         :(quickInternetAvailable
-            ?(quickInternetConnected?"INTERNET":"NO INTERNET")
-            :(quickWifiAvailable?(quickWifiEnabled?"WI-FI ON":"WI-FI OFF"):"NETWORK N/A"));
+            ?(quickInternetConnected
+                ?(languageRussian?"ОНЛАЙН":"INTERNET")
+                :(languageRussian?"НЕТ СЕТИ":"NO INTERNET"))
+            :(quickWifiAvailable
+                ?(quickWifiEnabled
+                    ?(languageRussian?"WI-FI ВКЛ":"WI-FI ON")
+                    :(languageRussian?"WI-FI ВЫКЛ":"WI-FI OFF"))
+                :(languageRussian?"СЕТЬ Н/Д":"NETWORK N/A")));
     textRole(headerNetwork,clockBadge.x+215,clockBadge.y+15,
         desknx::ui::TextRole::Body,
         !headerNetworkFresh?MUTED:(quickInternetConnected?GREEN:BLUE),
@@ -5984,9 +5996,12 @@ void drawScreen() {
     Workspace& d=desks[static_cast<size_t>(deskIndex)];
     const auto gridChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceGrid);
     if(gridChrome.drawSurface) {
-        text("WORKSPACE",76,107,1,BLUE,210);
-        text(d.name,76,124,2,WHITE,310);
-        text(std::to_string(d.tiles.size())+" ITEMS",1060,112,1,MUTED,1208);
+        textRole(languageRussian?"РАБОЧИЙ СТОЛ":"WORKSPACE",76,107,
+            desknx::ui::TextRole::Caption,BLUE,210);
+        textRole(d.name,76,124,desknx::ui::TextRole::Body,WHITE,310);
+        const std::string itemSummary=std::to_string(d.tiles.size())+
+            (languageRussian?" ЭЛЕМ.":" ITEMS");
+        textRole(itemSummary,1060,112,desknx::ui::TextRole::Body,MUTED,1208);
         const Color gridColor{gridChrome.fill.r,gridChrome.fill.g,
                               gridChrome.fill.b,gridChrome.fill.a};
         for(int gy=0;gy<ROWS;++gy)for(int gx=0;gx<COLS;++gx) {
@@ -6032,7 +6047,10 @@ void drawScreen() {
     const bool show=statusUntil==0||SDL_GetTicks()<statusUntil;
     roundRect(footer.statusIndicator.x,footer.statusIndicator.y,
         footer.statusIndicator.width,footer.statusIndicator.height,4,show?BLUE:GREEN);
-    textRole(show?statusText:(editing?"ARRANGE MODE  /  EMPTY CELLS STAY EMPTY":"READY"),
+    const std::string readyStatus=editing
+        ?(languageRussian?"РЕЖИМ РЕДАКТИРОВАНИЯ":"ARRANGE MODE")
+        :(languageRussian?"ГОТОВО":"READY");
+    textRole(show?statusText:readyStatus,
         footer.statusLabel.x,footer.statusLabel.y,
         desknx::ui::TextRole::Body,show?Color{255,255,255,255}:MUTED,
         footer.statusLabel.x+footer.statusLabel.width);
@@ -6140,8 +6158,8 @@ void drawScreen() {
             active,false,BLUE);
         (void)gUiComponents.chromeAccentLine(
             SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},tabChrome);
-        text(desks[static_cast<size_t>(index)].name,bounds.x+12,
-            bounds.y+(effectiveDockStyle==1?16:17),1,
+        textRole(desks[static_cast<size_t>(index)].name,bounds.x+12,
+            bounds.y+(effectiveDockStyle==1?12:13),desknx::ui::TextRole::Body,
             Color{tabChrome.primaryText.r,tabChrome.primaryText.g,
                   tabChrome.primaryText.b,tabChrome.primaryText.a},
             bounds.x+bounds.width-8);
@@ -6157,8 +6175,9 @@ void drawScreen() {
         desknx::ui::ButtonVariant::Chip,Color{34,43,58,235},Color{255,255,255,18});
     text("...",menuButton.x+10,menuButton.y+19,2,WHITE,menuButton.x+menuButton.width-8);
     const auto pagePicker=desknx::ui::WorkspaceDockLayout::pagePicker;
-    text(std::to_string(deskIndex+1)+" / "+std::to_string(desks.size()),
-        pagePicker.x+16,pagePicker.y+17,1,MUTED,pagePicker.x+pagePicker.width-10);
+    textRole(std::to_string(deskIndex+1)+" / "+std::to_string(desks.size()),
+        pagePicker.x+16,pagePicker.y+12,desknx::ui::TextRole::Body,
+        MUTED,pagePicker.x+pagePicker.width-10);
     const auto editButton=desknx::ui::WorkspaceDockLayout::editButton;
     uiButton(editButton.x,editButton.y,editButton.width,editButton.height,16,
         desknx::ui::ButtonVariant::Glass,editing?Color{53,100,156,255}:Color{34,46,64,255},
