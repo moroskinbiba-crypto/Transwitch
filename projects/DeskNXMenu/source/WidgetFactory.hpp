@@ -40,10 +40,6 @@ public:
                 tile.title = "Calendar";
                 tile.data = "calendar";
                 break;
-            case model::Kind::Nextendo:
-                tile.title = "Nextendo";
-                tile.data = "nextendo";
-                break;
             case model::Kind::Favorites:
                 tile.title = "Favorites";
                 tile.data = "favorites";
