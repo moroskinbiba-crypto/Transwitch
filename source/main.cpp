@@ -6886,7 +6886,7 @@ void drawScreen() {
         const auto primary=ListLayout::primaryButton;
         roundRect(primary.x,primary.y,primary.width,primary.height,10,Color{10,132,255,255});
         const bool hasFavorites=!favoritesView.empty();
-        text(hasFavorites?(languageRussian?"ЗАПУСК":"LAUNCH"):
+        textRole(hasFavorites?(languageRussian?"ЗАПУСК":"LAUNCH"):
              (languageRussian?"ОТКРЫТЬ":"LIBRARY"),
              primary.x+10,primary.y+10,desknx::ui::TextRole::Body,
              Color{255,255,255,255},primary.x+primary.width-6);
