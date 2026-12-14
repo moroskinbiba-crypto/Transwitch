@@ -78,7 +78,13 @@ Do not redraw the entire launcher in one pass. The first screen slice is Home an
 
 Do not change workspace geometry or controller mappings merely to improve appearance. Any geometry change requires paired controller/touch tests and updated visual fixtures.
 
-## 6. Next source audit tasks
+## 6. First Home typography pass (PR #103)
+
+- Header navigation labels now use Body typography (scale 2) rather than the old 6 px metadata tier. Russian labels are compact and localized (`АЛЬБОМ`, `НАСТР.`, `ПАДЫ`) so the existing 100 px controls and touch/controller geometry remain unchanged.
+- Network status in the header and the Home footer status line now use Body typography. The 1280×720 layout and hitboxes are unchanged.
+- This is a first, deliberately narrow visual improvement, not a full Home redesign. It must pass native CI and be reviewed on the console for font metrics and clipping.
+
+## 7. Next source audit tasks
 
 - Inspect the complete `FontRenderer` startup/shutdown and PL shared-font path, including failure handling and last-known-good behavior.
 - Trace every `text()`/ `textCentered()` scale and `TextRole` mapping; identify screens that render all content at Caption/Metadata size.
