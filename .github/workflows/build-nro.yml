@@ -71,6 +71,7 @@ jobs:
           cp README.md dist-native/README-DeskNX-native-runtime.md
           BUILD_TARGET=standalone-nro-with-runtime-assets bash scripts/write-build-manifest.sh dist-native/BUILD-MANIFEST.txt
           bash scripts/write-package-checksums.sh dist-native
+          tar -czf DeskNX-native-runtime.tar.gz -C dist-native .
 
       - name: Upload standalone SD-card package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -84,7 +85,15 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: DeskNX-native-nro
-          path: DeskNX.nro
+          path: dist-native/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload complete native runtime package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: DeskNX-native-runtime
+          path: DeskNX-native-runtime.tar.gz
           if-no-files-found: error
           retention-days: 30
 
@@ -94,6 +103,7 @@ jobs:
         with:
           files: |
             DeskNX.nro
+            DeskNX-native-runtime.tar.gz
             dist-native/BUILD-MANIFEST.txt
             dist-native/SHA256SUMS
             dist/BUILD-MANIFEST.txt
