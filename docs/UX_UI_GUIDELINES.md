@@ -1,7 +1,7 @@
 # DeskNX — UI/UX implementation notes
 
 ## Navigation
-The persistent header contains Gallery, Settings and Pads only. Quick tools remain accessible through L3/controller navigation and a compact touch overflow button beside Pads; Minus retains the power menu. Remaining header space is reserved for console profile, Nextendo presence, clock and battery.
+The persistent header contains Gallery, Settings and Pads only. Quick tools remain accessible through L3/controller navigation and a compact touch overflow button beside Pads; Minus retains the power menu. Remaining header space is reserved for the console profile, a freshness-checked local network summary, clock and battery.
 
 ## Home workspace
 The 6 × 3 workspace, up to 12 independent desktops, empty cells and current drag/resize mechanics are preserved. Game/NRO tiles retain full-bleed artwork, title overlay, 10 px corners and per-desktop Cover/Contain/Stretch modes. Widgets retain information-first layouts.
@@ -24,8 +24,6 @@ Widgets are UI components, never title-launch targets. A tile click is routed to
 
 Rendering must adapt to the actual tile footprint instead of drawing one fixed layout and clipping it. Supported footprints are 1×1, 2×1, 3×1, 2×2, 3×2 and 2×3. Compact tiles show a single useful datum/row, banners show a short summary, and larger/portrait tiles expose additional rows or detail. Keep text and progress bars inside the measured content bounds.
 
-The Nextendo widget is a separate live-ranking component. It shows popular games sorted by the latest per-title player counts, merges regional variants into one game row, and opens a larger ranked list on activation. Do not invent player counts, label unknown title IDs with guessed game names, or keep expired online data visible. Ranking is prepared when a network snapshot arrives and the renderer reads a small fixed-size cache.
-
 
 ### System and storage data
 
@@ -40,11 +38,11 @@ The system widget shows both Horizon OS firmware and the running Atmosphère ver
 Show the installed control.nacp DisplayVersion in the library card and detail panel. Do not replace it with an online version guess. Use the Nintendo NS application-view NeedsUpdate flag only as update-status metadata: green means NS returned a view with no update hint, yellow means NS marks an update available, and muted means the update status is unknown. Never treat missing NS data as proof that an application is up to date.
 
 ## Application library
-The library is an artwork-first 3 × 3 browser. Each card shows cover/icon, title and installed-version/update badge. The selected game's detail panel shows installed size from NS occupied-size metadata, the installed NACP DisplayVersion, fresh Nextendo per-title online players (or UNKNOWN when the title is not in the fresh feed), and PDM play/launch history. The installed version string is local; the NS flag only indicates update availability and is not a remote version comparison.
+The library is an artwork-first 3 × 3 browser. Each card shows cover/icon, title and local installed-version metadata. The selected game's detail panel shows installed size from NS occupied-size metadata, the installed NACP DisplayVersion, Title ID and PDM play/launch history. Unknown or unavailable local metadata is displayed explicitly; no online player count or remote compatibility verdict is inferred.
 
 Game detail actions support persistent Rename and Choose icon. Rename is stored separately from NACP and reapplied after catalogue refresh. A one-off icon is stored under media/game-icons/<TITLEID>.<ext> and takes precedence over the selected icon pack. ZL/ZR are the controller shortcuts. The normal add-to-workspace library opens with Games selected; the dedicated widget picker retains its Widgets filter.
 
-Search, filter, sort and rescan actions remain available. Scanning stays asynchronous and does not delay the first desktop frame. Game occupied-size data is collected in the background and stored in the catalogue cache; live player counts use the existing Nextendo feed and show UNKNOWN rather than inventing zero when the feed is stale or the title is not listed.
+Search, filter, sort and rescan actions remain available. Scanning stays asynchronous and does not delay the first desktop frame. Game occupied-size data is collected in the background and stored in the catalogue cache. Network Status is a separate local system snapshot; it never reports per-game presence or compatibility.
 
 ## Settings
 
