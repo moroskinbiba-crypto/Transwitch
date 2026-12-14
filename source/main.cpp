@@ -6201,19 +6201,25 @@ void drawScreen() {
         roundRect(icon.x,icon.y,icon.width,icon.height,15,Color{38,76,119,255});
         drawSystemIcon(desknx::ui::IconId::Library,icon.x+13,icon.y+13,24,
             Color{255,255,255,255});
-        text("THIS DESKTOP IS EMPTY",EmptyLayout::titleX,EmptyLayout::titleY,
-            3,WHITE,EmptyLayout::titleRight);
-        text("Add games, homebrew or widgets to build your workspace.",
-            EmptyLayout::descriptionX,EmptyLayout::descriptionY,2,MUTED,
-            EmptyLayout::descriptionRight);
+        textRole(languageRussian?"РАБОЧИЙ СТОЛ ПУСТ":"THIS DESKTOP IS EMPTY",
+            EmptyLayout::titleX,EmptyLayout::titleY,
+            desknx::ui::TextRole::Subheading,WHITE,EmptyLayout::titleRight);
+        textRole(languageRussian
+                ?"Добавьте игры, homebrew или виджеты."
+                :"Add games, homebrew or widgets to build your workspace.",
+            EmptyLayout::descriptionX,EmptyLayout::descriptionY,
+            desknx::ui::TextRole::Body,MUTED,EmptyLayout::descriptionRight);
         uiButton(add.x,add.y,add.width,add.height,13,
             desknx::ui::ButtonVariant::Solid,Color{43,111,190,255},
             Color{255,255,255,35},true,false,BLUE);
-        text("Y  ADD APPS",add.x+45,add.y+15,2,WHITE,add.x+add.width-22);
+        textRole(languageRussian?"Y  ДОБАВИТЬ":"Y  ADD APPS",
+            add.x+22,add.y+11,desknx::ui::TextRole::Body,
+            WHITE,add.x+add.width-12);
         uiButton(create.x,create.y,create.width,create.height,13,
             desknx::ui::ButtonVariant::Chip,Color{32,45,63,255},
             Color{255,255,255,20});
-        text("+  CREATE ANOTHER DESKTOP",create.x+22,create.y+15,1,WHITE,
+        textRole(languageRussian?"+  СОЗДАТЬ СТОЛ":"+  CREATE DESKTOP",
+            create.x+22,create.y+11,desknx::ui::TextRole::Body,WHITE,
             create.x+create.width-16);
     }
     if(gSurfaceManager.contains(SurfaceId::Library)) {
@@ -6812,17 +6818,20 @@ void drawScreen() {
         text(languageRussian?"B НАЗАД":"B BACK",back.x+10,back.y+14,1,WHITE,back.x+back.width-5);
         const auto primary=ListLayout::primaryButton;
         roundRect(primary.x,primary.y,primary.width,primary.height,10,Color{10,132,255,255});
-        text(languageRussian?"ЗАПУСК":"LAUNCH",primary.x+10,primary.y+14,1,
+        textRole(languageRussian?"ЗАПУСК":"LAUNCH",
+             primary.x+10,primary.y+10,desknx::ui::TextRole::Body,
              Color{255,255,255,255},primary.x+primary.width-6);
-        text(languageRussian?"ВЫБЕРИТЕ СТРОКУ, ЗАТЕМ НАЖМИТЕ A ИЛИ «ЗАПУСК»":
-             "TAP A ROW, THEN PRESS A OR LAUNCH",282,153,1,MUTED,850);
+        textRole(languageRussian?"ВЫБЕРИТЕ СТРОКУ И НАЖМИТЕ A ИЛИ «ЗАПУСК»":
+             "SELECT A ROW, THEN PRESS A OR LAUNCH",282,153,
+             desknx::ui::TextRole::Caption,MUTED,850);
         if(entries.empty()) {
             text(recentGamesOnly
                  ?(languageRussian?"НЕДАВНИХ ИГР ПОКА НЕТ":"NO RECENT GAMES YET")
                  :(languageRussian?"НЕДАВНИХ ЗАПУСКОВ ПОКА НЕТ":"NO RECENT LAUNCHES YET"),
                  310,245,2,WHITE,970);
-            text(languageRussian?"ЗАПУСТИТЕ ИГРУ ИЛИ HOMEBREW, ЧТОБЫ ОНИ ПОЯВИЛИСЬ ЗДЕСЬ":
-                 "LAUNCH A GAME OR HOMEBREW APP TO SEE IT HERE",310,280,1,MUTED,970);
+            textRole(languageRussian?"ЗАПУСТИТЕ ИГРУ ИЛИ HOMEBREW, ЧТОБЫ ОНИ ПОЯВИЛИСЬ ЗДЕСЬ":
+                 "LAUNCH A GAME OR HOMEBREW APP TO SEE IT HERE",310,276,
+                 desknx::ui::TextRole::Body,MUTED,970);
         } else {
             recentIndex=std::max(0,std::min(recentIndex,static_cast<int>(entries.size())-1));
             recentOffset=ListLayout::offsetForSelection(recentIndex,recentOffset,
@@ -6861,15 +6870,17 @@ void drawScreen() {
         const bool hasFavorites=!favoritesView.empty();
         text(hasFavorites?(languageRussian?"ЗАПУСК":"LAUNCH"):
              (languageRussian?"БИБЛИОТЕКА":"LIBRARY"),
-             primary.x+10,primary.y+14,1,Color{255,255,255,255},primary.x+primary.width-6);
+             primary.x+10,primary.y+10,desknx::ui::TextRole::Body,
+             Color{255,255,255,255},primary.x+primary.width-6);
         if(!hasFavorites) {
             text(favoriteTitleIds.empty()
                  ?(languageRussian?"ЗДЕСЬ ПОКА НЕТ ИЗБРАННОГО":"NO FAVORITES YET")
                  :(languageRussian?"ИЗБРАННЫЕ ИГРЫ ПОКА НЕ НАЙДЕНЫ В КАТАЛОГЕ":
                    "FAVORITES ARE NOT IN THE CURRENT CATALOGUE"),
                  310,245,2,WHITE,970);
-            text(languageRussian?"ОТКРОЙТЕ БИБЛИОТЕКУ И ОТМЕТЬТЕ ИГРЫ ЗВЁЗДОЧКОЙ":
-                 "OPEN THE LIBRARY AND MARK GAMES WITH THE STAR",310,280,1,MUTED,970);
+            textRole(languageRussian?"ОТКРОЙТЕ БИБЛИОТЕКУ И ОТМЕТЬТЕ ИГРЫ ЗВЁЗДОЧКОЙ":
+                 "OPEN THE LIBRARY AND MARK GAMES WITH THE STAR",310,276,
+                 desknx::ui::TextRole::Body,MUTED,970);
             text(languageRussian?"A  ОТКРЫТЬ БИБЛИОТЕКУ     B  НАЗАД":
                  "A  OPEN LIBRARY     B  BACK",282,594,1,BLUE,850);
         } else {
