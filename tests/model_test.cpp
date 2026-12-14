@@ -19,9 +19,14 @@
 using namespace desknx::model;
 
 int main() {
-    assert(parseKind("X") == Kind::Nextendo);
-    assert(parseKind("P") == Kind::Nextendo); // legacy Nextendo tile code
-    assert(typeCode(Kind::Nextendo) == "X");
+    assert(parseKind("X") == Kind::Unsupported);
+    assert(parseKind("P") == Kind::Unsupported);
+    Tile retiredX{Kind::Unsupported, "Retired widget", "legacy-x", 0, 0, 1, 1, 0};
+    retiredX.unknownTypeCode = "X";
+    Tile retiredP{Kind::Unsupported, "Retired widget", "legacy-p", 1, 0, 1, 1, 0};
+    retiredP.unknownTypeCode = "P";
+    assert(typeCode(retiredX) == "X");
+    assert(typeCode(retiredP) == "P");
     assert(parseKind("Q") == Kind::QuickSettings);
     assert(typeCode(Kind::QuickSettings) == "Q");
     int parsedInt = 0;
@@ -416,6 +421,31 @@ int main() {
     const std::string unknownRoundTrip = desknx::layout::serialize(
         parsedUnknown.workspaces, parsedUnknown.activeWorkspace);
     assert(unknownRoundTrip.find("\tQX\t") != std::string::npos);
+
+    // Retired widget codes X/P remain inert Unsupported tiles and are never
+    // reinterpreted as a new widget. Position, title, payload and code survive
+    // a parse -> serialize -> parse cycle.
+    const std::string retiredLayouts =
+        "DESKNX3\nA\t0\nD\tLegacy\n"
+        "I\t0\tX\tOld widget X\tkeep-x\t0\t0\t1\t1\t2\n"
+        "I\t0\tP\tOld widget P\tkeep-p\t1\t0\t2\t1\t3\n";
+    desknx::layout::LoadResult retiredParsed{};
+    assert(desknx::layout::parse(retiredLayouts, retiredParsed));
+    assert(retiredParsed.workspaces[0].tiles.size() == 2);
+    assert(retiredParsed.workspaces[0].tiles[0].kind == Kind::Unsupported);
+    assert(retiredParsed.workspaces[0].tiles[0].unknownTypeCode == "X");
+    assert(retiredParsed.workspaces[0].tiles[0].data == "keep-x");
+    assert(retiredParsed.workspaces[0].tiles[1].kind == Kind::Unsupported);
+    assert(retiredParsed.workspaces[0].tiles[1].unknownTypeCode == "P");
+    assert(retiredParsed.workspaces[0].tiles[1].x == 1);
+    const auto retiredSerialized=desknx::layout::serialize(
+        retiredParsed.workspaces, retiredParsed.activeWorkspace);
+    assert(retiredSerialized.find("\\tX\\tOld widget X\\tkeep-x\\t") != std::string::npos);
+    assert(retiredSerialized.find("\\tP\\tOld widget P\\tkeep-p\\t") != std::string::npos);
+    desknx::layout::LoadResult retiredRoundTrip{};
+    assert(desknx::layout::parse(retiredSerialized, retiredRoundTrip));
+    assert(retiredRoundTrip.workspaces[0].tiles[0].unknownTypeCode == "X");
+    assert(retiredRoundTrip.workspaces[0].tiles[1].unknownTypeCode == "P");
 
     assert(!desknx::layout::parse("DESKNX999\nD\tbad\n", recovered));
     assert(!desknx::layout::parse(std::string(1024 * 1024 + 1, 'x'), recovered));
