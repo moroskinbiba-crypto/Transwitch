@@ -6300,11 +6300,26 @@ void drawScreen() {
                       chipChrome.primaryText.b,chipChrome.primaryText.a},
                 chip.x+chip.width-5);
         }
-        std::string viewLabel=std::string("FILTER: ")+
-            desknx::catalog_view::FilterName(catalogueFilter)+"     SORT: "+
-            desknx::catalog_view::SortName(catalogueSort);
-        if(!catalogueQuery.empty())viewLabel+="     SEARCH: "+catalogueQuery;
-        if(!catalogCompleteNow)viewLabel+="     /  UPDATING";
+        const char* filterLabel=desknx::catalog_view::FilterName(catalogueFilter);
+        const char* sortLabel=desknx::catalog_view::SortName(catalogueSort);
+        if(languageRussian) {
+            switch(catalogueFilter) {
+                case desknx::catalog_view::FilterMode::All: filterLabel="ВСЕ"; break;
+                case desknx::catalog_view::FilterMode::Games: filterLabel="ИГРЫ"; break;
+                case desknx::catalog_view::FilterMode::Homebrew: filterLabel="HOMEBREW"; break;
+                case desknx::catalog_view::FilterMode::Widgets: filterLabel="ВИДЖЕТЫ"; break;
+            }
+            switch(catalogueSort) {
+                case desknx::catalog_view::SortMode::Name: sortLabel="ИМЯ"; break;
+                case desknx::catalog_view::SortMode::Recent: sortLabel="НЕДАВНИЕ"; break;
+                case desknx::catalog_view::SortMode::Size: sortLabel="РАЗМЕР"; break;
+            }
+        }
+        std::string viewLabel=std::string(languageRussian?"ФИЛЬТР: ":"FILTER: ")+
+            filterLabel+(languageRussian?"     СОРТ: ":"     SORT: ")+sortLabel;
+        if(!catalogueQuery.empty())
+            viewLabel+=(languageRussian?"     ПОИСК: ":"     SEARCH: ")+catalogueQuery;
+        if(!catalogCompleteNow)viewLabel+=(languageRussian?"     /  ОБНОВЛЕНИЕ":"     /  UPDATING");
         if(catalogueNsErrorNow!=0) {
             char nsError[40]{};
             std::snprintf(nsError,sizeof(nsError),"     /  NS  0X%08X",
