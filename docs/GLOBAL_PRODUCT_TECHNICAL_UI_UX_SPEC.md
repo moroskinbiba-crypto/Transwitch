@@ -2084,3 +2084,36 @@ PR cannot be marked complete if a requirement lacks negative tests for destructi
 - проверенным тестами, exact-head CI и физическим Switch acceptance.
 
 **Главное правило:** интерфейс никогда не обещает того, чего backend не подтвердил; backend никогда не выполняет то, что пользователь не запросил и что не прошло validation; ошибка никогда не должна превращаться в тихую потерю данных или в правдоподобное, но выдуманное состояние.
+
+
+# 17. Frontend Overhaul — обязательный продуктовый этап
+
+## 17.1. Проблема и статус
+
+Архитектурное наличие `VisualEngine`, `VisualTokens`, `DesignSystem`, `UiComponents`, `ThemeRegistry` и двух theme modules не означает, что пользовательский интерфейс визуально завершён. Часть screen-specific drawing остаётся в `source/main.cpp`; текущая визуальная композиция и стабильность шрифтов не принимаются без проверки реального рендер-пути и снимков экрана. Этот этап обязателен, а не косметическая опция.
+
+## 17.2. Приоритеты
+
+**P0 — Typography reliability:** воспроизвести сбои; проверить PL shared-font acquisition, SDL_ttf initialization, custom-font validation, glyph coverage, fallback, UTF-8 wrapping, font-size warmup, cache generations, texture upload, renderer reset, SD generation, cancellation and shutdown. Сохранять last-known-good font до полной проверки нового. Любая ошибка должна давать видимый RU/EN fallback, а не исчезающий текст. Все worker results revision/generation-bound; SDL texture operations только на render thread.
+
+**P0 — Visual source audit:** для каждого экрана и видимой компоненты зафиксировать actual painter, theme role, typography path, layout contract, focus owner, controller handler и touch hitbox. Архитектурные классы без использования экраном не считаются выполнением.
+
+**P0 — Shared component migration:** единые компоненты Surface/Card/Button/Chip/Tab/Toggle/Slider/ListRow/Badge/HelpFooter/Dialog/Empty/Loading/Error/Focus. Состояния визуально различимы; disabled не имитирует действие; focus всегда заметен.
+
+**P0/P1 — Screen slices:** Home → Library → Tools → Settings → Quick Settings/Diagnostics → modal/picker → widgets. Каждый slice должен быть полностью готов в обеих темах и RU/EN, с controller/touch parity и визуальными fixtures.
+
+**P1 — Motion/performance:** только после принятия статической композиции; time-based, bounded, reduced-motion aware; без per-frame allocation, framebuffer readback или обязательного blur.
+
+## 17.3. Визуальный контракт
+
+- Baseline 1280×720; сравнивать before/after и фиксировать screenshot fixtures.
+- Matrix: Windows 98 RU/EN и SOCOMA RU/EN.
+- Проверять idle/focused/pressed/selected/disabled/pending/error, nested modals, empty/loading/stale/unavailable, long Cyrillic/Latin labels and missing artwork.
+- Theme owns appearance only; layout, data, focus, navigation, commands and input remain in shared core.
+- Любая геометрическая правка сопровождается controller + touch hitbox parity tests.
+- SOCOMA: современное стекло, глубина, restrained gradients, spacious hierarchy. Windows 98: классические opaque panels, square geometry, raised/sunken bevels. Визуальные языки не смешивать.
+- Каждая законченная screen slice PR содержит actual before/after screenshots; CI build success alone is not visual acceptance.
+
+## 17.4. Definition of done
+
+Нет известного P0 font defect; все нужные RU/EN glyphs видимы через primary или deterministic fallback; custom-font switching и failure/cancellation/shutdown проверены; все priority screens используют shared semantic components; visual fixtures проходят в четырёх комбинациях темы/языка; real input handlers и hitboxes сохранены; exact-head CI green; аппаратные claims отложены до реального Switch test.
