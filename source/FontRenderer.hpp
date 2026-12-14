@@ -3,6 +3,7 @@
 #include <switch.h>
 #include "../include/desknx/FontFileValidation.hpp"
 #include "../include/desknx/FontLoadPolicy.hpp"
+#include "../include/desknx/FontGlyphPolicy.hpp""
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
 #include <algorithm>
@@ -32,6 +33,7 @@ public:
         std::uint32_t deferredByBudget{0};
         std::uint32_t rasterFailures{0};
         std::uint32_t uploadFailures{0};
+        std::uint32_t missingGlyphFallbacks{0};
         double textPreparationMs{0.0};
         double rasterizationMs{0.0};
         double textureUploadMs{0.0};
@@ -798,6 +800,20 @@ private:
                 // same system request. Drop it; a newly warmed custom face will
                 // enqueue a distinct generation/key when it becomes available.
                 pendingRasterFrames_.erase(job.key);
+                ++processed;
+                continue;
+            }
+
+            if (!desknx::font_glyph::AllGlyphsProvided(
+                    job.text, [font](std::uint32_t codepoint) {
+                        return TTF_GlyphIsProvided(
+                            font, static_cast<Uint16>(codepoint)) != 0;
+                    })) {
+                // A missing glyph is not a successful text raster. Discard
+                // this face's request so drawImpl can use the RU-capable
+                // bitmap fallback (or a custom face that covers the text).
+                pendingRasterFrames_.erase(job.key);
+                ++frameStats_.missingGlyphFallbacks;
                 ++processed;
                 continue;
             }
