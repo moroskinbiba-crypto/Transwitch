@@ -335,6 +335,7 @@ public:
         const std::uint8_t systemBit=static_cast<std::uint8_t>(1u<<fontIndex);
         const bool systemFaceUnavailable=(systemFontsFailedMask_&systemBit)!=0;
         if(!systemFaceUnavailable &&
+           missingGlyphKeys_.find(systemKey)==missingGlyphKeys_.end() &&
            cache_.find(systemKey)==cache_.end() &&
            emptyTextKeys_.find(systemKey)==emptyTextKeys_.end()) {
             recordUncachedTextMiss();
@@ -342,14 +343,16 @@ public:
         } else if(systemFaceUnavailable && customSelected) {
             const std::string customKey=makeKey(value,scale,color,maxWidth,true);
             if(!customFonts_[fontIndex] ||
-               (cache_.find(customKey)==cache_.end() &&
+               (missingGlyphKeys_.find(customKey)==missingGlyphKeys_.end() &&
+                cache_.find(customKey)==cache_.end() &&
                 emptyTextKeys_.find(customKey)==emptyTextKeys_.end()))
                 recordUncachedTextMiss();
         }
 
         if(customSelected && customFonts_[fontIndex]) {
             const std::string customKey=makeKey(value,scale,color,maxWidth,true);
-            if(cache_.find(customKey)==cache_.end() &&
+            if(missingGlyphKeys_.find(customKey)==missingGlyphKeys_.end() &&
+               cache_.find(customKey)==cache_.end() &&
                emptyTextKeys_.find(customKey)==emptyTextKeys_.end())
                 queued=enqueueRaster(customKey,value,scale,maxWidth,color,true)||queued;
         }
@@ -368,6 +371,7 @@ public:
         rasterQueue_.clear();
         pendingRasterFrames_.clear();
         emptyTextKeys_.clear();
+        missingGlyphKeys_.clear();
         customWarmupRequestedMask_ = 0;
         customFontsOpenedMask_ = 0;
         customFontsFailedMask_ = 0;
@@ -443,6 +447,7 @@ private:
     std::deque<RasterJob> rasterQueue_;
     std::unordered_map<std::string, std::uint64_t> pendingRasterFrames_;
     std::unordered_set<std::string> emptyTextKeys_;
+    std::unordered_set<std::string> missingGlyphKeys_;
     std::uint64_t frameSerial_{0};
     unsigned long long clock_{0};
     uint64_t fontGeneration_{1};
@@ -687,7 +692,8 @@ private:
             }
             if(!entry) {
                 const std::uint8_t systemBit=static_cast<std::uint8_t>(1u<<fontIndex);
-                if((systemFontsFailedMask_&systemBit)==0) {
+                if((systemFontsFailedMask_&systemBit)==0 &&
+                   missingGlyphKeys_.find(systemKey)==missingGlyphKeys_.end()) {
                     recordUncachedTextMiss();
                     ++frameStats_.cacheMisses;
                     if(!enqueueRaster(systemKey,value,scale,maxWidth,color,false))
@@ -813,6 +819,8 @@ private:
                 // this face's request so drawImpl can use the RU-capable
                 // bitmap fallback (or a custom face that covers the text).
                 pendingRasterFrames_.erase(job.key);
+                if (missingGlyphKeys_.size() >= CacheLimit) missingGlyphKeys_.clear();
+                missingGlyphKeys_.insert(job.key);
                 ++frameStats_.missingGlyphFallbacks;
                 ++processed;
                 continue;
