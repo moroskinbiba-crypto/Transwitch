@@ -62,7 +62,7 @@ int main() {
     const auto sButton = socoma.componentStyle(ThemeComponentRole::Button, true, false);
     const auto sWidget = socoma.componentStyle(ThemeComponentRole::Widget, false, true);
     const auto sTile = socoma.componentStyle(ThemeComponentRole::Tile, true, true);
-    assert(!sPanel.bevel && sPanel.material == SurfaceMaterial::Glass && sPanel.radius == 16);
+    assert(!sPanel.bevel && sPanel.material == SurfaceMaterial::Glass && sPanel.radius == 18);
     assert(sPanel.shadow);
     assert(!sModal.bevel && sModal.material == SurfaceMaterial::ElevatedGlass && sModal.radius == 20);
     assert(sSide.material == SurfaceMaterial::ElevatedGlass && sSide.radius == 18);

@@ -87,7 +87,7 @@ ThemeComponentStyle component(ThemeComponentRole role,
     switch (role) {
         case ThemeComponentRole::Panel:
             style.material = SurfaceMaterial::Glass;
-            style.radius = 16;
+            style.radius = 18;
             style.shadow = true;
             break;
         case ThemeComponentRole::Modal:
