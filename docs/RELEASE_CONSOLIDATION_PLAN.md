@@ -2,7 +2,8 @@
 
 **Operational journal and mandatory agent update protocol:** [docs/DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)  
 **Working integration line:** `main → UX Stages 1–8 → Stages 9–11 → widget Wave A → font stability → design system → theme modules`  
-**Current integration PR:** #97 (stacked on PR #96; keep #88 → #89 → #90 → #96 → #97 intact)  
+**Current code integration head:** PR #100. Frontend Overhaul PR #103 is stacked directly on #100 so it inherits the exact-head compiler/test corrections; #101/#102 were superseded after a stale branch ancestry was detected. Keep #86 → #87 → #88 → #89 → #90 → #96 → #97 → #98 → #100 → #103 intact.  
+**Documentation reconciliation:** PR #101 updates this plan, the development journal and the canonical product specification; PR #102 adds the Frontend Overhaul route and initial typography hardening.  
 **Safety rule:** keep `main` unchanged until the stacked release candidate passes exact-head CI, code review and the hardware acceptance gates below. Never merge historical stage branches merely because their names look sequential.
 
 ## 1. Repository topology and integration policy
@@ -13,15 +14,19 @@
 - Stage 2A and Stage 3A/3B helpers are present in the unified baseline and their host tests run in the current CI. Their roadmap is still open: production backend state ownership, runtime SD lifecycle, complete data-domain migrations and hardware validation are not proven by those helper tests.
 - All changes must be additive, migration-safe and bounded. Persisted enum/type IDs and existing file formats must remain compatible. Any migration must validate into a separate buffer, retain the original, and publish atomically.
 
+## 1.1. Canonical product specification
+
+`docs/GLOBAL_PRODUCT_TECHNICAL_UI_UX_SPEC.md` is the single normative product/backend/UI-UX target document carried by PR #103. It consolidates the strongest requirements from the overlapping draft specifications #91, #92 and #93 and explicitly distinguishes the release-candidate state from `main`. PRs #91 and #92 are superseded; PR #93's specification is incorporated here. Do not merge the three competing drafts independently or maintain parallel widget counts. Historical audits and widget catalogues remain supporting material only when they do not conflict with the canonical specification.
+
 ## 2. Phase A — restore a green, reproducible candidate
 
-1. Verify the exact PR #97 head and both workflows, not a sibling commit; verify its PR #96 base head is unchanged.
+1. Verify exact PR #100 HEAD `686b40794273702d44f0836227ae45552f9a685d` and its target build; verify PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` and PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` remain unchanged.
 2. Fix compilation/test failures before adding feature work. Do not hide warnings by broad compiler-flag changes.
 3. Review module registration, static link order, HOME applet entrypoint order and both native build targets.
 4. Keep each follow-up scoped and tested; retain a clean base/head chain and avoid force-pushing over unseen work.
 5. Keep PRs in Draft until their own acceptance criteria are met.
 
-**Current finding (checked 2026-12-14):** the earlier `dockBounds` scope failure is historical and was corrected before PR #89. PR #96 removes Nextendo runtime, overlay, CI target and dependencies while preserving old X/P layout codes as inert Unsupported tiles. PR #97 adds a pure, host-testable Horizon adapter data contract but does not wire it into production qlaunch. Exact-head PR #96 and #97 backend CI runs are in progress; no clean completion is claimed yet. Neither result is hardware acceptance.
+**Current finding (checked 2026-12-14):** PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` passed backend CI run `49226388994`, including native standalone NRO, HOME applet, hbloader, qlaunch backend and installer bundle. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` passed its target build in run `49227318946`; it remains a data contract only and is not wired into production qlaunch. PR #98 subsequently advanced to exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` with a workflow-trigger update. Exact-head runs `49228783643` (standalone) and `49228783435` (experimental HOME) both failed: `tests/widget_config_test.cpp` has a conflicting `legacy` declaration/type mismatch, and target compilation reports const-conversion errors in `FontRenderer.hpp` at `SDL_AtomicGet`. PR #100 fixes both issues; its exact-head PR runs `49244452918` and `49244452954` are the required validation gates. The rerun of the older d3f8 SHA is not validation of 50fd or #100. None of these CI results is hardware acceptance.
 
 ## 3. Phase B — finish UX and interaction integration
 
@@ -97,6 +102,62 @@ PR #88/#89 establish the shared design system and static Windows 98/SOCOMA modul
 4. Keep Windows 98 opaque/beveled and SOCOMA translucent/glass. Do not blend their design languages.
 5. Add deterministic visual baselines at 1280×720 for both themes, RU/EN, focus/pressed/disabled states, modal nesting and all six widget sizes.
 6. Keep blur deferred until a cached render-target implementation is profiled on real Switch hardware. No per-frame framebuffer readback or texture allocation.
+
+## 8.1. Phase G2 — Frontend Overhaul: visible product quality (P0/P1)
+
+**Why this is a separate phase:** the shared renderer, semantic tokens and static theme modules are architectural foundations, not proof that the screens are visually finished. The user-facing result is currently below target; the font path is still reported unstable. Do not mark the frontend complete because VisualEngine/DesignSystem/ThemeRegistry compile or because a theme callback exists.
+
+
+**Initial implementation checkpoint (PR #102):** per-string glyph availability is now checked before SDL_ttf rasterization; missing glyphs are routed to the bitmap fallback and memoized. The SD-card font package now pins the Google Fonts source commit and validates SFNT bounds plus Russian alphabet coverage. `docs/FRONTEND_SCREEN_AUDIT.md` maps the current monolithic screen painter and identifies the first Home slice. These changes are under exact-head CI and do not close the wider font lifecycle audit.
+
+### G2.0 — establish a truthful visual baseline (P0)
+1. Capture the current implementation inventory from `source/main.cpp`, `UiComponents`, `TileRenderer`, `FontRenderer`, theme modules and layout/input contracts. Initial source map: `docs/FRONTEND_SCREEN_AUDIT.md`.
+2. Trace each visible screen and component to its actual painter, theme role, text path, focus state and hitbox owner. Mark SHARED / THEME-OWNED / LEGACY-BRANCH / MISSING; do not infer completion from docs.
+3. Build a deterministic 1280×720 visual fixture set for Windows 98 + SOCOMA and RU + EN, starting with Home, Library, Settings, Tools, Quick Settings and modal stack. Use stable fixture data only in tests; never expose mock data in production.
+4. Record current screenshots/known defects before changing appearance. Preserve input rectangles unless paired layout + controller + touch tests are updated.
+
+### G2.1 — font reliability before visual polish (P0)
+1. Reproduce the reported font failures on the exact candidate and identify whether the failure is load, fallback, glyph coverage, UTF-8 shaping/wrapping, cache invalidation, texture upload, renderer reset or worker lifecycle.
+2. Audit `FontRenderer::initialize/shutdown`, shared Horizon font acquisition, `SDL_ttf` init, mutex/thread creation, cancellation/revision/SD generation, custom font promotion, lazy size warmup, cache generation and renderer replacement.
+3. Guarantee a visible fallback for every supported language even if `plInitialize`, shared font retrieval, custom font validation, `TTF_OpenFontRW`, rasterization or texture upload fails. If the platform bitmap font cannot cover Cyrillic, ship/use a validated bundled fallback rather than silently dropping glyphs.
+4. Verify required glyph coverage (RU/EN, punctuation, arrows, symbols used by controls) before activating a custom face; preserve the last known-good font until the replacement passes validation and a representative glyph probe.
+5. Keep all SDL texture operations on the render thread; keep file reads off it. Bound queue length, work/frame and texture creation; reject stale revision/generation results; join workers deterministically.
+6. Add regression tests for failure injection, missing shared font, missing Cyrillic glyphs, invalid/truncated font, repeated font switching, SD removal, renderer reset, cancellation during read, queue saturation and shutdown.
+7. Add diagnostics that identify active face/fallback reason and counters without logging private paths or unbounded per-frame spam.
+
+### G2.2 — shared design system as the only component painter (P0)
+1. Inventory all direct SDL drawing and theme-index branches in screen code.
+2. Move remaining screen-specific appearance into semantic theme roles and shared components; keep navigation, hit-testing, commands and data ownership outside themes.
+3. Define and use consistent component primitives for surface, card, button, chip, tab, toggle, slider, list row, badge, tooltip/help footer, dialog, empty/loading/error state and focus indicator.
+4. Ensure each component has explicit idle/focused/pressed/selected/disabled/pending/error states; no fake affordances or invisible interactive regions.
+5. Keep SOCOMA glass and Windows 98 classic bevel grammars separate. Do not make Windows 98 a recolored SOCOMA or SOCOMA a rounded Windows shell.
+
+### G2.3 — screen redesign and migration (P0/P1)
+Deliver each screen as a complete, reviewable slice, not a collection of tokens:
+1. Home/workspace: hierarchy, header, desktop canvas, cover tiles, widgets, dock, empty cells and edit affordances.
+2. Library: cover-led browsing, clear filters/sort/search, useful detail panel, empty/loading/error states.
+3. Tools: purposeful action cards and consistent navigation.
+4. Settings: category navigation and clear controls; no undifferentiated long settings list.
+5. Quick Settings and diagnostics: compact status/action hierarchy and honest unsupported/error states.
+6. Modal/picker families: consistent shell, focus restoration, safe bounds and action footer.
+7. Widgets: useful information density across all six footprints, consistent shells and every data state.
+
+For each slice: implement both themes; RU/EN; controller and touch; all relevant focus/pressed/disabled states; long text and missing artwork; exact 1280×720 geometry; visual fixture; tests; exact-head CI.
+
+### G2.4 — motion, performance and polish (P1)
+1. Add restrained time-based transitions only after static hierarchy is accepted.
+2. Support reduced-motion/low-power behavior; animation never owns input timing.
+3. Profile render calls, font opens/rasterization, texture upload/destruction, frame time and memory on Switch.
+4. Avoid per-frame allocations, backdrop readback/blur and per-tile expensive shadows. Keep a solid fallback for every optional effect.
+
+### Definition of done
+- The six priority screens have reviewed before/after visual fixtures in both themes and both languages.
+- No known P0 font failure; all required RU/EN glyphs render or use a visible deterministic fallback.
+- No stale font job can replace a newer selection; worker cancellation and shutdown are tested.
+- All migrated screens use shared semantic components; legacy drawing branches are inventoried and either removed or explicitly justified.
+- Visual changes preserve real input geometry and controller/touch parity.
+- Exact-head host + standalone + HOME CI is green where applicable; Switch performance and font behavior remain explicitly hardware-gated until tested.
+- A screenshot/visual diff is attached to each screen slice PR. Build success alone is not visual acceptance.
 
 ## 9. Phase H — release and hardware acceptance
 
