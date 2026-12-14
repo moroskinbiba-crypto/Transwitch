@@ -99,7 +99,7 @@
 | #100 | Fix exact-head widget config test and SDL atomic const errors | `fix/font-loader-target-build-20261214` / `686b40794273702d44f0836227ae45552f9a685d` | PR #98 branch (`50fd70cba32e6fa4b890c34744ea11339d0dc988`) | open, draft; exact-head checks tracked separately |
 | #101 | Release plan and canonical specification reconciliation | `docs/release-state-reconciliation-20261214` / `16669140864ee10a6d063de90b1ed6d5d371e61f` | PR #100 branch | closed, superseded; stale ancestry omitted #100 follow-up fixes |
 | #102 | Frontend overhaul first attempt | `frontend/overhaul-foundation-20261214` / `05fb4f439ad998c55eb938224be1254b4900540d` | PR #101 branch | closed, superseded after exact-head CI exposed stale inherited test fixture |
-| #103 | Frontend Overhaul: font reliability and screen-by-screen visual redesign | `frontend/overhaul-20261214` / source `4ca6201b29232b97a77c6f4810e6c4db4bf71777`; theme module/test commits `8b7a6b1f`, `f595ab91`, `61c3834e`, `826d25ba`; audit docs `df96e0d7`, `03387376` | `fix/font-loader-target-build-20261214` (PR #100 head) | open, draft; current exact-head CI queued/in progress (IDs in §1.8)
+| #103 | Frontend Overhaul: font reliability and screen-by-screen visual redesign | `frontend/overhaul-20261214` / source `a122612b8d1c5459a8d7e65f5bee420c74e388d0`; theme module/test commits `8b7a6b1f`, `f595ab91`, `61c3834e`, `826d25ba`; audit docs `df96e0d7`, `ca5a8c49` | `fix/font-loader-target-build-20261214` (PR #100 head) | open, draft; exact-head runs are being created/queued (see §1.8)
 
 Основная корректная интеграционная цепочка: **PR #86 → PR #87 → PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100 → PR #103**. PR #101/#102 были superseded после обнаружения diverged ancestry: PR #101 head не содержал два follow-up commits PR #100, хотя его base указывал на PR #100. PR #86 — корень этой stacked release chain, а PR #87–#100 наследуют его Network/Controller widget Wave A; отдельно cherry-pick/merge PR #86 не требуется. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
 
@@ -164,19 +164,24 @@ PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988`, base PR #97 exact 
 
 ## 1.8. CI на current PR #103 tip before this journal update
 
-Current PR head before the journal-only commit: `03387376ef2c96370ef5e1453e4e5624ece92867`. Its source changes include `4ca6201b29232b97a77c6f4810e6c4db4bf71777`, which follows the footer semantic-theme role and contrast fix; theme implementation and contract tests are in the commits listed in §1.1.
+Exact branch tip before this journal-only commit: `ca5a8c4978ba1af37a514cb80c388f3f66ea9527`. Functional source HEAD: `a122612b8d1c5459a8d7e65f5bee420c74e388d0`. It includes the full theme-owned WorkspaceFooter role and the final follow-up that replaces the temporary hard-coded resume warning color with the active DesignSystem warning token.
 
-Exact-head runs queried for `03387376...`:
-- push DeskNX: `49301798522` — queued;
-- push native NRO: `49301798550` — in_progress;
-- push experimental HOME backend: `49301798585` — queued;
-- pull_request DeskNX: `49301807404` — queued;
-- pull_request native NRO: `49301807664` — queued;
-- pull_request experimental HOME backend: `49301807391` — queued.
-
-No conclusion is claimed for these runs yet. The earlier exact-head `ab27fca...` six runs were SUCCESS, but do not validate the current code. Intermediate runs from superseded commits were cancelled or pending and are not release evidence. No physical Switch test performed.
+For the superseded docs/source tip `03387376...`, push runs were queued/in progress and PR runs were queued; those results do not validate the current code. On exact tip `ca5a8c...`, the Actions lookup currently returned only push Native NRO run `49302084274` — QUEUED; no PR runs or other workflow runs were returned yet. Do not infer success or failure for runs that have not appeared. Poll exact SHA again after the journal commit. Earlier exact-head `ab27fca...` six runs were SUCCESS, but do not use them as evidence for current changes. No physical Switch test performed.
 
 # 2. ПОСЛЕДНИЕ ПРАВКИ — ПОДРОБНО
+
+### 2026-12-14 — Home footer: semantic warning color correction
+
+- PR / branch: PR #103 / `frontend/overhaul-20261214`, OPEN/DRAFT; base PR #100 unchanged.
+- Previous functional source HEAD: `4ca6201b29232b97a77c6f4810e6c4db4bf71777`.
+- New functional source HEAD: `a122612b8d1c5459a8d7e65f5bee420c74e388d0`.
+- Changed: `source/main.cpp` — resume-state hint now uses the active DesignSystem warning token. This avoids applying a dark Win98 warning color to SOCOMA's dark glass surface or a SOCOMA-specific light color to Win98. No geometry/input change.
+- Audit: `docs/FRONTEND_SCREEN_AUDIT.md` checkpoint updated to main.cpp blob `757aa93bfe84483667067ccc9a4761d95fe62ce5`, commit `ca5a8c4978ba1af37a514cb80c388f3f66ea9527`.
+- Tests: semantic warning token is already part of DesignSystem; no additional test added for this two-line mapping. Theme module contract assertions added in prior commit `826d25ba...`; target CI on current head must compile/run them.
+- CI exact tip `ca5a8c...`: push native NRO run `49302084274` QUEUED at query time; no other current-tip runs were returned. No completion claimed.
+- Completed: removed the remaining hard-coded warning foreground from the Home footer.
+- Not done: visual contrast, clipping and layout baselines remain unverified; hardware Switch acceptance remains open.
+- Next: query exact-head host/NRO/HOME CI, then continue Home workspace/dock visual migration.
 
 ### 2026-12-14 — Home footer: theme-owned chrome and contrast-safe typography
 
