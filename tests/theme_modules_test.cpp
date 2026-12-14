@@ -3,6 +3,59 @@
 #include <cassert>
 #include <cstring>
 #include <cstdio>
+#include <cmath>
+
+
+namespace {
+
+double linearChannel(std::uint8_t channel) {
+    const double value = static_cast<double>(channel) / 255.0;
+    return value <= 0.04045 ? value / 12.92
+                           : std::pow((value + 0.055) / 1.055, 2.4);
+}
+
+double luminance(ColorToken color) {
+    return 0.2126 * linearChannel(color.r) +
+           0.7152 * linearChannel(color.g) +
+           0.0722 * linearChannel(color.b);
+}
+
+ColorToken composite(ColorToken foreground, ColorToken background) {
+    const double alpha = static_cast<double>(foreground.a) / 255.0;
+    auto channel = [alpha](std::uint8_t front, std::uint8_t back) {
+        return static_cast<std::uint8_t>(std::lround(
+            static_cast<double>(front) * alpha +
+            static_cast<double>(back) * (1.0 - alpha)));
+    };
+    return {channel(foreground.r, background.r),
+            channel(foreground.g, background.g),
+            channel(foreground.b, background.b), 255};
+}
+
+double contrastRatio(ColorToken first, ColorToken second) {
+    const double a = luminance(first);
+    const double b = luminance(second);
+    const double lighter = a > b ? a : b;
+    const double darker = a > b ? b : a;
+    return (lighter + 0.05) / (darker + 0.05);
+}
+
+void assertRoleContrast(const desknx::ui::ThemeModule& theme,
+                        const desknx::ui::DesignSystem& design,
+                        desknx::ui::ThemeChromeRole role,
+                        bool active) {
+    using namespace desknx::ui;
+    const auto style = theme.chromeStyle(
+        role, 0, active, design.colors.accent);
+    if (!style.drawSurface) return;
+
+    const ColorToken effectiveSurface = composite(
+        style.fill, design.colors.canvas);
+    assert(contrastRatio(style.primaryText, effectiveSurface) >= 4.5);
+    assert(contrastRatio(style.secondaryText, effectiveSurface) >= 4.5);
+}
+
+} // namespace
 
 int main() {
     using namespace desknx::ui;
@@ -168,6 +221,37 @@ int main() {
     assert(!classicPolicy.glassChrome && classicPolicy.classicTaskbar);
     assert(socomaPolicy.glassChrome && socomaPolicy.accentRails);
     assert(!socomaPolicy.windowsClassic && !socomaPolicy.beveledControls);
+
+    // Every visible text-bearing chrome role must keep readable foreground
+    // contrast after the translucent surface is composited over its canvas.
+    const ThemeChromeRole textChromeRoles[] = {
+        ThemeChromeRole::HeaderBand,
+        ThemeChromeRole::HeaderBrand,
+        ThemeChromeRole::HeaderTool,
+        ThemeChromeRole::HeaderProfile,
+        ThemeChromeRole::WorkspaceTitlebar,
+        ThemeChromeRole::WorkspaceFooter,
+        ThemeChromeRole::LibraryHeader,
+        ThemeChromeRole::LibraryToolbarChip,
+        ThemeChromeRole::LibraryListSurface,
+        ThemeChromeRole::LibraryDetailSurface,
+        ThemeChromeRole::SettingsCategory,
+        ThemeChromeRole::SettingsRow,
+        ThemeChromeRole::SettingsBackButton,
+        ThemeChromeRole::DialogDestructiveAction,
+        ThemeChromeRole::ToolsMenuCard,
+        ThemeChromeRole::ToolsMenuBackButton,
+        ThemeChromeRole::DockSurface,
+        ThemeChromeRole::DockTab
+    };
+    const auto contrastClassic = windows.createDesignSystem(customAccent);
+    const auto contrastSocoma = socoma.createDesignSystem(customAccent);
+    for (const auto role : textChromeRoles) {
+        assertRoleContrast(windows, contrastClassic, role, false);
+        assertRoleContrast(windows, contrastClassic, role, true);
+        assertRoleContrast(socoma, contrastSocoma, role, false);
+        assertRoleContrast(socoma, contrastSocoma, role, true);
+    }
 
     std::puts("theme_modules_test: ok");
     return 0;
