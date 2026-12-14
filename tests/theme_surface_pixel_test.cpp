@@ -25,15 +25,32 @@ Pixel pixelAt(SDL_Surface* surface, int x, int y) {
     return p;
 }
 
-bool sameRgb(Pixel p, SDL_Color c) {
+bool sameRgb(Pixel p, ColorToken c) {
     return p.r == c.r && p.g == c.g && p.b == c.b;
 }
 
-void clear(SDL_Renderer* renderer, SDL_Color color) {
+SDL_Color sdl(ColorToken c) {
+    return SDL_Color{c.r, c.g, c.b, c.a};
+}
+
+void clear(SDL_Renderer* renderer, ColorToken color) {
     assert(SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE) == 0);
     assert(SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a) == 0);
     assert(SDL_RenderClear(renderer) == 0);
     assert(SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND) == 0);
+}
+
+ThemeChromeStyle chrome(const ThemeModule& theme, ThemeChromeRole role,
+                        bool active, ColorToken accent) {
+    assert(theme.chromeStyle);
+    return theme.chromeStyle(role, 0, active, accent);
+}
+
+void drawRole(UiComponents& ui, const ThemeModule& theme, ThemeChromeRole role,
+              SDL_Rect bounds, bool active, ColorToken accent) {
+    const auto style = chrome(theme, role, active, accent);
+    if (style.drawSurface) assert(ui.chromeSurface(bounds, style, 255));
+    if (style.accentLine) assert(ui.chromeAccentLine(bounds, style));
 }
 
 } // namespace
@@ -41,12 +58,9 @@ void clear(SDL_Renderer* renderer, SDL_Color color) {
 int main() {
     using namespace desknx::ui;
 
-    constexpr int Width = 640;
-    constexpr int Height = 360;
-    constexpr SDL_Color Canvas{9, 15, 24, 255};
-    constexpr SDL_Color Content{30, 42, 58, 255};
-    constexpr SDL_Color Edge{120, 160, 190, 160};
-    constexpr SDL_Color Accent{111, 190, 225, 255};
+    constexpr int Width = 1280;
+    constexpr int Height = 720;
+    constexpr ColorToken Accent{111, 190, 225, 255};
 
     assert(SDL_Init(0) == 0);
     SDL_Surface* canvas = SDL_CreateRGBSurfaceWithFormat(
@@ -55,74 +69,112 @@ int main() {
     SDL_Renderer* renderer = SDL_CreateSoftwareRenderer(canvas);
     assert(renderer);
     assert(SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND) == 0);
+    assert(mkdir("/tmp/desknx-visual-regression", 0777) == 0 ||
+           errno == EEXIST);
 
     UiComponents ui;
     ui.bind(nullptr, renderer);
-    mkdir("/tmp/desknx-visual-regression", 0777);
 
-    Pixel panelCenters[2]{};
-    Pixel buttonCenters[2]{};
     Pixel headerCenters[2]{};
+    Pixel titlebarCenters[2]{};
+    Pixel selectedCenters[2]{};
+    Pixel dangerCenters[2]{};
 
     for (int index = 0; index < 2; ++index) {
         const auto& theme = ThemeRegistry::at(static_cast<std::size_t>(index));
-        ui.setThemeModule(theme, ColorToken{Accent.r, Accent.g, Accent.b, Accent.a});
-        clear(renderer, Canvas);
+        const DesignSystem design = theme.createDesignSystem(Accent);
+        ui.setThemeModule(theme, Accent);
+        clear(renderer, design.colors.canvas);
 
-        // These are actual shared component paint calls, not token-only
-        // assertions: the software renderer captures the visible result.
-        const SDL_Rect panel{32, 32, 250, 130};
-        assert(ui.surface(panel, Content, Edge, 18, true, 255));
-        const SDL_Rect button{330, 48, 170, 56};
-        assert(ui.button(button, ButtonVariant::Solid,
-            ButtonState{true, true, false}, Content, Edge, 10, Accent));
+        // Render a 1280x720 theme specimen using the same shared component
+        // painter used by the launcher. Each card is tagged by its role in
+        // the deterministic layout below; no mock screen state is involved.
+        drawRole(ui, theme, ThemeChromeRole::HeaderBand,
+                 SDL_Rect{24, 20, 1232, 60}, false, Accent);
+        drawRole(ui, theme, ThemeChromeRole::HeaderBrand,
+                 SDL_Rect{36, 28, 54, 44}, false, Accent);
+        drawRole(ui, theme, ThemeChromeRole::HeaderTool,
+                 SDL_Rect{120, 28, 164, 44}, true, Accent);
+        drawRole(ui, theme, ThemeChromeRole::HeaderProfile,
+                 SDL_Rect{1060, 28, 180, 44}, false, Accent);
 
-        const auto header = theme.chromeStyle(ThemeChromeRole::HeaderBand, 0, false,
-            ColorToken{Accent.r, Accent.g, Accent.b, Accent.a});
-        const SDL_Rect headerBounds{32, 210, 568, 70};
-        assert(ui.chromeSurface(headerBounds, header, 255));
-        if (header.accentLine) assert(ui.chromeAccentLine(headerBounds, header));
+        drawRole(ui, theme, ThemeChromeRole::WorkspaceFrame,
+                 SDL_Rect{24, 100, 1232, 390}, false, Accent);
+        drawRole(ui, theme, ThemeChromeRole::WorkspaceTitlebar,
+                 SDL_Rect{26, 102, 1228, 30}, false, Accent);
+        drawRole(ui, theme, ThemeChromeRole::WorkspaceGrid,
+                 SDL_Rect{38, 142, 1204, 336}, false, Accent);
+        drawRole(ui, theme, ThemeChromeRole::EmptyCell,
+                 SDL_Rect{56, 160, 180, 92}, false, Accent);
+        drawRole(ui, theme, ThemeChromeRole::WidgetSurface,
+                 SDL_Rect{254, 160, 260, 140}, true, Accent);
+
+        drawRole(ui, theme, ThemeChromeRole::LibraryHeader,
+                 SDL_Rect{536, 160, 330, 54}, false, Accent);
+        drawRole(ui, theme, ThemeChromeRole::LibraryListSurface,
+                 SDL_Rect{536, 226, 330, 174}, false, Accent);
+        drawRole(ui, theme, ThemeChromeRole::LibraryDetailSurface,
+                 SDL_Rect{884, 160, 340, 240}, false, Accent);
+
+        drawRole(ui, theme, ThemeChromeRole::SettingsCategory,
+                 SDL_Rect{56, 414, 250, 54}, true, Accent);
+        drawRole(ui, theme, ThemeChromeRole::SettingsRow,
+                 SDL_Rect{324, 414, 350, 54}, false, Accent);
+        drawRole(ui, theme, ThemeChromeRole::ToolsMenuCard,
+                 SDL_Rect{694, 414, 250, 54}, true, Accent);
+        drawRole(ui, theme, ThemeChromeRole::DialogDestructiveAction,
+                 SDL_Rect{964, 414, 260, 54}, true, Accent);
+
+        drawRole(ui, theme, ThemeChromeRole::DockSurface,
+                 SDL_Rect{356, 622, 568, 70}, false, Accent);
+        drawRole(ui, theme, ThemeChromeRole::DockTab,
+                 SDL_Rect{370, 634, 132, 46}, true, Accent);
 
         SDL_RenderPresent(renderer);
-        panelCenters[index] = pixelAt(canvas, panel.x + panel.w / 2, panel.y + panel.h / 2);
-        buttonCenters[index] = pixelAt(canvas, button.x + button.w / 2, button.y + button.h / 2);
-        headerCenters[index] = pixelAt(canvas, headerBounds.x + headerBounds.w / 2,
-                                       headerBounds.y + headerBounds.h / 2);
 
-        char path[160]{};
-        std::snprintf(path, sizeof(path),
-            "/tmp/desknx-visual-regression/theme-surfaces-%d.bmp", index);
-        assert(SDL_SaveBMP(canvas, path) == 0);
+        headerCenters[index] = pixelAt(canvas, 620, 50);
+        titlebarCenters[index] = pixelAt(canvas, 640, 116);
+        selectedCenters[index] = pixelAt(canvas, 819, 441);
+        dangerCenters[index] = pixelAt(canvas, 1094, 441);
+
+        char output[160]{};
+        std::snprintf(output, sizeof(output),
+            "/tmp/desknx-visual-regression/theme-1280x720-%s.bmp",
+            index == 0 ? "windows98" : "socoma");
+        assert(SDL_SaveBMP(canvas, output) == 0);
 
         if (index == 0) {
-            // Windows 98 is an opaque silver workspace, not a transparent
-            // recolour of the modern theme.
-            assert(panelCenters[index].r == 192);
-            assert(panelCenters[index].g == 192);
-            assert(panelCenters[index].b == 192);
-            // Raised panel top edge is bright; the bottom edge is darker.
-            const Pixel top = pixelAt(canvas, panel.x + 5, panel.y);
-            const Pixel bottom = pixelAt(canvas, panel.x + 5, panel.y + panel.h - 1);
+            // Windows 98 must retain the opaque, square classic grammar.
+            assert(sameRgb(headerCenters[index], design.colors.surface));
+            assert(titlebarCenters[index].r == 0 &&
+                   titlebarCenters[index].g == 0 &&
+                   titlebarCenters[index].b == 128);
+            assert(dangerCenters[index].r == 128 &&
+                   dangerCenters[index].g == 0);
+            const Pixel top = pixelAt(canvas, 30, 20);
+            const Pixel bottom = pixelAt(canvas, 30, 79);
             assert(top.r == 255 && top.g == 255 && top.b == 255);
             assert(bottom.r == 128 && bottom.g == 128 && bottom.b == 128);
         } else {
-            // SOCOMA glass is layered over the canvas: it must neither be an
-            // opaque Windows panel nor disappear into the background.
-            assert(!sameRgb(panelCenters[index], SDL_Color{192,192,192,255}));
-            assert(!sameRgb(panelCenters[index], Canvas));
-            assert(!sameRgb(buttonCenters[index], Canvas));
+            // SOCOMA surfaces blend over an ink canvas and remain visually
+            // separate from the retro silver/navy treatment.
+            assert(!sameRgb(headerCenters[index], design.colors.canvas));
+            assert(!sameRgb(headerCenters[index], design.colors.surface));
+            assert(!sameRgb(titlebarCenters[index], ColorToken{0,0,128,255}));
+            assert(!sameRgb(dangerCenters[index], design.colors.canvas));
+            assert(!sameRgb(selectedCenters[index], design.colors.canvas));
         }
     }
 
-    assert(panelCenters[0].r != panelCenters[1].r ||
-           panelCenters[0].g != panelCenters[1].g ||
-           panelCenters[0].b != panelCenters[1].b);
-    assert(buttonCenters[0].r != buttonCenters[1].r ||
-           buttonCenters[0].g != buttonCenters[1].g ||
-           buttonCenters[0].b != buttonCenters[1].b);
     assert(headerCenters[0].r != headerCenters[1].r ||
            headerCenters[0].g != headerCenters[1].g ||
            headerCenters[0].b != headerCenters[1].b);
+    assert(titlebarCenters[0].r != titlebarCenters[1].r ||
+           titlebarCenters[0].g != titlebarCenters[1].g ||
+           titlebarCenters[0].b != titlebarCenters[1].b);
+    assert(dangerCenters[0].r != dangerCenters[1].r ||
+           dangerCenters[0].g != dangerCenters[1].g ||
+           dangerCenters[0].b != dangerCenters[1].b);
 
     ui.bind(nullptr, nullptr);
     SDL_DestroyRenderer(renderer);
