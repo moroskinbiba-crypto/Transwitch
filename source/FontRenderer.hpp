@@ -475,7 +475,7 @@ private:
     double lastCacheClearMs_{0.0};
     std::uint32_t lastCacheClearTextures_{0};
 
-    bool fontLoadRequestIsCurrent(std::uint32_t expectedRevision) const {
+    bool fontLoadRequestIsCurrent(std::uint32_t expectedRevision) {
         const bool generationCurrent=fontLoadStorageGenerationValidator_ &&
             fontLoadStorageGenerationValidator_(fontLoadStorageGeneration_);
         return desknx::font_load::IsCurrent(
