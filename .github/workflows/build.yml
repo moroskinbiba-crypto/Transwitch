@@ -161,6 +161,14 @@ jobs:
             source/themes/SOCOMA/SocomaTheme.cpp \
             -lSDL2 -o /tmp/desknx-theme-surface-pixel-test
           /tmp/desknx-theme-surface-pixel-test
+      - name: Upload Windows 98 and SOCOMA 720p visual fixtures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: theme-visual-fixtures-${{ github.sha }}
+          path: /tmp/desknx-visual-regression/*.bmp
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Test artwork prefetch priority policy
         run: |

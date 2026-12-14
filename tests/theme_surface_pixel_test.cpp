@@ -2,6 +2,7 @@
 #include <desknx/ThemeModule.hpp>
 
 #include <cassert>
+#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
