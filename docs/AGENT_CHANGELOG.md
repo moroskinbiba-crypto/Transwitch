@@ -1,3 +1,5 @@
+> **HISTORICAL SNAPSHOT (2026-11-15):** This changelog records past repository states. It is not the active development log. Nextendo/overlay entries describe a retired integration and must not be reimplemented. Current truth: `docs/DEVELOPMENT_PROGRESS.md`, `docs/RELEASE_CONSOLIDATION_PLAN.md`, and the active product/widget specs.
+
 # DeskNX / Transwitch — журнал работ агента
 
 > Это точка продолжения для следующих чатов. Перед новыми изменениями прочитать этот журнал и проверить актуальный main. Добавлять записи ниже, не перезаписывая историю. Успешная компиляция не является доказательством работы на физической консоли.
