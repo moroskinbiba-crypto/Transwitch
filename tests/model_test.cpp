@@ -440,8 +440,8 @@ int main() {
     assert(retiredParsed.workspaces[0].tiles[1].x == 1);
     const auto retiredSerialized=desknx::layout::serialize(
         retiredParsed.workspaces, retiredParsed.activeWorkspace);
-    assert(retiredSerialized.find("\\tX\\tOld widget X\\tkeep-x\\t") != std::string::npos);
-    assert(retiredSerialized.find("\\tP\\tOld widget P\\tkeep-p\\t") != std::string::npos);
+    assert(retiredSerialized.find("\tX\tOld widget X\tkeep-x\t") != std::string::npos);
+    assert(retiredSerialized.find("\tP\tOld widget P\tkeep-p\t") != std::string::npos);
     desknx::layout::LoadResult retiredRoundTrip{};
     assert(desknx::layout::parse(retiredSerialized, retiredRoundTrip));
     assert(retiredRoundTrip.workspaces[0].tiles[0].unknownTypeCode == "X");
