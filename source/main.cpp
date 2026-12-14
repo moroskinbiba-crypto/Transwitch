@@ -6060,14 +6060,35 @@ void drawScreen() {
                       "− ПИТАНИЕ   R3 СТОЛЫ   + НОВЫЙ СТОЛ")
             :(editing?"− REMOVE   R3 WORKSPACES   + NEW DESK":
                       "− POWER   R3 WORKSPACES   + NEW DESK");
-        text(globalHints,footer.globalHintLabel.x,footer.globalHintLabel.y,1,MUTED,
+        textRole(globalHints,footer.globalHintLabel.x,footer.globalHintLabel.y,
+            desknx::ui::TextRole::Caption,MUTED,
             footer.globalHintLabel.x+footer.globalHintLabel.width);
     }
     struct Hint { const char* key; const char* action; };
-    const Hint normalHints[]={{"A","OPEN"},{"Y","ADD"},{"X","EDIT"},{"L3","QUICK MENU"}};
-    const Hint resumeHints[]={{"A","RESUME"},{"Y","ADD"},{"X","EDIT"},{"L3","QUICK MENU"}};
-    const Hint editHints[]={{"A","MOVE / ADD"},{"D-PAD","POSITION"},{"ZL/ZR","SIZE"},{"-","REMOVE"}};
-    const Hint dragHints[]={{"D-PAD","MOVE"},{"L/R","CHANGE DESK"},{"A / B","DROP"},{"-","REMOVE"}};
+    const Hint normalHints[]={
+        {"A",languageRussian?"ОТКРЫТЬ":"OPEN"},
+        {"Y",languageRussian?"ДОБАВИТЬ":"ADD"},
+        {"X",languageRussian?"ПРАВИТЬ":"EDIT"},
+        {"L3",languageRussian?"МЕНЮ":"MENU"}
+    };
+    const Hint resumeHints[]={
+        {"A",languageRussian?"ВОЗОБН.":"RESUME"},
+        {"Y",languageRussian?"ДОБАВИТЬ":"ADD"},
+        {"X",languageRussian?"ПРАВИТЬ":"EDIT"},
+        {"L3",languageRussian?"МЕНЮ":"MENU"}
+    };
+    const Hint editHints[]={
+        {"A",languageRussian?"ДВИГАТЬ":"MOVE"},
+        {"D-PAD",languageRussian?"ПОЗИЦИЯ":"POSITION"},
+        {"ZL/ZR",languageRussian?"РАЗМЕР":"SIZE"},
+        {"-",languageRussian?"УДАЛИТЬ":"REMOVE"}
+    };
+    const Hint dragHints[]={
+        {"D-PAD",languageRussian?"ДВИГАТЬ":"MOVE"},
+        {"L/R",languageRussian?"СТОЛ":"DESK"},
+        {"A / B",languageRussian?"БРОСИТЬ":"DROP"},
+        {"-",languageRussian?"УДАЛИТЬ":"REMOVE"}
+    };
     const int selectedTileIndex=itemAt(d,selectedX,selectedY);
     if(editing&&!dragging&&selectedTileIndex>=0) {
         // Real touch targets mirror the selected tile's controller actions.
@@ -6076,26 +6097,42 @@ void drawScreen() {
         const auto& remove=desknx::ui::WorkspaceFooterLayout::removeTileButton;
         uiButton(sizeDown.x,sizeDown.y,sizeDown.width,sizeDown.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,57,83,255},Color{255,255,255,12});
-        text("SIZE -  /  ZL",sizeDown.x+15,sizeDown.y+16,1,WHITE,sizeDown.x+sizeDown.width-7);
+        textRole("ZL",sizeDown.x+12,sizeDown.y+13,
+            desknx::ui::TextRole::Caption,BLUE,sizeDown.x+45);
+        textRole(languageRussian?"РАЗМЕР −":"SIZE −",sizeDown.x+50,sizeDown.y+9,
+            desknx::ui::TextRole::Body,WHITE,sizeDown.x+sizeDown.width-7);
         uiButton(sizeUp.x,sizeUp.y,sizeUp.width,sizeUp.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,57,83,255},Color{255,255,255,12});
-        text("SIZE +  /  ZR",sizeUp.x+15,sizeUp.y+16,1,WHITE,sizeUp.x+sizeUp.width-7);
+        textRole("ZR",sizeUp.x+12,sizeUp.y+13,
+            desknx::ui::TextRole::Caption,BLUE,sizeUp.x+45);
+        textRole(languageRussian?"РАЗМЕР +":"SIZE +",sizeUp.x+50,sizeUp.y+9,
+            desknx::ui::TextRole::Body,WHITE,sizeUp.x+sizeUp.width-7);
         uiButton(remove.x,remove.y,remove.width,remove.height,10,
             desknx::ui::ButtonVariant::Chip,Color{91,39,48,255},Color{255,255,255,12});
-        text("REMOVE TILE  /  MINUS",remove.x+16,remove.y+16,1,WHITE,remove.x+remove.width-10);
+        textRole(languageRussian?"МИНУС":"MINUS",remove.x+12,remove.y+14,
+            desknx::ui::TextRole::Caption,Color{255,213,218,255},remove.x+62);
+        textRole(languageRussian?"УДАЛИТЬ ПЛИТКУ":"REMOVE TILE",
+            remove.x+68,remove.y+9,desknx::ui::TextRole::Body,WHITE,
+            remove.x+remove.width-8);
     } else if(!editing&&!dragging&&selectedTileIndex>=0&&
               isWidgetKind(d.tiles[static_cast<size_t>(selectedTileIndex)].kind)) {
         const auto& widgetSettings=desknx::ui::WorkspaceFooterLayout::widgetSettingsButton;
         uiButton(widgetSettings.x,widgetSettings.y,widgetSettings.width,widgetSettings.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,68,101,255},Color{255,255,255,12});
-        text("WIDGET SETTINGS / ZR",widgetSettings.x+12,widgetSettings.y+16,1,WHITE,
-            widgetSettings.x+widgetSettings.width-4);
+        textRole("ZR",widgetSettings.x+13,widgetSettings.y+14,
+            desknx::ui::TextRole::Caption,BLUE,widgetSettings.x+47);
+        textRole(languageRussian?"НАСТРОЙКИ":"SETTINGS",
+            widgetSettings.x+54,widgetSettings.y+10,
+            desknx::ui::TextRole::Body,WHITE,
+            widgetSettings.x+widgetSettings.width-7);
         for(int i=0;i<3;++i) {
             const auto button=desknx::ui::WorkspaceFooterLayout::widgetActionButton(i);
             uiButton(button.x,button.y,button.width,button.height,10,
                 desknx::ui::ButtonVariant::Chip,Color{34,45,63,255},Color{255,255,255,12});
-            text(normalHints[i].key,button.x+8,button.y+16,1,BLUE,button.x+42);
-            text(normalHints[i].action,button.x+46,button.y+16,1,MUTED,button.x+button.width-5);
+            textRole(normalHints[i].key,button.x+7,button.y+14,
+                desknx::ui::TextRole::Caption,BLUE,button.x+33);
+            textRole(normalHints[i].action,button.x+36,button.y+10,
+                desknx::ui::TextRole::Body,MUTED,button.x+button.width-5);
         }
     } else {
         const Hint* hints=dragging?dragHints:(editing?editHints:normalHints);
@@ -6105,9 +6142,10 @@ void drawScreen() {
             const auto button=desknx::ui::WorkspaceFooterLayout::hintButton(i);
             uiButton(button.x,button.y,button.width,button.height,10,
                 desknx::ui::ButtonVariant::Chip,Color{34,45,63,255},Color{255,255,255,12});
-            text(hints[i].key,button.x+10,button.y+16,1,BLUE,button.x+46);
-            text((resumeSelected?resumeHints:hints)[i].action,
-                button.x+50,button.y+16,1,
+            textRole(hints[i].key,button.x+10,button.y+14,
+                desknx::ui::TextRole::Caption,BLUE,button.x+48);
+            textRole((resumeSelected?resumeHints:hints)[i].action,
+                button.x+51,button.y+9,desknx::ui::TextRole::Body,
                 resumeSelected&&i==0?Color{255,203,117,255}:MUTED,
                 button.x+button.width-6);
         }
