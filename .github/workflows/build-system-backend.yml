@@ -105,6 +105,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -Iprojects/common/include tests/backend_adapter_contract_test.cpp -o /tmp/desknx-backend-adapter-contract-test
           /tmp/desknx-backend-adapter-contract-test
 
+      - name: Test font worker cancellation and SD generation policy
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/font_load_policy_test.cpp -o /tmp/desknx-font-load-policy-test
+          /tmp/desknx-font-load-policy-test
+
       - name: Test bounded maintenance job queue policy
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/bounded_job_queue_test.cpp -o /tmp/desknx-bounded-job-queue-test
