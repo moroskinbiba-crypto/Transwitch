@@ -103,3 +103,18 @@ Status: in progress.
 ## Explicitly deferred
 
 True Gaussian backdrop blur, shader effects, framebuffer capture, OpenGL ES/Vulkan migration, additional theme concepts, wholesale screen-by-screen redesign of Library/Settings and changes to application/backend behavior remain deferred. The new design system provides shared materials and tokens first; the remaining direct-drawn views must be migrated incrementally and validated with screenshots and real-console measurements.
+
+
+## Current theme profiles — 2026-12-14
+
+The earlier VE 1.1 palette examples are historical. The two static theme
+modules were replaced with the Classic Workstation Windows 98 profile and the
+Midnight Glass SOCOMA profile. Their exact appearance contract is documented
+in `docs/VISUAL_REBUILD_2026-12-14.md`. The rendering architecture and
+performance constraints in this document remain: one SDL renderer, all
+renderer-owned textures on the render thread, no framebuffer readback, no
+unbounded per-frame allocation and no second rendering engine.
+
+VE content migration, four-way visual fixtures, full typography lifecycle and
+physical Switch acceptance are still open. Theme profile code is not a
+substitute for screen-level visual acceptance.

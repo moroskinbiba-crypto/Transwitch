@@ -129,3 +129,19 @@ This is a focused readability/theme slice, not final Home acceptance. The surrou
 - Audit direct theme identity checks and remaining screen-level SDL drawing; extract shared painters incrementally without creating another rendering/input engine.
 - Capture reproducible 1280×720 baselines for Home, Library, Tools, Settings, Quick Settings and dialogs in Windows 98/SOCOMA × RU/EN, including focused/pressed/disabled states.
 - Run exact-head host, standalone NRO, HOME applet and native target CI; review clipping/performance on the physical Switch before marking screens accepted.
+
+
+## 8. Visual rebuild V0 checkpoint — 2026-12-14
+
+The Windows 98 and SOCOMA theme-module profiles have been replaced on branch
+`frontend/visual-rebuild-reset-20261214` (PR #104). Their stable IDs and saved
+indices remain unchanged. The new appearance contract is documented in
+`docs/VISUAL_REBUILD_2026-12-14.md`.
+
+This does **not** close the screen audit. `drawScreen()` / `drawTile()`
+still contain legacy screen composition, and several areas still paint
+directly from fixed colors and local layout decisions. The next acceptance
+step is to migrate one complete screen slice at a time, beginning with Home,
+then Library, Tools/Settings, Quick Settings/Diagnostics, dialogs/pickers and
+widgets. No screen is accepted without the four-way theme/language fixture,
+real controller/touch parity and an exact-head build.

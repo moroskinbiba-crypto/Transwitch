@@ -184,3 +184,17 @@ The theme modules and shared semantic component API are present, including theme
 The next migration must be driven by a screen inventory, not by adding more abstract roles. PR #102 begins the typography hardening path with a per-string glyph-coverage guard and a deterministic bitmap fallback for missing glyphs; full font lifecycle and hardware validation remain open. For every visible region record: source painter, shared component used, active theme callback, text role/font fallback, layout contract, focus owner, controller action, touch hitbox and screenshot fixture. Mark incomplete regions explicitly. Migrate one full screen at a time and preserve the common interaction/data path.
 
 Acceptance is a four-way visual matrix (Windows 98/SOCOMA × RU/EN) at 1280×720, with representative focus/pressed/disabled states and modal overlays. Attach before/after fixtures and confirm hitbox parity. Windows 98 remains opaque, square and beveled; SOCOMA remains translucent, cool-tinted and softly elevated. Do not add a third theme or mix the grammars.
+
+
+## Visual rebuild V0 — replacement profiles (2026-12-14)
+
+The contents of `source/themes/Windows98/Windows98Theme.cpp` and
+`source/themes/SOCOMA/SocomaTheme.cpp` have been replaced with new
+Classic Workstation and Midnight Glass profiles. Their persisted identities,
+static linking and appearance-only ownership rules are unchanged. The
+normative palette/material/screen specification is
+`docs/VISUAL_REBUILD_2026-12-14.md`.
+
+This is a profile replacement, not proof that all screen blocks consume the
+theme callbacks. Follow the source-to-component audit and visual acceptance
+gates; do not mark the frontend complete based on module presence or CI alone.

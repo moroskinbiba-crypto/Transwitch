@@ -2117,3 +2117,19 @@ PR cannot be marked complete if a requirement lacks negative tests for destructi
 ## 17.4. Definition of done
 
 Нет известного P0 font defect; все нужные RU/EN glyphs видимы через primary или deterministic fallback; custom-font switching и failure/cancellation/shutdown проверены; все priority screens используют shared semantic components; visual fixtures проходят в четырёх комбинациях темы/языка; real input handlers и hitboxes сохранены; exact-head CI green; аппаратные claims отложены до реального Switch test.
+
+
+---
+
+# 18. Visual rebuild addendum — 2026-12-14 (supersedes prior theme appearance detail)
+
+The implementation-level visual direction is now defined by `docs/VISUAL_REBUILD_2026-12-14.md`. This addendum is normative over earlier palette/material detail in this document and in historical theme notes.
+
+- Windows 98 is rebuilt as **Classic Workstation**: teal canvas, opaque silver shell, square raised/sunken bevels, navy active/title bars and white inset list surfaces.
+- SOCOMA is rebuilt as **Midnight Glass**: near-black ink canvas, cool blue graphite surfaces, controlled translucency, inset content wells, fine accent rails and restrained focus glow.
+- Persisted IDs and indices are unchanged: Windows 98 = 0 / `windows98`; SOCOMA = 1 / `socoma`.
+- Theme modules remain appearance-only. The shared core retains the 1280×720 layout, workspace geometry, application/widget semantics, focus, touch/controller routing, SDL texture ownership, persistence and data state.
+- The previous palette implementations are replaced; the current branch does not delete or rename user-facing theme identities.
+- Presence of the new module profiles is not full frontend completion. Legacy drawing in `source/main.cpp`, full font/renderer lifecycle, screenshot fixtures and physical Switch validation remain open.
+
+For the exact screen hierarchy, component states, P0 font gates, delivery phases and Definition of Done, use `docs/VISUAL_REBUILD_2026-12-14.md`.
