@@ -150,10 +150,9 @@ std::vector<GameRecord> ReadGameRecords(bool nsReady, std::uint32_t& errorCode) 
         return records;
     }
 
-    // Enumerate only installed application records. Transwitch no longer
-    // asks NS for ApplicationViews/NeedsUpdate metadata: online compatibility
-    // and update recommendations come exclusively from the signed Nextendo
-    // game catalogue, not eShop-derived presentation flags.
+    // Enumerate installed application records only. Installed NACP DisplayVersion
+    // is local metadata; DeskNX does not claim remote version compatibility or
+    // synthesize update recommendations from unrelated service flags.
     std::vector<NsApplicationRecord> installed;
     LogDiagnostic("ns_list begin");
     const Result listRc = desknx::slaunch::EnumerateInstalled(installed);
@@ -679,7 +678,6 @@ bool EnsureBuiltinWidgets(std::vector<Candidate>& items) {
         {Kind::Recent, "Recent launch widget", 3, 1, 6},
         {Kind::Storage, "SD storage widget", 3, 1, 3},
         {Kind::Calendar, "Calendar widget", 3, 1, 4},
-        {Kind::Nextendo, "Nextendo online widget", 2, 1, 0},
         {Kind::Favorites, "Favorites widget", 2, 1, 8},
         {Kind::GameLibrary, "Game Library widget", 2, 2, 9},
         {Kind::QuickSettings, "Quick settings", 2, 2, 10},
