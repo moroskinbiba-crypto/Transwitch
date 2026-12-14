@@ -1867,7 +1867,10 @@ void applyMediaPickerSelection(int index) {
         }
         wallpaperPath=selected.path;
     } else {
-        if(!gFontRenderer.setCustomFont(selected.path)) {
+        std::uint64_t fontStorageGeneration=0;
+        if(!captureStorageGeneration(fontStorageGeneration) ||
+           !gFontRenderer.setCustomFont(selected.path,fontStorageGeneration,
+                                        storageGenerationIsCurrent)) {
             setStatus("FONT BUSY OR LOAD FAILED - CHOOSE AGAIN",3500);
             return;
         }
@@ -10757,7 +10760,11 @@ int main(int,char**) {
     }
     gIconCache.setCustomIconPackDir(iconPackPath);
     gIconCache.setGameIconOverridesDir(GAME_ICON_OVERRIDES_DIR);
-    if(!fontPath.empty()&&!gFontRenderer.setCustomFont(fontPath)) {
+    std::uint64_t initialFontStorageGeneration=0;
+    if(!fontPath.empty()&&
+       (!captureStorageGeneration(initialFontStorageGeneration) ||
+        !gFontRenderer.setCustomFont(fontPath,initialFontStorageGeneration,
+                                     storageGenerationIsCurrent))) {
         desknx::diag::Write("font","load_failed","path=%s error=%s",
             fontPath.c_str(),TTF_GetError());
         fontPath.clear();
