@@ -1,3 +1,5 @@
+> **HISTORICAL UX STAGE:** The modal-list modes in this snapshot include the retired Nextendo surface. That route, renderer and hit targets were removed in PR #96; only current handlers/surfaces in `source/main.cpp` and `SurfaceManager` are authoritative.
+
 # Stage 9 — Interaction and integration hardening
 
 ## Baseline and safety boundary
