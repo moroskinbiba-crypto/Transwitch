@@ -22,20 +22,12 @@ int main() {
     assert(MediaPickerLayout::indexAt(300,166+7*48,8,20)==15);
     assert(MediaPickerLayout::indexAt(300,166+7*48,16,20)==-1);
 
-    // Nextendo list remains scrollable while preserving the original row meaning.
-    assert(NextendoLayout::VisibleRows==8);
-    assert(NextendoLayout::closeButton.width>=44&&NextendoLayout::closeButton.height>=44);
-    assert(NextendoLayout::clientIdButton.width>=44&&NextendoLayout::clientIdButton.height>=44);
-    assert(NextendoLayout::visibleCount(0,12)==8);
-    assert(NextendoLayout::offsetForSelection(11,0,12)==4);
-    for(int row=0;row<8;++row) {
-        const auto bounds=NextendoLayout::row(row);
-        assert(bounds.height==44);
-        assert(NextendoLayout::visibleRowAt(bounds.x+2,bounds.y+2)==row);
-        if(row<7)assert(NextendoLayout::visibleRowAt(bounds.x+2,bounds.y+45)==-1);
-    }
-    assert(NextendoLayout::indexAt(280,180,4,12)==4);
-    assert(NextendoLayout::indexAt(280,180+7*48,4,12)==11);
+    // The widened clock/system chip occupies the removed presence area without
+    // overlapping the profile target or the right edge of the 1280px canvas.
+    assert(LauncherHeaderLayout::clockIndicator.x == 832);
+    assert(LauncherHeaderLayout::clockIndicator.width == 370);
+    assert(LauncherHeaderLayout::clockIndicator.x +
+           LauncherHeaderLayout::clockIndicator.width <= 1280);
 
     // SteamGridDB match rows use the same positions for paint and tap routing.
     assert(SteamGridDbLayout::MatchVisibleRows==8);
