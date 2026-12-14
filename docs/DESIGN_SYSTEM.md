@@ -107,7 +107,7 @@ Windows 98 and SOCOMA profiles are now provided by separate statically linked mo
 
 ## Frontend completion status and acceptance (2026-12-14)
 
-The presence of semantic tokens, `VisualEngine`, `DesignSystem`, `UiComponents` and static theme modules is a foundation, not a claim that every screen has been redesigned. Screen composition and legacy drawing still require a source-level inventory and staged migration. A screen is not complete until its actual render path uses the shared component contract and has a visual fixture.
+The presence of semantic tokens, `VisualEngine`, `DesignSystem`, `UiComponents` and static theme modules is a foundation, not a claim that every screen has been redesigned. Screen composition and legacy drawing still require a source-level inventory and staged migration. The initial source map is recorded in `docs/FRONTEND_SCREEN_AUDIT.md`; it shows that `drawScreen()` still composes the main screen families in one large `source/main.cpp` function. A screen is not complete until its actual render path uses the shared component contract and has a visual fixture.
 
 ### Required visual review set
 
