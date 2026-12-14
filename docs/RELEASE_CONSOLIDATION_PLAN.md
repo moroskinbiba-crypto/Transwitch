@@ -124,6 +124,7 @@ PR #88/#89 establish the shared design system and static Windows 98/SOCOMA modul
 5. Keep all SDL texture operations on the render thread; keep file reads off it. Bound queue length, work/frame and texture creation; reject stale revision/generation results; join workers deterministically.
 6. Add regression tests for failure injection, missing shared font, missing Cyrillic glyphs, invalid/truncated font, repeated font switching, SD removal, renderer reset, cancellation during read, queue saturation and shutdown.
 7. Add diagnostics that identify active face/fallback reason and counters without logging private paths or unbounded per-frame spam.
+8. Ship the same runtime font assets with the native NRO artifact and tagged release archive; startup probes sdmc:/switch/DeskNX/media/fonts, so a bare NRO must not be presented as a complete font-capable installation.
 
 ### G2.2 — shared design system as the only component painter (P0)
 1. Inventory all direct SDL drawing and theme-index branches in screen code.
