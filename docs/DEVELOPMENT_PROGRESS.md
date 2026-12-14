@@ -16,7 +16,7 @@
 ## 0.1. Перед началом работы
 
 1. Прочитай этот файл целиком, особенно разделы **«Текущий статус»**, **«Что не завершено»**, **«Ближайший план»** и последние записи журнала.
-2. Получи из GitHub актуальное состояние PR #88, #89 и #90, а также относящихся к задаче PR #86:
+2. Получи из GitHub актуальное состояние PR #88, #89, #90 и всех follow-up PR, включая PR #96, а также относящихся к задаче PR #86:
    - состояние open/closed/merged и draft/ready;
    - head branch и точный HEAD SHA;
    - base branch и base SHA;
@@ -92,11 +92,12 @@
 | #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; отдельная старая цепочка |
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
-| #90 | Backend lifecycle + generation-safe catalogue and SteamGridDB cache | `runtime/backend-machine-idempotency-20261211` / `01bb7fad0bcd4a83a96b7504bf14a41e4f12732e` | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
+| #90 | Backend lifecycle + generation-safe catalogue and SteamGridDB cache | `runtime/backend-machine-idempotency-20261211` / `0365f7a2baaaacb3130290192075e2f171cbc7f3` | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
+| #96 | Полное удаление Nextendo, безопасная миграция старых X/P плиток и сверка widget/product docs | `remove/nextendo-retirement-20261214` / `6ce9c4b039cdc6bae4514609a2ba18fa167d2a20` | PR #90 branch (`0365f7a2baaaacb3130290192075e2f171cbc7f3`) | open, draft; follow-up chain |
 
-Основная интеграционная цепочка остаётся **PR #88 → PR #89 → PR #90**. PR #86 по-прежнему отдельная старая цепочка: его Network/Controller widgets не считаются автоматически включёнными в #89/#90 и требуют отдельного reconciliation.
+Основная интеграционная цепочка: **PR #88 → PR #89 → PR #90 → PR #96**. PR #86 по-прежнему отдельная старая цепочка: его Network/Controller slices нужно reconcile отдельно; они не считаются автоматически включёнными в #96. PR #96 удаляет зависимость от Nextendo и сохраняет старые layout-коды X/P как инертные Unsupported tiles.
 
-Текущие числа по GitHub на момент проверки: PR #88 — 15 files / 30 commits; PR #89 — 34 files / 45 commits; PR #90 — 24 files / 167 commits. Все три открыты и остаются Draft. PR #90 code HEAD — `01bb7fad0bcd4a83a96b7504bf14a41e4f12732e`; build merge commit для PR — `b34454061beafdf829b82ba2d9c6457bc9a96be3` (parents: PR #89 HEAD `a759d4f...` + PR #90 HEAD `01bb7...`). `main` остаётся `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`, напрямую не изменялся.
+PR #88, #89, #90 и #96 открыты и остаются Draft. Точный PR #90 HEAD — `0365f7a2baaaacb3130290192075e2f171cbc7f3`. Точный PR #96 HEAD после первого CI-fix — `6ce9c4b039cdc6bae4514609a2ba18fa167d2a20`; base PR #96 — PR #90 HEAD `0365f7a2...`. `main` остаётся `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`, напрямую не изменялся.
 
 Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. После прежнего контрольного SHA `670876495a91cd62416fd0328a0b4c9568e60ac0` в `main` появились два документационных коммита `9cd88933e5e80bfc5ab64c4a4222e9e4295ee6b3` и `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` для release plan/backend event map. Это upstream-изменения только документации; текущая работа велась в stacked PR #90, `main` нами не изменялся.
 
@@ -124,7 +125,18 @@ GitHub создал merge ref b34454061beafdf829b82ba2d9c6457bc9a96be3, кото
 
 Это первая пригодная для пользовательского теста сборка standalone NRO. Это не stable release: физический Nintendo Switch ещё не прошёл acceptance matrix. Не устанавливать артефакт DeskNX-system-experimental и не включать qlaunch override на основной консоли; системный HOME backend остаётся экспериментальным.
 
-## 1.3. CI PR #89
+## 1.3. CI PR #96 — Nextendo retirement follow-up
+
+PR #96: `remove/nextendo-retirement-20261214`, base PR #90. На первом push exact HEAD `e11e76ddefab36b9d92a5dd7b43b2d8cc5b5df5f` backend CI `49225448591` завершился **FAILURE** на host model test: проверки сериализованной раскладки ожидали буквальные символы `\\t`, а формат DESKNX использует реальные tab-разделители. Это была ошибка тестового ожидания, не failure production code. Исправление внесено в `tests/model_test.cpp` коммитом `6ce9c4b039cdc6bae4514609a2ba18fa167d2a20`.
+
+Для exact HEAD `6ce9c4b039cdc6bae4514609a2ba18fa167d2a20`:
+- Build experimental DeskNX HOME backend (push) — run `49225742930`, **IN_PROGRESS** на момент записи.
+- Build experimental DeskNX HOME backend (pull_request) — run `49225751233`, **PENDING** на момент записи.
+- Отдельный Build DeskNX run для этого HEAD ещё не обнаружен; проверить после завершения текущего Actions dispatch.
+
+Предыдущий failure не переносить на исправленный SHA. До завершения exact-head PR/push checks не объявлять эту ветку зелёной.
+
+## 1.4. CI PR #89
 
 На точном HEAD PR #89 `a759d4f322736a2e4058e10071b25489f45b7c67` ранее завершились SUCCESS:
 - Build DeskNX — run `48728294451`;
@@ -375,7 +387,7 @@ Host test `generation_safe_replace_test.cpp` проверяет:
 - SteamGridDB primary cache mutation/read contract теперь generation-bound: metadata/artwork, mapping reads, cache inspection, activate/restore, clear и bounded prune используют storage context и owner callbacks. Остаточный риск: содержимое уникального temp-файла записывается worker-ом до guarded publish; требуется сохранить no-auto-remount policy до отдельного prepare/open contract;
 - generation-aware prepare/open для catalogue и SteamGridDB temp files; mkdir/create directories проходят generation callback, но сами staging writes не удерживают mount mutex на всём протяжении;
 - orphan preview/download temp files старых операций требуют отдельного bounded generation-aware maintenance pass; они не удаляются небезопасным sweep при shutdown;
-- проверить stale completion и bounded cancellation в IconCache/WorkspaceBackgroundCache, font custom-load worker, widget providers и Nextendo/network; проверить shutdown join/quiescence и worst-case in-flight Horizon call latency;
+- проверить stale completion и bounded cancellation в IconCache/WorkspaceBackgroundCache, font custom-load worker и widget providers; проверить shutdown join/quiescence и worst-case in-flight Horizon call latency;
 - не все Horizon NS calls можно прервать мгновенно; проверять cancellation сразу после завершения таких calls;
 - общий shutdown barrier: stop accepting work → cancel → bounded join/quiescence → destroy services/mutexes;
 - SD remove/reinsert/remount: auto-remount не разрешать, пока каждый SD worker не имеет согласованного cancellation/quiesce contract.
@@ -422,7 +434,7 @@ PR #88/#89 дают общий design system и два статических Th
 - `docs/WIDGETS_PRODUCT_SPEC.md`;
 - PR #86 (отдельная draft-цепочка).
 
-21 виджет — 10 существующих + 11 предлагаемых. Это каталог и требования, а не 21 завершённая production-функция.
+Целевой каталог содержит 20 типов — 9 сохранённых базовых + 11 предлагаемых. Это спецификация и план, а не 20 завершённых production-функций. Nextendo удалён из runtime, а старые коды X/P оставлены только как миграционные tombstones в Unsupported tiles.
 
 PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1), snapshot/freshness архитектуру и часть существующих corrections. Нужно отдельно перепроверить PR #86 и его base graph до переноса каких-либо изменений.
 
@@ -432,7 +444,6 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Storage: SD generation lifecycle, mount unavailable/recovery, timestamped freshness.
 - Recent/Playtime: revisioned bounded data; queried-zero отделять от unknown/not queried.
 - Favorites/Game Library: cache invalidation, deleted-title reconciliation, separation Games/Homebrew/Widgets.
-- Nextendo: unknown/expired/offline не превращать в ноль; total online отдельно от installed-title breakdown.
 - Quick Settings: command lifecycle Pending/Confirmed/Rejected/Timeout + read-back confirmation.
 - Notes/Profile and P2/P3 widgets — только с реальным источником, разрешениями, ownership и persistence.
 - Для каждого реализованного виджета обязательны все шесть размеров: 1×1, 2×1, 3×1, 2×2, 3×2, 2×3, все применимые loading/ready/empty/stale/partial/offline/unavailable/error states, RU/EN, handlers, persistence, refresh policy и tests.
@@ -495,9 +506,8 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
    - IconCache и WorkspaceBackgroundCache: сохранить read-only worker contract; не делать destructive cleanup в decoder; проверять stale request/result generation до texture publication, все texture uploads остаются на render thread.
    - Для одного in-flight IMG_Load/SDL decode отмена возможна только до/после вызова; bounded size limit и worker join обязательны.
 
-3. **Widgets / Nextendo / telemetry.**
+3. **Widgets / telemetry.**
    - Каждый provider получает immutable input snapshot/revision и обязан discard result после изменения widget/workspace/config/catalogue/SD generation.
-   - Nextendo: отдельно проверить cancellation long network request, cache read/publish и network teardown after join.
    - SystemTelemetry: join уже есть; измерить максимальную задержку активного Horizon call после stop request.
 
 4. **Global shutdown barrier.**
@@ -541,7 +551,6 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 4. Storage snapshot freshness + SD generation.
 5. Recent/Playtime revisioned data.
 6. Favorites/Game Library cache lifecycle.
-7. Nextendo expiry and installed-title breakdown.
 8. Quick Settings command confirmation.
 9. Затем Notes/Profile только после реальных data owner contracts.
 
@@ -581,6 +590,23 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
 
 Новые записи добавляй **в начало этого раздела**, сразу после заголовка. Старые записи не удаляй.
+
+
+### 2026-12-14 — Nextendo полностью выведен из DeskNX; follow-up PR #96
+
+- PR / branch: PR #96, `remove/nextendo-retirement-20261214`, OPEN/DRAFT; base — PR #90 branch.
+- Previous HEAD: `0365f7a2baaaacb3130290192075e2f171cbc7f3` (PR #90 exact HEAD).
+- New HEAD after test correction: `6ce9c4b039cdc6bae4514609a2ba18fa167d2a20`.
+- Изменено: удалены presence feed, signed game catalog, Nextendo widget/modal/settings/Client ID/diagnostics/player badges, overlay source/workflow/tests/license; libsodium-only dependency удалена из Makefiles и CI. Native UI и продуктовые документы очищены. `HOME_INTEGRATION.md` исправлен: NRO и HOME Applet используют native C++/SDL2, никакого WebKit/React standalone runtime нет.
+- Data compatibility: persisted codes X/P теперь преобразуются в inert `Unsupported` tiles с сохранением unknown type code, title, payload и геометрии; добавлен parse/serialize round-trip test. X/P не переиспользуются.
+- Widget catalog/docs: согласованы 20 целевых типов (9 базовых + 11 предлагаемых). Network Status описан только как локальный Horizon/SystemTelemetry status. Friends остаётся DEFERRED без провайдера/permission contract.
+- Проверка исходников: дерево репозитория не содержит путей с Nextendo-именами; `source/main.cpp` очищен от всех runtime references; старые handoff/changelog snapshots могут содержать исторические упоминания и не являются active spec.
+- Тесты: первый exact-head host run обнаружил ошибку в новых тестовых assertions — ожидались буквальные `\\t`, а serializer выдаёт таб-разделители. Исправлено в `6ce9c4b0...`. Повторный запуск exact-head CI pending/in progress на момент записи; результата успеха пока нет.
+- CI exact HEAD: backend push run `49225742930` IN_PROGRESS; backend PR run `49225751233` PENDING; более ранний run `49225448591` FAILED на предыдущем SHA `e11e76d...`, не переносить его на исправленный HEAD.
+- Завершено: код/файлы Nextendo удалены; build deps/CI targets удалены; X/P migration preservation test добавлен; активные product/widget docs переписаны.
+- Частично / не завершено: exact-head CI; проверить остальные документные mentions и tests на X/P; аппаратный smoke test не выполнен. Production qlaunch state owner не переключался.
+- Риски / блокеры: installer/qlaunch остаётся experimental; нельзя устанавливать system override на основной Switch до backend adapter/parity/recovery/hardware acceptance. No-auto-remount остаётся обязательным.
+- Следующий шаг: дождаться exact-head CI результата, исправить оставшиеся failures, затем продолжить P0 worker lifecycle и BackendMachine adapter/parity, не создавая второго state/watchdog owner.
 
 ### 2026-12-14 — Первый пригодный standalone test build и SteamGridDB cache transaction
 
@@ -697,7 +723,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - `docs/RELEASE_CONSOLIDATION_PLAN.md` — общий dependency/release roadmap.
 - `docs/BACKEND_RUNTIME_EVENT_MAP.md` — production backend event ownership и безопасный migration sequence.
 - `docs/THEME_MODULE_ARCHITECTURE.md` — ThemeModule contract.
-- `docs/WIDGETS_CATALOG_FULL_SPEC.md` — полная спецификация 21 виджета.
+- `docs/WIDGETS_CATALOG_FULL_SPEC.md` — согласованный целевой каталог 20 виджетов (9 базовых + 11 предлагаемых); Nextendo исключён.
 - `docs/WIDGETS_IMPLEMENTATION_ROADMAP.md` — реальные widget implementation waves и exit criteria.
 - `docs/AI_HANDOVER_2026-12-13.md` и `docs/AI_SESSION_HANDOFF_2026-12-13.md` — исторические handoff snapshots. Сверяй их с этим файлом и актуальным GitHub; при расхождении они не authoritative.
 - Код и тесты на текущем точном HEAD — окончательная истина по реализации.
