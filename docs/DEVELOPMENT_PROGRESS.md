@@ -89,66 +89,61 @@
 
 | PR | Назначение | Ветка / HEAD | Base | Состояние |
 |---|---|---|---|---|
-| #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; отдельная старая цепочка |
+| #86 | Widget Wave A: Network Status и Controller Status | `implementation/widgets-wave-a-20261207` / `b02f7b8403adb26a08ad99d678ae9e9cec3bb620` | `stage11/widget-catalog-expansion-20261207` | open, draft; root of stacked release chain |
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
 | #90 | Backend lifecycle + generation-safe catalogue and SteamGridDB cache | `runtime/backend-machine-idempotency-20261211` / `0365f7a2baaaacb3130290192075e2f171cbc7f3` | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
-| #96 | Полное удаление Nextendo, безопасная миграция старых X/P плиток и сверка widget/product docs | `remove/nextendo-retirement-20261214` / `52b0d264a49dd891d9760c01a7daca061ff531b1` | PR #90 branch (`0365f7a2baaaacb3130290192075e2f171cbc7f3`) | open, draft; backend CI SUCCESS |
-| #97 | Lossless Horizon backend adapter data contract + host tests | `runtime/horizon-adapter-contract-20261214` / `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` | PR #96 branch (`52b0d264a49dd891d9760c01a7daca061ff531b1`) | open, draft; host tests SUCCESS, target build running |
-| #98 | Cancellable custom-font loader with SD mount-generation checks | `runtime/font-worker-cancellation-20261214` / `d3f8d9879827a6921bd0640280f6c6d538f12a07` | PR #97 branch (`6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`) | open, draft; host tests SUCCESS, target build running |
+| #96 | Полное удаление Nextendo, безопасная миграция старых X/P плиток и сверка widget/product docs | `remove/nextendo-retirement-20261214` / `52b0d264a49dd891d9760c01a7daca061ff531b1` | PR #90 branch (`0365f7a2baaaacb3130290192075e2f171cbc7f3`) | open, draft; exact-head backend CI SUCCESS |
+| #97 | Lossless Horizon backend adapter data contract + host tests | `runtime/horizon-adapter-contract-20261214` / `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` | PR #96 branch (`52b0d264a49dd891d9760c01a7daca061ff531b1`) | open, draft; exact-head backend CI SUCCESS |
+| #98 | Cancellable custom-font loader with SD mount-generation checks | `runtime/font-worker-cancellation-20261214` / `50fd70cba32e6fa4b890c34744ea11339d0dc988` | PR #97 branch (`6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`) | open, draft; exact-head standalone and HOME builds FAILED on test/compiler errors; #100 fixes submitted |
+| #100 | Fix exact-head widget config test and SDL atomic const errors | `fix/font-loader-target-build-20261214` / `686b40794273702d44f0836227ae45552f9a685d` | PR #98 branch (`50fd70cba32e6fa4b890c34744ea11339d0dc988`) | open, draft; exact-head checks tracked separately |
+| #101 | Release plan and canonical specification reconciliation | `docs/release-state-reconciliation-20261214` / `16669140864ee10a6d063de90b1ed6d5d371e61f` | PR #100 branch | superseded; stale ancestry omitted #100 follow-up fixes |
+| #102 | Frontend overhaul plan + initial font glyph fallback hardening | `frontend/overhaul-foundation-20261214` / `9904565ef30585587b5bf40df30ff4614b694380` | PR #101 branch | open, draft; exact-head native CI in progress
 
-Основная интеграционная цепочка: **PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98**. PR #86 по-прежнему отдельная старая цепочка: его Network/Controller slices нужно reconcile отдельно; они не считаются автоматически включёнными в #96. PR #96 удаляет зависимость от Nextendo и сохраняет старые layout-коды X/P как инертные Unsupported tiles.
+Основная корректная интеграционная цепочка: **PR #86 → PR #87 → PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100 → PR #103**. PR #101/#102 были superseded после обнаружения diverged ancestry: PR #101 head не содержал два follow-up commits PR #100, хотя его base указывал на PR #100. PR #86 — корень этой stacked release chain, а PR #87–#100 наследуют его Network/Controller widget Wave A; отдельно cherry-pick/merge PR #86 не требуется. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
 
-PR #88, #89, #90, #96, #97 и #98 открыты и остаются Draft. PR #96 exact HEAD — `52b0d264a49dd891d9760c01a7daca061ff531b1`; его backend PR check run `49226388994` завершился SUCCESS, включая host tests, native standalone NRO, HOME applet, hbloader, qlaunch backend и installer bundle. PR #97 exact HEAD — `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`; host tests, включая adapter contract, прошли, а target build ещё выполняется. PR #98 exact HEAD — `d3f8d9879827a6921bd0640280f6c6d538f12a07`; host tests, включая font cancellation policy, прошли, target build ещё выполняется. `main` остаётся `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`, напрямую не изменялся.
+PR #88, #89, #90, #96, #97, #98, #100, #101 и #102 открыты и остаются Draft. PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` — backend CI run `49226388994` SUCCESS. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` — PR run `49227318946` SUCCESS, включая target build. PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988` — standalone run `49228783643` and HOME run `49228783435` FAILED: widget config test compilation errors and SDL atomic const-conversion errors. PR #100 fixes both; PR runs `49244452918` and `49244452954` are in progress. `main` remains `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` and was not modified.
 
-Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. После прежнего контрольного SHA `670876495a91cd62416fd0328a0b4c9568e60ac0` в `main` появились два документационных коммита `9cd88933e5e80bfc5ab64c4a4222e9e4295ee6b3` и `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` для release plan/backend event map. Это upstream-изменения только документации; текущая работа ведётся в stacked PR #96–#98, `main` нами не изменялся.
+Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. Кодовые PR #96–#100 не влиты в main.
 
 Не менять PR base и не сливать Draft PR ради упрощения графа. Перед следующей работой снова перепроверь все SHA и topology.
 
 ## 1.2. CI на точном HEAD PR #90
 
-Точный кодовый HEAD PR #90: 01bb7fad0bcd4a83a96b7504bf14a41e4f12732e.
-GitHub создал merge ref b34454061beafdf829b82ba2d9c6457bc9a96be3, который использован для сборки standalone-пакета.
+Точный кодовый HEAD PR #90: `0365f7a2baaaacb3130290192075e2f171cbc7f3`. Более ранний artifact checkpoint `01bb7fad...` и merge ref `b344540...` описаны ниже как историческая сборка, а не артефакт текущего release head.
 
 | Workflow | Run ID | Результат |
 |---|---:|---|
-| Build DeskNX (pull_request) | 49177345747 | **SUCCESS** |
-| Build experimental DeskNX HOME backend (pull_request) | 49177345757 | **SUCCESS** |
-| Build experimental DeskNX HOME backend (push) | 49177341504 | **SUCCESS** |
+| Build DeskNX (pull_request) | 49217668888 | **SUCCESS** |
+| Build experimental DeskNX HOME backend (pull_request) | 49217668913 | **SUCCESS** |
 
-В Build DeskNX на этом SHA прошли host tests, включая generation-safe SD cache publication/rollback и SteamGridDB cache/title matching; native standalone NRO, HOME library applet и package/provenance stages завершились успешно. В экспериментальном backend workflow прошли BackendMachine / SD generation tests, совместимые libnx/Atmosphère этапы, target-aware hbloader и qlaunch backend build. Это compile/CI validation, а не аппаратная проверка qlaunch или standalone на консоли.
+Это подтверждает CI только на exact HEAD PR #90. Физический Switch acceptance не выполнялся.
 
-### Доступная тестовая сборка standalone NRO (artifact checkpoint from PR #90)
+### Исторический artifact checkpoint standalone NRO (PR #90, старый SHA)
 
-- Полный пакет для SD: GitHub Actions artifact DeskNX-sdcard, ID 16702707279, SHA-256 23ec706e48678e4d55521c26600b065b09e2e43108b47f4725fda3f2c6428003.
-- Отдельный NRO archive: artifact DeskNX-native-nro, ID 16703031585, SHA-256 03d734ce1e2097ddbca651cfb162ac2f1c260327629252eda04b5f30b646d1c1.
-- Внутренний switch/DeskNX/DeskNX.nro: SHA-256 0e106ed1a2698574acc41d1be0f1333e899026c400b95f449e70825f86f242b6.
-- SHA256SUMS внутри SD-пакета проверен: все 30 файлов — OK. Build manifest подтверждает source merge commit b344540..., source head 01bb7..., pinned devkitPro image и Switch libraries.
-
-Это первая пригодная для пользовательского теста сборка standalone NRO. Это не stable release: физический Nintendo Switch ещё не прошёл acceptance matrix. Не устанавливать артефакт DeskNX-system-experimental и не включать qlaunch override на основной консоли; системный HOME backend остаётся экспериментальным.
+- SD package artifact ID 16702707279; SHA-256 `23ec706e48678e4d55521c26600b065b09e2e43108b47f4725fda3f2c6428003`.
+- Standalone NRO archive artifact ID 16703031585; SHA-256 `03d734ce1e2097ddbca651cfb162ac2f1c260327629252eda04b5f30b646d1c1`.
+- Внутренний `switch/DeskNX/DeskNX.nro`: SHA-256 `0e106ed1a2698574acc41d1be0f1333e899026c400b95f449e70825f86f242b6`.
+- Это старый артефакт на PR #90 checkpoint, не сборка PR #96–#100 и не stable release. Перед пользовательской установкой нужен свежий пакет с актуального exact-head CI.
 
 ## 1.3. CI PR #96 — Nextendo retirement follow-up
 
-PR #96 exact HEAD: `52b0d264a49dd891d9760c01a7daca061ff531b1`. На промежуточных HEAD исправлены regression tests для таб-разделителей DESKNX layout, удалённого WidgetFactory kind и retired widget codes.
-
-Exact-head PR check: Build experimental DeskNX HOME backend run `49226388994` — **SUCCESS**. Полный job завершился, включая hygiene, host model/layout/widget/surface tests, native standalone NRO + HOME library applet, compatible libnx, Atmosphère libstratosphere, hbloader, qlaunch backend и installer bundle. Это CI/build validation, не аппаратная приёмка.
+PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1`; PR check run `49226388994` завершился **SUCCESS**, включая host tests, compatible libnx, Atmosphère libstratosphere, standalone NRO/library applet, hbloader, qlaunch backend, installer bundle и upload system bundle. Это CI, не hardware acceptance.
 
 ## 1.4. CI PR #97 — Horizon adapter contract
 
-PR #97 exact HEAD: `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`, base PR #96 exact HEAD `52b0d264...`.
-- PR check run `49227318946`: all host tests completed successfully, including `Test Horizon backend adapter data contract`; target builds are still in progress at the Atmosphère/libnx build stage.
-- Push run `49227313366` is also in progress.
-
-PR #97 defines typed data-transfer contracts only. It is not linked into qlaunch and does not change production state ownership or watchdog ownership.
+PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`, base PR #96 exact HEAD `52b0d264...`; PR run `49227318946` завершился **SUCCESS**, включая host tests и все target build steps. Контракт остаётся pure data-transfer layer: он не подключён к production qlaunch и не меняет владельца production state machine/watchdog.
 
 ## 1.5. CI PR #98 — Font worker cancellation
 
-PR #98 exact HEAD: `d3f8d9879827a6921bd0640280f6c6d538f12a07`, base PR #97 exact HEAD `6c3d59f...`.
-- PR check run `49228226423`: repository hygiene and host tests completed successfully, including the new font worker cancellation / SD-generation policy test; native Switch target build remains in progress.
-- Earlier push run `49228060804` belongs to pre-final source SHA `be868bd...`; do not treat it as exact HEAD validation.
+PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988`, base PR #97 exact HEAD `6c3d59f...`.
+- Runs `49228783643` (standalone) and `49228783435` (experimental HOME) both **FAILED**. Standalone failed at `Test widget configuration persistence and validation`: `legacy` was declared twice with different types and the tile-code assertion passed `widgets::Config` instead of `model::Tile`.
+- Experimental HOME failed compiling `FontRenderer.hpp`: `fontLoadRequestIsCurrent(...) const` passed const SDL atomics to SDL 2.28 `SDL_AtomicGet`, which requires non-const pointers.
+- PR #100 changes the test fixture name and removes the invalid const qualifier. Its exact-head PR runs `49244452918` and `49244452954` are in progress; wait for both before calling this fixed.
+- Rerun attempt 2 of older run `49228226423` validates SHA `d3f8d987...`, not current SHA `50fd70c...`; do not treat it as current-head evidence.
 
-PR #98 ties custom font reads to a captured SD mount generation and request revision, checks cancellation between bounded reads, rejects stale completion before promotion to the active face, and cancels/joins the worker before storage mutex teardown. It does not add auto-remount and does not move SDL/TTF calls off the render thread.
-
+## 1.6. CI PR #89
+## 1.6. CI PR #89
 ## 1.6. CI PR #89
 
 На точном HEAD PR #89 `a759d4f322736a2e4058e10071b25489f45b7c67` ранее завершились SUCCESS:
@@ -432,17 +427,17 @@ PR #88/#89 дают общий design system и два статических Th
 - проверка всех touch/controller hitboxes после theme extraction;
 - измерение performance/alpha/texture behavior на физическом Switch.
 
-## 3.4. Виджеты — спецификация не равна реализации 20 целевых типов
+## 3.4. Виджеты — спецификация не равна реализации 21 типов
 
 Источники:
 - `docs/WIDGETS_CATALOG_FULL_SPEC.md`;
 - `docs/WIDGETS_IMPLEMENTATION_ROADMAP.md`;
 - `docs/WIDGETS_PRODUCT_SPEC.md`;
-- PR #86 (отдельная draft-цепочка).
+- PR #86 (корневой PR текущей stacked release chain; его изменения наследуются PR #87–#100).
 
 Целевой каталог содержит 20 типов — 9 сохранённых базовых + 11 предлагаемых. Это спецификация и план, а не 20 завершённых production-функций. Nextendo удалён из runtime, а старые коды X/P оставлены только как миграционные tombstones в Unsupported tiles.
 
-PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1), snapshot/freshness архитектуру и часть существующих corrections. Нужно отдельно перепроверить PR #86 и его base graph до переноса каких-либо изменений.
+PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1), snapshot/freshness архитектуру и часть существующих corrections. Он является прямым предком PR #87, далее PR #88–#100; эти изменения уже входят в текущую stacked release chain. Не переносить PR #86 повторно и не менять base refs.
 
 Оставшиеся задачи:
 - Clock + Calendar: настоящий once-per-frame time snapshot. Сейчас render path использует локальное время и `strftime/localtime` в нескольких местах; `ClockSnapshot.hpp` содержит календарные метрики, но это ещё не полноценный общий frame snapshot. Тестировать timezone/DST/midnight/month/leap-year.
@@ -542,6 +537,13 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 **Критерий выхода:** документированное соответствие каждого production event и action + parity tests для всех side-effect boundaries; production build сохраняет прежнего владельца состояния до доказанного переключения.
 
+## P0-D. Frontend Overhaul / font reliability
+1. PR #102: glyph coverage guard + memoized fallback, host regression test, immutable Google Fonts source pin and package-time Russian glyph validator (CI pending).
+2. Finish font lifecycle audit: PL/TTF init, last-known-good promotion, cache/renderer reset, texture upload, SD generation and worker shutdown; add failure injection.
+3. Build actual screen → painter → theme role → typography path → input geometry map.
+4. Ensure last-known-good font and deterministic RU/EN fallback; then migrate Home → Library → Tools → Settings → Quick Settings → dialogs/widgets.
+5. Accept each screen by 1280×720 screenshots in Windows 98/SOCOMA and RU/EN, not by token/class existence.
+
 ## P1-A. Довести Windows 98 / SOCOMA
 
 1. Найти все оставшиеся theme branches, hard-coded strings/colors в `main.cpp`.
@@ -598,21 +600,18 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
 
-Новые записи добавляй **в начало этого раздела**, сразу после заголовка.
+### 2026-12-14 — Frontend Overhaul + первый glyph fallback hardening
 
-### 2026-12-14 — Cancellable, SD-generation-bound custom font loader (PR #98)
-
-- PR / branch: PR #98, `runtime/font-worker-cancellation-20261214`, OPEN/DRAFT; base PR #97.
-- Exact HEAD: `d3f8d9879827a6921bd0640280f6c6d538f12a07`; base PR #97 HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`.
-- Изменено: FontRenderer::setCustomFont получает captured SD mount generation и validator; worker проверяет revision/cancel/generation до открытия, между 64 KiB reads, после read, вокруг validation и перед публикацией. UI thread повторно проверяет generation перед promotion candidate font. Shutdown сначала invalidates request + cancel, потом join; storage mutex уничтожается уже после gFontRenderer.shutdown().
-- Лимиты сохранены: 16 MiB maximum font, 64 KiB read chunks; SDL/TTF font open и texture work остаются на owner/render thread.
-- Добавлены FontLoadPolicy.hpp, font_load_policy_test.cpp и CI steps в native и backend workflows.
-- Exact PR CI run 49228226423: repo hygiene + host suite, включая font policy, SUCCESS; native target build ещё in progress. Push run 49228060804 использует промежуточный SHA be868bd..., не считать его exact HEAD.
-- Завершено: cancellable read path, generation validation, bounded read policy и host policy test.
-- Частично / не завершено: exact native Switch target compile/package, SD removal/sleep race на устройстве, общий audit остальных workers.
-- Риски: если SD/Horizon call задержан внутри SDL_RWread, cancellation наблюдается на следующем chunk boundary; worker join остаётся частью orderly shutdown. Auto-remount не вводился.
-- Следующий шаг: получить итог exact-head CI PR #98, проверить package build, затем аналогично закрыть WorkspaceBackgroundCache и IconCache stale-completion / shutdown contracts.
-
+- PR / branch: PR #102, frontend/overhaul-foundation-20261214, stacked on PR #101.
+- Previous HEAD: 16669140864ee10a6d063de90b1ed6d5d371e61f (PR #101).
+- New HEAD: 627cfd799e221de82f1810697b30e9d951ed0e1a (PR #102 at this checkpoint).
+- Изменено: добавлен Phase G2 в release route; обновлены canonical spec, design system, theme architecture и этот журнал. В FontRenderer добавлена проверка покрытия glyph через TTF_GlyphIsProvided; строки с отсутствующими/неподдерживаемыми glyph не растрируются с .notdef, а переходят в bitmap fallback. Missing-glyph keys memoized и не создают повторные raster jobs каждый кадр. Добавлены include/desknx/FontGlyphPolicy.hpp, tests/font_glyph_policy_test.cpp, docs/FRONTEND_SCREEN_AUDIT.md и host CI step. Font package downloads теперь используют immutable Google Fonts commit 7a92fad970e79826733300494456a860f010669a; package-time validator проверяет SFNT directory и русский алфавит + Ё/ё.
+- Тесты: regression test добавлен; package validator подключён в scripts/package-runtime-assets.sh. Ни один из них пока не объявлен успешным до завершения exact-head CI.
+- CI на exact HEAD: run 49248861439 (Build DeskNX, push) и 49248868435 (experimental HOME backend, pull_request) выполняются на SHA 627cfd799e221de82f1810697b30e9d951ed0e1a; последняя проверка показывала инициализацию контейнеров, host tests ещё не стартовали.
+- Завершено: документированный маршрут, первичный screen-to-source map в docs/FRONTEND_SCREEN_AUDIT.md и первый узкий runtime fix, направленный на missing Cyrillic glyph/tofu behavior; package font source больше не плавает вместе с upstream main; создан начальный source map экранов и выявлен монолитный drawScreen().
+- Частично / не завершено: полная причина всех font failures не установлена; PL/TTF init, candidate promotion, renderer reset, raster/upload failure, SD removal and shutdown audit остаются открыты. Screen-to-painter inventory и screenshot baseline не готовы; ни один major screen пока не переработан.
+- Риски / блокеры: TTF_GlyphIsProvided и package cmap validator должны пройти target/host CI; нужно проверить фактическое поведение на Switch. Bitmap fallback остаётся компактным пиксельным fallback, а не заменой качественному Noto Sans. Не менять hitboxes без input parity tests.
+- Следующий шаг: получить CI результат exact HEAD; исправить любые target/API/validator failures; затем продолжить font lifecycle audit и построить screen-to-painter map перед Home visual slice.
 
 
 ### 2026-12-14 — Lossless Horizon adapter contract (без раннего переключения qlaunch)
@@ -657,9 +656,9 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Тесты: generation-safe SD cache publication/rollback — SUCCESS; SteamGridDB title matching/cache behavior — SUCCESS; Media Picker/Nextendo/SteamGridDB modal geometry — SUCCESS; SD-package SHA256SUMS — 30/30 OK.
 - CI exact code HEAD 01bb7...: Build DeskNX PR run 49177345747 SUCCESS; experimental HOME backend PR run 49177345757 SUCCESS; experimental HOME backend push run 49177341504 SUCCESS. Native standalone NRO, HOME applet compile, target-aware hbloader and qlaunch backend build завершились успешно.
 - Артефакты: DeskNX-sdcard ID 16702707279, SHA256 23ec706e48678e4d55521c26600b065b09e2e43108b47f4725fda3f2c6428003; DeskNX-native-nro ID 16703031585, SHA256 03d734ce1e2097ddbca651cfb162ac2f1c260327629252eda04b5f30b646d1c1.
-- Частично / не завершено: нет физической проверки на Nintendo Switch; staging file writes требуют отдельного prepare/open contract до будущего auto-remount; font worker получил cancellation + SD-generation guards в PR #98, но нуждается в hardware validation. WorkspaceBackground/IconCache/widget workers ещё требуют полного lifecycle audit. Stable release и qlaunch replacement не заявляются; Nextendo worker audit item снят после PR #96.
+- Частично / не завершено: нет физической проверки на Nintendo Switch; staging file writes требуют отдельного prepare/open contract до будущего auto-remount; font/background/widget workers ещё не прошли полный lifecycle audit; stable release и qlaunch replacement не заявляются. Nextendo worker audit item был снят после удаления интеграции в PR #96.
 - Риски / блокеры: PR остаётся draft; HOME/system bundle экспериментальный; no-auto-remount обязательно; SafeReplace не добавляет отдельный fsync/fsdevCommit barrier.
-- Следующий шаг: закрыть оставшиеся WorkspaceBackground/IconCache/widget worker cancellation/shutdown gaps, затем пользовательский smoke-test standalone NRO и hardware acceptance matrix.
+- Следующий шаг: пользовательский smoke-test standalone NRO на Switch; затем закрыть оставшиеся font/background/widget/Nextendo worker cancellation/shutdown gaps и пройти hardware acceptance matrix.
 
 ---
 
@@ -672,7 +671,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Исправлено: catalogue worker cancellation при orderly shutdown; decoder IconCache не удаляет файлы на ошибке чтения; SteamGridDB preview cleanup moved off render/input path; cleanup job carries expected SD generation, удаление защищено ControlPlane lease под storage lock; queued cleanup jobs сохраняются и исполняются после worker join, вместо небезопасного shutdown directory sweep.
 - Regression tests: stale-generation remove rejected before filesystem mutation; successful removal; idempotent ENOENT; injected remove failure enters ControlPlane backoff. В обоих build workflows этот test уже подключён как host test step.
 - CI exact code HEAD 33bfe61...: Build DeskNX PR 49171324715 завершился SUCCESS (host tests, NRO scanner, generation-safe replacement/removal test, standalone NRO, HOME library applet). HOME backend PR 49171324733 и push 49171319462 отменены последующими commits до libnx/qlaunch завершения. На промежуточном docs-only HEAD 546e576... scanner/cache tests были SUCCESS, но следующие native/backend этапы ещё не завершились. На docs-only HEAD 90c3bd57... exact-head runs 49171726430 / 49171726413 / 49171719646 были IN_PROGRESS во время container initialization; host/native steps ещё pending.
-- Частично / не завершено: SteamGridDB persistent metadata/artwork cache mutations, clear/prune/remove_all и network jobs всё ещё требуют полной storage-generation transaction contract. Orphan temp files не удаляются без отдельного generation-aware maintenance pass. WorkspaceBackground/IconCache/Widgets/Telemetry worker inventory ещё требует полного audit; font loader выделен в PR #98 и остаётся под hardware validation.
+- Частично / не завершено: SteamGridDB persistent metadata/artwork cache mutations, clear/prune/remove_all и network jobs всё ещё требуют полной storage-generation transaction contract. Orphan temp files не удаляются без отдельного generation-aware maintenance pass. Font/WorkspaceBackground/IconCache/Widgets/Nextendo/Telemetry worker inventory ещё требует полного audit.
 - Риски / блокеры: нет аппаратной проверки; no-auto-remount остаётся обязательным; SafeReplace/delete helpers не заявляют новый fsync durability barrier; производственная qlaunch state owner не менялась.
 - Следующий шаг: P0-B1 — общий generation/revision/cancellation context для SteamGridDB jobs и транзакционные APIs для cache write/remove/prune, начиная с metadata/artwork writer и затем clear/prune.
 
