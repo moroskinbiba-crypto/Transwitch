@@ -2,7 +2,8 @@
 
 **Operational journal and mandatory agent update protocol:** [docs/DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)  
 **Working integration line:** `main → UX Stages 1–8 → Stages 9–11 → widget Wave A → font stability → design system → theme modules`  
-**Current integration PR:** #97 (stacked on PR #96; keep #88 → #89 → #90 → #96 → #97 intact)  
+**Current code integration head:** PR #98 (stacked on PR #97; keep #88 → #89 → #90 → #96 → #97 → #98 intact).  
+**Documentation reconciliation:** PR #99 updates this plan and the development journal; it does not change runtime code.  
 **Safety rule:** keep `main` unchanged until the stacked release candidate passes exact-head CI, code review and the hardware acceptance gates below. Never merge historical stage branches merely because their names look sequential.
 
 ## 1. Repository topology and integration policy
@@ -15,13 +16,13 @@
 
 ## 2. Phase A — restore a green, reproducible candidate
 
-1. Verify the exact PR #97 head and both workflows, not a sibling commit; verify its PR #96 base head is unchanged.
+1. Verify exact PR #98 HEAD `d3f8d9879827a6921bd0640280f6c6d538f12a07` and its rerun target-build job; verify PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` and PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` remain unchanged.
 2. Fix compilation/test failures before adding feature work. Do not hide warnings by broad compiler-flag changes.
 3. Review module registration, static link order, HOME applet entrypoint order and both native build targets.
 4. Keep each follow-up scoped and tested; retain a clean base/head chain and avoid force-pushing over unseen work.
 5. Keep PRs in Draft until their own acceptance criteria are met.
 
-**Current finding (checked 2026-12-14):** the earlier `dockBounds` scope failure is historical and was corrected before PR #89. PR #96 removes Nextendo runtime, overlay, CI target and dependencies while preserving old X/P layout codes as inert Unsupported tiles. PR #97 adds a pure, host-testable Horizon adapter data contract but does not wire it into production qlaunch. Exact-head PR #96 and #97 backend CI runs are in progress; no clean completion is claimed yet. Neither result is hardware acceptance.
+**Current finding (checked 2026-12-14):** PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` passed backend CI run `49226388994`, including native standalone NRO, HOME applet, hbloader, qlaunch backend and installer bundle. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` passed its target build in run `49227318946`; it remains a data contract only and is not wired into production qlaunch. PR #98 exact HEAD `d3f8d9879827a6921bd0640280f6c6d538f12a07` passed host tests in run `49228226423`, but its target-build step was cancelled; attempt 2 is currently running as job `151496493298`. Do not claim #98 target build success until that job completes. None of these CI results is hardware acceptance.
 
 ## 3. Phase B — finish UX and interaction integration
 
