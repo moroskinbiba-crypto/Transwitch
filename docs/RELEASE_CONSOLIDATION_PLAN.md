@@ -3,7 +3,7 @@
 **Operational journal and mandatory agent update protocol:** [docs/DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)  
 **Working integration line:** `main → UX Stages 1–8 → Stages 9–11 → widget Wave A → font stability → design system → theme modules`  
 **Current code integration head:** PR #100. Frontend Overhaul PR #103 is stacked directly on #100 so it inherits the exact-head compiler/test corrections; #101/#102 were superseded after a stale branch ancestry was detected. Keep #86 → #87 → #88 → #89 → #90 → #96 → #97 → #98 → #100 → #103 intact.  
-**Documentation reconciliation:** PR #101 updates this plan, the development journal and the canonical product specification; PR #102 adds the Frontend Overhaul route and initial typography hardening.  
+**Documentation reconciliation:** PR #103 carries the reconciled release plan, development journal, canonical product specification, frontend screen audit and initial typography hardening in one branch based on PR #100.  
 **Safety rule:** keep `main` unchanged until the stacked release candidate passes exact-head CI, code review and the hardware acceptance gates below. Never merge historical stage branches merely because their names look sequential.
 
 ## 1. Repository topology and integration policy
@@ -108,7 +108,7 @@ PR #88/#89 establish the shared design system and static Windows 98/SOCOMA modul
 **Why this is a separate phase:** the shared renderer, semantic tokens and static theme modules are architectural foundations, not proof that the screens are visually finished. The user-facing result is currently below target; the font path is still reported unstable. Do not mark the frontend complete because VisualEngine/DesignSystem/ThemeRegistry compile or because a theme callback exists.
 
 
-**Initial implementation checkpoint (PR #102):** per-string glyph availability is now checked before SDL_ttf rasterization; missing glyphs are routed to the bitmap fallback and memoized. The SD-card font package now pins the Google Fonts source commit and validates SFNT bounds plus Russian alphabet coverage. `docs/FRONTEND_SCREEN_AUDIT.md` maps the current monolithic screen painter and identifies the first Home slice. These changes are under exact-head CI and do not close the wider font lifecycle audit.
+**Initial implementation checkpoint (PR #103):** per-string glyph availability is now checked before SDL_ttf rasterization; missing glyphs are routed to the bitmap fallback and memoized. The SD-card font package now pins the Google Fonts source commit and validates SFNT bounds plus Russian alphabet coverage. `docs/FRONTEND_SCREEN_AUDIT.md` maps the current monolithic screen painter and identifies the first Home slice. These changes are under exact-head CI and do not close the wider font lifecycle audit.
 
 ### G2.0 — establish a truthful visual baseline (P0)
 1. Capture the current implementation inventory from `source/main.cpp`, `UiComponents`, `TileRenderer`, `FontRenderer`, theme modules and layout/input contracts. Initial source map: `docs/FRONTEND_SCREEN_AUDIT.md`.
