@@ -117,7 +117,7 @@ GitHub создал merge ref b34454061beafdf829b82ba2d9c6457bc9a96be3, кото
 
 В Build DeskNX на этом SHA прошли host tests, включая generation-safe SD cache publication/rollback и SteamGridDB cache/title matching; native standalone NRO, HOME library applet и package/provenance stages завершились успешно. В экспериментальном backend workflow прошли BackendMachine / SD generation tests, совместимые libnx/Atmosphère этапы, target-aware hbloader и qlaunch backend build. Это compile/CI validation, а не аппаратная проверка qlaunch или standalone на консоли.
 
-### Доступная тестовая сборка standalone NRO
+### Доступная тестовая сборка standalone NRO (artifact checkpoint from PR #90)
 
 - Полный пакет для SD: GitHub Actions artifact DeskNX-sdcard, ID 16702707279, SHA-256 23ec706e48678e4d55521c26600b065b09e2e43108b47f4725fda3f2c6428003.
 - Отдельный NRO archive: artifact DeskNX-native-nro, ID 16703031585, SHA-256 03d734ce1e2097ddbca651cfb162ac2f1c260327629252eda04b5f30b646d1c1.
@@ -221,16 +221,9 @@ Storage monitor:
 
 Это защищает публикацию UI snapshot, но не гарантирует, что каждая внутренняя операция чтения/записи каталога уже generation-aware.
 
-## 2.4. Signed Nextendo cache publication
+## 2.4. Retired Nextendo cache — historical note only
 
-Файл: `source/main.cpp`.
-
-- SD cache read проверяет generation до чтения, после чтения и после schema/signature validation.
-- SD-backed cached catalogue публикуется под `storageCommitMutex → nextendoMutex`, то есть validation и publication не разделены check-then-publish race window.
-- Cache write использует generation-aware atomic writer.
-- Network-fetched signed catalogue остаётся допустимым network result; его отдельная запись в SD cache получает текущее generation.
-
-Проверяй lock order при любой будущей правке Nextendo. Не вызывать generation check, захватывая storage mutex уже внутри nextendo mutex.
+Подпись каталога, presence feed, их SD-кэш и связанные mutex/polling paths были полностью удалены из активного продукта PR #96. Эти детали оставлены здесь только как история происхождения generation-safety изменений. Не восстанавливать Nextendo endpoint/cache/worker и не добавлять для них новые задачи. X/P persisted widget codes используются только как inert Unsupported migration placeholders.
 
 ## 2.5. Новая cooperative cancellation для NRO/catalogue scan (изменения 2026-12-13)
 
@@ -402,7 +395,7 @@ Host test `generation_safe_replace_test.cpp` проверяет:
 - SD remove/reinsert/remount: auto-remount не разрешать, пока каждый SD worker не имеет согласованного cancellation/quiesce contract.
 
 
-## 3.2. BackendMachine — host policy готовится, production migration не начата
+## 3.2. BackendMachine — host policy есть; adapter contract начат, production migration не начата
 
 Production qlaunch/sysmodule всё ещё имеет собственных владельцев:
 - `g_BackendState` / `TransitionTo()`;
@@ -413,17 +406,17 @@ Production qlaunch/sysmodule всё ещё имеет собственных в�
 - `HandleMenuClosed()`;
 - Horizon applet holder, AM messages, ECS/hbloader, launch, sleep/wake side effects.
 
-До production adapter модель должна научиться без потери данных описывать:
-- AccountUid, launch flags и параметры Title launch;
-- Homebrew argv и передачу payload;
-- external AM launch requests и background launch за открытым меню;
-- HomebrewStarting vs HomebrewRunning;
-- stop/join holder result и ошибки;
-- PendingOperationGate ownership/release/cancel;
-- Sleep failure, reboot/shutdown vs sleep, richer wake recovery;
-- реальные success/failure результаты действий Horizon.
+PR #97 добавил pure contract `projects/common/include/desknx/BackendAdapterContract.hpp` и host test `tests/backend_adapter_contract_test.cpp`. В contract сохраняются без потерь AccountUid low/high, title launch flags, request ID, origin (DeskNX command vs external AM), bounded Homebrew path + argv, Sleep/Reboot/Shutdown, holder-stop outcome и ActionExecutionResult с native result code. Host test подключён к experimental backend CI.
 
-**Запрещено:** подключать вторую независимо изменяемую state machine и второй watchdog рядом со старой. Сначала adapter contract и parity tests, затем одно контролируемое переключение canonical ownership.
+Это только data/policy boundary; contract ещё не подключён к production sysmodule. До полной миграции по-прежнему требуется:
+- HomebrewStarting vs HomebrewRunning и полноценная передача payload в действующий executor;
+- external AM request mapping и background launch arbitration на реальных событиях;
+- PendingOperationGate ownership/release/cancel mapping и одноразовое завершение операции;
+- holder stop/join outcome mapping в каждый side-effect path;
+- Sleep failure, richer wake recovery и отдельные power result paths;
+- ordered parity tests старой production логики против нового policy model на adversarial interleavings.
+
+**Запрещено:** подключать вторую независимо изменяемую state machine и второй watchdog рядом со старой. PR #97 намеренно не линкует модель в qlaunch. Сначала complete adapter mapping + parity tests, затем одно контролируемое переключение canonical ownership.
 
 ## 3.3. Theme modules — foundation есть, миграция частичная
 
@@ -479,7 +472,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 1. Поддерживать один `CommitFileCallback` и `CacheCommitContext` для всех catalogue cache writers. Не добавлять отдельные ad-hoc rename helpers.
 2. Сохранять уникальность временных путей по mount generation + scan sequence; не возвращаться к общим `.tmp`, разделяемым несколькими workers.
 3. Для любой новой cache file операции фиксировать owner, expected generation, temporary path, backup path, cancellation path и failure recovery.
-4. Проверять expected generation атомарно с SafeReplace/rollback под `storageCommitMutex`; порядок блокировок — `storageCommitMutex` → ControlPlane lease → file replacement. Не брать storage mutex внутри cache/catalogue/Nextendo mutex.
+4. Проверять expected generation атомарно с SafeReplace/rollback под `storageCommitMutex`; порядок блокировок — `storageCommitMutex` → ControlPlane lease → file replacement. Не брать storage mutex внутри cache/catalogue/widget/provider mutex.
 5. При stale/cancel/error:
    - не публиковать partial manifest;
    - не заменять last-good destination;
