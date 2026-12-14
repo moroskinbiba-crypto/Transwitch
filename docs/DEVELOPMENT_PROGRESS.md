@@ -912,3 +912,5 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 **Still not claimed:** no proof of flicker-free behavior, no completed worker race/failure-injection matrix, no four-way screenshot acceptance and no physical Switch confirmation. The CI run must pass at the final branch head; runtime evidence is still required.
 
 - Follow-up review made `FontRenderer::initialize()` idempotent for a live instance and allowed a later call to recover font-load mutex allocation. Fixed a literal-newline escape in the updated design-system test that CI exposed.
+
+- Migrated header tool buttons, classic workspace titlebar metadata, dock tabs, and Library header/detail panels onto their dedicated theme chrome roles. Removed the Windows 98 workspace titlebar/metadata text collision without changing layout/hit-target geometry.

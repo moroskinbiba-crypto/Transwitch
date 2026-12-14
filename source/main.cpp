@@ -5879,12 +5879,15 @@ void drawScreen() {
         if(toolChrome.drawSurface) {
             const int visualHeight=toolChrome.visualHeight>0
                 ?toolChrome.visualHeight:bounds.height;
-            uiButton(bounds.x,bounds.y+toolChrome.visualOffsetY,
-                bounds.width,visualHeight,toolChrome.radius,
-                desknx::ui::ButtonVariant::Glass,
-                Color{toolChrome.fill.r,toolChrome.fill.g,toolChrome.fill.b,toolChrome.fill.a},
-                Color{toolChrome.edge.r,toolChrome.edge.g,toolChrome.edge.b,toolChrome.edge.a},
-                item.active,false,BLUE);
+            const SDL_Rect toolBounds{bounds.x,bounds.y+toolChrome.visualOffsetY,
+                bounds.width,visualHeight};
+            if(!gUiComponents.chromeSurface(toolBounds,toolChrome,surfaceOpacity))
+                uiButton(bounds.x,bounds.y+toolChrome.visualOffsetY,
+                    bounds.width,visualHeight,toolChrome.radius,
+                    desknx::ui::ButtonVariant::Glass,
+                    Color{toolChrome.fill.r,toolChrome.fill.g,toolChrome.fill.b,toolChrome.fill.a},
+                    Color{toolChrome.edge.r,toolChrome.edge.g,toolChrome.edge.b,toolChrome.edge.a},
+                    item.active,false,BLUE);
         }
         (void)gUiComponents.chromeAccentLine(
             SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},toolChrome);
@@ -5981,9 +5984,9 @@ void drawScreen() {
     }
     (void)gUiComponents.chromeAccentLine(workspaceBounds,workspaceChrome);
     const auto titlebarChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceTitlebar);
+    const SDL_Rect titlebarBounds{workspaceBounds.x+2,workspaceBounds.y+2,
+        workspaceBounds.w-4,27};
     if(titlebarChrome.drawSurface) {
-        const SDL_Rect titlebarBounds{workspaceBounds.x+2,workspaceBounds.y+2,
-            workspaceBounds.w-4,27};
         rect(titlebarBounds.x,titlebarBounds.y,titlebarBounds.w,titlebarBounds.h,
             Color{titlebarChrome.fill.r,titlebarChrome.fill.g,
                   titlebarChrome.fill.b,titlebarChrome.fill.a});
@@ -5991,17 +5994,25 @@ void drawScreen() {
             titlebarBounds.x+18,titlebarBounds.y+9,2,
             Color{titlebarChrome.primaryText.r,titlebarChrome.primaryText.g,
                   titlebarChrome.primaryText.b,titlebarChrome.primaryText.a},
-            titlebarBounds.x+titlebarBounds.w-18);
+            titlebarBounds.x+titlebarBounds.w-210);
     }
     Workspace& d=desks[static_cast<size_t>(deskIndex)];
     const auto gridChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceGrid);
     if(gridChrome.drawSurface) {
-        textRole(languageRussian?"РАБОЧИЙ СТОЛ":"WORKSPACE",76,107,
-            desknx::ui::TextRole::Caption,BLUE,210);
-        textRole(d.name,76,124,desknx::ui::TextRole::Body,WHITE,310);
         const std::string itemSummary=std::to_string(d.tiles.size())+
             (languageRussian?" ЭЛЕМ.":" ITEMS");
-        textRole(itemSummary,1060,112,desknx::ui::TextRole::Body,MUTED,1208);
+        if(titlebarChrome.drawSurface) {
+            textRole(itemSummary,titlebarBounds.x+titlebarBounds.w-190,
+                titlebarBounds.y+8,desknx::ui::TextRole::Caption,
+                Color{titlebarChrome.secondaryText.r,titlebarChrome.secondaryText.g,
+                      titlebarChrome.secondaryText.b,titlebarChrome.secondaryText.a},
+                titlebarBounds.x+titlebarBounds.w-18);
+        } else {
+            textRole(languageRussian?"РАБОЧИЙ СТОЛ":"WORKSPACE",76,107,
+                desknx::ui::TextRole::Caption,BLUE,210);
+            textRole(d.name,76,124,desknx::ui::TextRole::Body,WHITE,310);
+            textRole(itemSummary,1060,112,desknx::ui::TextRole::Body,MUTED,1208);
+        }
         const Color gridColor{gridChrome.fill.r,gridChrome.fill.g,
                               gridChrome.fill.b,gridChrome.fill.a};
         for(int gy=0;gy<ROWS;++gy)for(int gx=0;gx<COLS;++gx) {
@@ -6204,11 +6215,14 @@ void drawScreen() {
         const bool active=index==deskIndex;
         const auto tabChrome=themeChrome(desknx::ui::ThemeChromeRole::DockTab,
             effectiveDockStyle,active);
-        uiButton(bounds.x,bounds.y,bounds.width,bounds.height,tabChrome.radius,
-            desknx::ui::ButtonVariant::Glass,
-            Color{tabChrome.fill.r,tabChrome.fill.g,tabChrome.fill.b,tabChrome.fill.a},
-            Color{tabChrome.edge.r,tabChrome.edge.g,tabChrome.edge.b,tabChrome.edge.a},
-            active,false,BLUE);
+        if(!gUiComponents.chromeSurface(
+            SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+            tabChrome,surfaceOpacity))
+            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,tabChrome.radius,
+                desknx::ui::ButtonVariant::Glass,
+                Color{tabChrome.fill.r,tabChrome.fill.g,tabChrome.fill.b,tabChrome.fill.a},
+                Color{tabChrome.edge.r,tabChrome.edge.g,tabChrome.edge.b,tabChrome.edge.a},
+                active,false,BLUE);
         (void)gUiComponents.chromeAccentLine(
             SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},tabChrome);
         textRole(desks[static_cast<size_t>(index)].name,bounds.x+12,
@@ -6291,11 +6305,17 @@ void drawScreen() {
         const auto libraryHeaderChrome=themeChrome(
             desknx::ui::ThemeChromeRole::LibraryHeader);
         if(libraryHeaderChrome.drawSurface) {
-            softCard(mx+18,my+14,mw-36,88,
-                Color{libraryHeaderChrome.fill.r,libraryHeaderChrome.fill.g,
-                      libraryHeaderChrome.fill.b,libraryHeaderChrome.fill.a},
-                Color{libraryHeaderChrome.edge.r,libraryHeaderChrome.edge.g,
-                      libraryHeaderChrome.edge.b,libraryHeaderChrome.edge.a});
+            const SDL_Rect libraryHeaderBounds{mx+18,my+14,mw-36,88};
+            if(!gUiComponents.chromeSurface(
+                libraryHeaderBounds,libraryHeaderChrome,surfaceOpacity))
+                softCard(libraryHeaderBounds.x,libraryHeaderBounds.y,
+                    libraryHeaderBounds.w,libraryHeaderBounds.h,
+                    Color{libraryHeaderChrome.fill.r,libraryHeaderChrome.fill.g,
+                          libraryHeaderChrome.fill.b,libraryHeaderChrome.fill.a},
+                    Color{libraryHeaderChrome.edge.r,libraryHeaderChrome.edge.g,
+                          libraryHeaderChrome.edge.b,libraryHeaderChrome.edge.a});
+            (void)gUiComponents.chromeAccentLine(
+                libraryHeaderBounds,libraryHeaderChrome);
             rect(mx+18,my+14,4,88,
                 Color{libraryHeaderChrome.accent.r,libraryHeaderChrome.accent.g,
                       libraryHeaderChrome.accent.b,libraryHeaderChrome.accent.a});
@@ -6550,11 +6570,15 @@ void drawScreen() {
         }
         const auto libraryDetailChrome=themeChrome(
             desknx::ui::ThemeChromeRole::LibraryDetailSurface);
-        sidePanelCard(mx+780,my+110,252,438,
-            Color{libraryDetailChrome.fill.r,libraryDetailChrome.fill.g,
-                  libraryDetailChrome.fill.b,libraryDetailChrome.fill.a},
-            Color{libraryDetailChrome.edge.r,libraryDetailChrome.edge.g,
-                  libraryDetailChrome.edge.b,libraryDetailChrome.edge.a});
+        const SDL_Rect libraryDetailBounds{mx+780,my+110,252,438};
+        if(!gUiComponents.chromeSurface(
+            libraryDetailBounds,libraryDetailChrome,surfaceOpacity))
+            sidePanelCard(libraryDetailBounds.x,libraryDetailBounds.y,
+                libraryDetailBounds.w,libraryDetailBounds.h,
+                Color{libraryDetailChrome.fill.r,libraryDetailChrome.fill.g,
+                      libraryDetailChrome.fill.b,libraryDetailChrome.fill.a},
+                Color{libraryDetailChrome.edge.r,libraryDetailChrome.edge.g,
+                      libraryDetailChrome.edge.b,libraryDetailChrome.edge.a});
         if(!available.empty()) {
             const Candidate& selected=available[static_cast<size_t>(
                 std::max(0,std::min(listIndex,static_cast<int>(available.size())-1)))];

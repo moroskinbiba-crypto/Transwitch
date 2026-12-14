@@ -196,3 +196,15 @@ This is a lifecycle hardening step, **not evidence that the font flicker is reso
 
 
 The P0 code review also found that `FontRenderer::initialize()` could call `TTF_Init()` repeatedly if re-entered while the same instance was already initialized. Initialization now checks ownership flags before acquiring TTF / Horizon shared-font services again, and it can recover a previously failed SDL mutex allocation without disabling the system/bitmap text fallback. Repeated initialization is therefore idempotent for a live instance; full repeated shutdown→initialize runtime coverage remains part of hardware/lifecycle verification.
+
+
+## Screen-pass checkpoint — header, workspace chrome and Library
+
+A first live-painter review found and fixed four integration gaps that token-only tests could not catch:
+
+- Windows 98's newly enabled workspace titlebar occupied the same top row as the legacy workspace eyebrow/name labels. Classic mode now renders the desktop name/count in the titlebar, while SOCOMA retains the separate metadata row.
+- Header navigation and dock tabs now use their dedicated `ThemeChromeRole` surface styles, ensuring active Windows 98 controls get the navy face that matches their white icon/text colors.
+- Library header and detail surfaces now render through their dedicated role contracts, so Windows 98 keeps its navy header/light-silver detail treatment and SOCOMA keeps its elevated glass treatment.
+- Geometry, hit-targets, grid placement, data, and controller/touch routing are unchanged.
+
+This is a targeted screen slice, not yet acceptance of all screens.
