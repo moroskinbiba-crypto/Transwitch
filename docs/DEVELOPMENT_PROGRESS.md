@@ -95,56 +95,52 @@
 | #90 | Backend lifecycle + generation-safe catalogue and SteamGridDB cache | `runtime/backend-machine-idempotency-20261211` / `0365f7a2baaaacb3130290192075e2f171cbc7f3` | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
 | #96 | Полное удаление Nextendo, безопасная миграция старых X/P плиток и сверка widget/product docs | `remove/nextendo-retirement-20261214` / `52b0d264a49dd891d9760c01a7daca061ff531b1` | PR #90 branch (`0365f7a2baaaacb3130290192075e2f171cbc7f3`) | open, draft; exact-head backend CI SUCCESS |
 | #97 | Lossless Horizon backend adapter data contract + host tests | `runtime/horizon-adapter-contract-20261214` / `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` | PR #96 branch (`52b0d264a49dd891d9760c01a7daca061ff531b1`) | open, draft; exact-head backend CI SUCCESS |
+| #98 | Cancellable custom-font loader with SD mount-generation checks | `runtime/font-worker-cancellation-20261214` / `d3f8d9879827a6921bd0640280f6c6d538f12a07` | PR #97 branch (`6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`) | open, draft; host tests SUCCESS; first target build cancelled; rerun attempt 2 in progress |
 
-Основная интеграционная цепочка: **PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98**. PR #86 по-прежнему отдельная старая цепочка: его Network/Controller slices требуют отдельного reconciliation и не считаются автоматически перенесёнными в release chain. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
+Основная интеграционная цепочка: **PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98**. PR #86 остаётся отдельной старой цепочкой: его Network/Controller slices требуют отдельного reconciliation и не считаются автоматически перенесёнными в release chain. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
 
-PR #88, #89, #90, #96 и #97 открыты и остаются Draft. PR #96 exact HEAD — `52b0d264a49dd891d9760c01a7daca061ff531b1`; PR #97 exact HEAD — `5de5f2418ea351eff99461fa84a99c40daf50164`, base — PR #96 HEAD `52b0d264...`. `main` остаётся `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`, напрямую не изменялся.
+PR #88, #89, #90, #96, #97 и #98 открыты и остаются Draft. PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1` — backend CI run `49226388994` SUCCESS, включая native standalone NRO, HOME applet, hbloader, qlaunch backend и installer bundle. PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce` — PR run `49227318946` SUCCESS, включая target build. PR #98 exact HEAD `d3f8d9879827a6921bd0640280f6c6d538f12a07` — host tests SUCCESS в run `49228226423`, но target build cancelled на шаге 53; rerun attempt 2/job `151496493298` выполняется. PR #99 — docs-only reconciliation. `main` остаётся `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`, напрямую не изменялся.
 
-Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. После прежнего контрольного SHA `670876495a91cd62416fd0328a0b4c9568e60ac0` в `main` появились два документационных коммита `9cd88933e5e80bfc5ab64c4a4222e9e4295ee6b3` и `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` для release plan/backend event map. Это upstream-изменения только документации; текущая работа ведётся в stacked PR #96/#97, `main` нами не изменялся.
+Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. Последние два коммита main — документационные обновления release plan/backend event map; кодовые PR #96–#98 не влиты в main.
 
 Не менять PR base и не сливать Draft PR ради упрощения графа. Перед следующей работой снова перепроверь все SHA и topology.
 
 ## 1.2. CI на точном HEAD PR #90
 
-Точный кодовый HEAD PR #90: 01bb7fad0bcd4a83a96b7504bf14a41e4f12732e.
-GitHub создал merge ref b34454061beafdf829b82ba2d9c6457bc9a96be3, который использован для сборки standalone-пакета.
+Точный кодовый HEAD PR #90: `0365f7a2baaaacb3130290192075e2f171cbc7f3`. Более ранний artifact checkpoint `01bb7fad...` и merge ref `b344540...` описаны ниже как историческая сборка, а не артефакт текущего release head.
 
 | Workflow | Run ID | Результат |
 |---|---:|---|
-| Build DeskNX (pull_request) | 49177345747 | **SUCCESS** |
-| Build experimental DeskNX HOME backend (pull_request) | 49177345757 | **SUCCESS** |
-| Build experimental DeskNX HOME backend (push) | 49177341504 | **SUCCESS** |
+| Build DeskNX (pull_request) | 49217668888 | **SUCCESS** |
+| Build experimental DeskNX HOME backend (pull_request) | 49217668913 | **SUCCESS** |
 
-В Build DeskNX на этом SHA прошли host tests, включая generation-safe SD cache publication/rollback и SteamGridDB cache/title matching; native standalone NRO, HOME library applet и package/provenance stages завершились успешно. В экспериментальном backend workflow прошли BackendMachine / SD generation tests, совместимые libnx/Atmosphère этапы, target-aware hbloader и qlaunch backend build. Это compile/CI validation, а не аппаратная проверка qlaunch или standalone на консоли.
+Это подтверждает CI только на exact HEAD PR #90. Физический Switch acceptance не выполнялся.
 
-### Доступная тестовая сборка standalone NRO (artifact checkpoint from PR #90)
+### Исторический artifact checkpoint standalone NRO (PR #90, старый SHA)
 
-- Полный пакет для SD: GitHub Actions artifact DeskNX-sdcard, ID 16702707279, SHA-256 23ec706e48678e4d55521c26600b065b09e2e43108b47f4725fda3f2c6428003.
-- Отдельный NRO archive: artifact DeskNX-native-nro, ID 16703031585, SHA-256 03d734ce1e2097ddbca651cfb162ac2f1c260327629252eda04b5f30b646d1c1.
-- Внутренний switch/DeskNX/DeskNX.nro: SHA-256 0e106ed1a2698574acc41d1be0f1333e899026c400b95f449e70825f86f242b6.
-- SHA256SUMS внутри SD-пакета проверен: все 30 файлов — OK. Build manifest подтверждает source merge commit b344540..., source head 01bb7..., pinned devkitPro image и Switch libraries.
-
-Это первая пригодная для пользовательского теста сборка standalone NRO. Это не stable release: физический Nintendo Switch ещё не прошёл acceptance matrix. Не устанавливать артефакт DeskNX-system-experimental и не включать qlaunch override на основной консоли; системный HOME backend остаётся экспериментальным.
+- SD package artifact ID 16702707279; SHA-256 `23ec706e48678e4d55521c26600b065b09e2e43108b47f4725fda3f2c6428003`.
+- Standalone NRO archive artifact ID 16703031585; SHA-256 `03d734ce1e2097ddbca651cfb162ac2f1c260327629252eda04b5f30b646d1c1`.
+- Внутренний `switch/DeskNX/DeskNX.nro`: SHA-256 `0e106ed1a2698574acc41d1be0f1333e899026c400b95f449e70825f86f242b6`.
+- Это старый артефакт на PR #90 checkpoint, не сборка PR #96–#98 и не stable release. Перед пользовательской установкой нужен свежий пакет с актуального exact-head CI.
 
 ## 1.3. CI PR #96 — Nextendo retirement follow-up
 
-PR #96 exact HEAD: `52b0d264a49dd891d9760c01a7daca061ff531b1`. На промежуточных HEAD исправлены последовательные host-test regressions: таб-разделители в layout assertions, устаревший `Kind::Nextendo` switch в WidgetFactory и stale type assertions в controller/network model tests. Эти изменения присутствуют на текущем HEAD.
-
-Exact-head runs:
-- Build experimental DeskNX HOME backend (push) — run `49226380101`, **IN_PROGRESS**.
-- Build experimental DeskNX HOME backend (pull_request) — run `49226388994`, **IN_PROGRESS**.
-
-На момент последней проверки job ещё выполнялся. Не объявлять PR #96 green и не использовать промежуточные успешные test steps как доказательство полного exact-head build. Native standalone workflow не был запущен для этого stacked PR.
+PR #96 exact HEAD `52b0d264a49dd891d9760c01a7daca061ff531b1`; PR check run `49226388994` завершился **SUCCESS**. Host tests и target build steps прошли, включая compatible libnx, Atmosphère libstratosphere, standalone NRO/library applet, hbloader, qlaunch backend, installer bundle и upload system bundle. Это CI, не hardware acceptance.
 
 ## 1.4. CI PR #97 — Horizon adapter contract
 
-PR #97 exact HEAD: `5de5f2418ea351eff99461fa84a99c40daf50164`, base PR #96 exact HEAD `52b0d264...`.
-- Build experimental DeskNX HOME backend (push) — run `49226769373`, **IN_PROGRESS**.
-- Build experimental DeskNX HOME backend (pull_request) — run `49226898341`, **IN_PROGRESS**.
-- New host contract test was also compiled locally with `g++ -std=c++17 -Wall -Wextra -Werror` and printed `backend_adapter_contract_test: ok`; exact CI remains authoritative and pending.
+PR #97 exact HEAD `6c3d59f48cb36a4eb0c326814b9e92f5c9d1c5ce`, base PR #96 exact HEAD `52b0d264...`; PR run `49227318946` завершился **SUCCESS**, включая host tests и все target build steps. Контракт остаётся pure data-transfer layer: он не подключён к production qlaunch и не меняет владельца production state machine/watchdog.
 
-PR #97 defines typed data-transfer contracts only. It is not linked into qlaunch and does not change production state ownership or watchdog ownership.
+## 1.5. CI PR #98 — Font worker cancellation
 
+PR #98 exact HEAD `d3f8d9879827a6921bd0640280f6c6d538f12a07`, base PR #97 exact HEAD `6c3d59f...`.
+- Run `49228226423`, attempt 1: repository hygiene и все host tests завершились SUCCESS; `Build compatible libnx master` был cancelled, а последующие target steps skipped. Это не compile failure, но и не успешная target build.
+- Rerun attempt 2 сейчас выполняется: job ID `151496493298`. Проверить итоговый conclusion до объявления PR #98 green.
+- Старый push run `49228060804` относится к промежуточному SHA `be868bd...` и не является проверкой exact HEAD.
+
+PR #98 добавляет revision- и SD-generation-bound чтение custom font с bounded cancellation checkpoints, stale completion rejection и join worker до teardown storage mutex. SDL/TTF open и texture work остаются на render thread; auto-remount не добавляется.
+
+## 1.6. CI PR #89
 ## 1.6. CI PR #89
 
 На точном HEAD PR #89 `a759d4f322736a2e4058e10071b25489f45b7c67` ранее завершились SUCCESS:
