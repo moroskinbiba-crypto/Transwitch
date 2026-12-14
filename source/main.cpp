@@ -6116,15 +6116,15 @@ void drawScreen() {
         uiButton(sizeUp.x,sizeUp.y,sizeUp.width,sizeUp.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,57,83,255},Color{255,255,255,12});
         textRole("ZR",sizeUp.x+12,sizeUp.y+13,
-            desknx::ui::TextRole::Caption,BLUE,sizeUp.x+45);
+            desknx::ui::TextRole::Caption,footerAccent,sizeUp.x+45);
         textRole(languageRussian?"РАЗМЕР +":"SIZE +",sizeUp.x+50,sizeUp.y+9,
-            desknx::ui::TextRole::Body,WHITE,sizeUp.x+sizeUp.width-7);
+            desknx::ui::TextRole::Body,footerPrimary,sizeUp.x+sizeUp.width-7);
         uiButton(remove.x,remove.y,remove.width,remove.height,10,
             desknx::ui::ButtonVariant::Chip,Color{91,39,48,255},Color{255,255,255,12});
         textRole(languageRussian?"МИНУС":"MINUS",remove.x+12,remove.y+14,
             desknx::ui::TextRole::Caption,footerSecondary,remove.x+62);
         textRole(languageRussian?"УДАЛИТЬ ПЛИТКУ":"REMOVE TILE",
-            remove.x+68,remove.y+9,desknx::ui::TextRole::Body,WHITE,
+            remove.x+68,remove.y+9,desknx::ui::TextRole::Body,footerPrimary,
             remove.x+remove.width-8);
     } else if(!editing&&!dragging&&selectedTileIndex>=0&&
               isWidgetKind(d.tiles[static_cast<size_t>(selectedTileIndex)].kind)) {
@@ -6132,17 +6132,17 @@ void drawScreen() {
         uiButton(widgetSettings.x,widgetSettings.y,widgetSettings.width,widgetSettings.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,68,101,255},Color{255,255,255,12});
         textRole("ZR",widgetSettings.x+13,widgetSettings.y+14,
-            desknx::ui::TextRole::Caption,BLUE,widgetSettings.x+47);
+            desknx::ui::TextRole::Caption,footerAccent,widgetSettings.x+47);
         textRole(languageRussian?"НАСТРОЙКИ":"SETTINGS",
             widgetSettings.x+54,widgetSettings.y+10,
-            desknx::ui::TextRole::Body,WHITE,
+            desknx::ui::TextRole::Body,footerPrimary,
             widgetSettings.x+widgetSettings.width-7);
         for(int i=0;i<3;++i) {
             const auto button=desknx::ui::WorkspaceFooterLayout::widgetActionButton(i);
             uiButton(button.x,button.y,button.width,button.height,10,
                 desknx::ui::ButtonVariant::Chip,Color{34,45,63,255},Color{255,255,255,12});
             textRole(normalHints[i].key,button.x+7,button.y+14,
-                desknx::ui::TextRole::Caption,BLUE,button.x+33);
+                desknx::ui::TextRole::Caption,footerAccent,button.x+33);
             textRole(normalHints[i].action,button.x+36,button.y+10,
                 desknx::ui::TextRole::Body,footerSecondary,button.x+button.width-5);
         }
@@ -6155,10 +6155,10 @@ void drawScreen() {
             uiButton(button.x,button.y,button.width,button.height,10,
                 desknx::ui::ButtonVariant::Chip,Color{34,45,63,255},Color{255,255,255,12});
             textRole(hints[i].key,button.x+10,button.y+14,
-                desknx::ui::TextRole::Caption,BLUE,button.x+48);
+                desknx::ui::TextRole::Caption,footerAccent,button.x+48);
             textRole((resumeSelected?resumeHints:hints)[i].action,
                 button.x+51,button.y+9,desknx::ui::TextRole::Body,
-                resumeSelected&&i==0?Color{255,203,117,255}:MUTED,
+                resumeSelected&&i==0?Color{128,96,0,255}:footerSecondary,
                 button.x+button.width-6);
         }
     }
