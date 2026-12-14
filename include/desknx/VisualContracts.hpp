@@ -683,8 +683,7 @@ struct LauncherHeaderLayout {
     static constexpr ChromeRect overflowTarget{392,16,44,66};
     static constexpr ChromeRect userProfileButton{448,24,374,48};
     static constexpr ChromeRect userProfileTarget{448,16,374,66};
-    static constexpr ChromeRect nextendoIndicator{832,24,170,48};
-    static constexpr ChromeRect clockIndicator{1012,24,190,48};
+    static constexpr ChromeRect clockIndicator{832,24,370,48};
 
     static constexpr LauncherHeaderAction actionAt(int x,int y) noexcept {
         if(!touchBand.contains(x,y))return LauncherHeaderAction::None;
@@ -864,39 +863,6 @@ struct MediaPickerLayout {
     static constexpr ChromeRect row(int visibleRow) noexcept {
         if(visibleRow<0||visibleRow>=VisibleRows)return {};
         return {260,FirstRowY+visibleRow*RowStep,760,RowHeight};
-    }
-    static constexpr int visibleRowAt(int x,int y) noexcept {
-        for(int i=0;i<VisibleRows;++i)if(row(i).contains(x,y))return i;
-        return -1;
-    }
-    static constexpr int indexAt(int x,int y,int offset,int itemCount) noexcept {
-        const int rowIndex=visibleRowAt(x,y);
-        if(rowIndex<0||offset<0||itemCount<=0)return -1;
-        const int index=offset+rowIndex;
-        return index<itemCount?index:-1;
-    }
-    static constexpr int offsetForSelection(int selected,int offset,int itemCount) noexcept {
-        if(itemCount<=VisibleRows||itemCount<=0)return 0;
-        const int maximum=itemCount-VisibleRows;
-        int result=offset<0?0:(offset>maximum?maximum:offset);
-        if(selected<result)result=selected;
-        else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
-        return result<0?0:(result>maximum?maximum:result);
-    }
-    static constexpr int visibleCount(int offset,int itemCount) noexcept {
-        if(offset<0||itemCount<=offset)return 0;
-        const int remaining=itemCount-offset;
-        return remaining<VisibleRows?remaining:VisibleRows;
-    }
-};
-
-struct NextendoLayout {
-    static constexpr int VisibleRows=8,FirstRowY=180,RowStep=48,RowHeight=44;
-    static constexpr ChromeRect closeButton{920,102,100,44};
-    static constexpr ChromeRect clientIdButton{270,574,220,44};
-    static constexpr ChromeRect row(int visibleRow) noexcept {
-        if(visibleRow<0||visibleRow>=VisibleRows)return {};
-        return {270,FirstRowY+visibleRow*RowStep,740,RowHeight};
     }
     static constexpr int visibleRowAt(int x,int y) noexcept {
         for(int i=0;i<VisibleRows;++i)if(row(i).contains(x,y))return i;
