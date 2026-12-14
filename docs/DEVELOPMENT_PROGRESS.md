@@ -124,7 +124,7 @@ GitHub создал merge ref b34454061beafdf829b82ba2d9c6457bc9a96be3, кото
 
 Это первая пригодная для пользовательского теста сборка standalone NRO. Это не stable release: физический Nintendo Switch ещё не прошёл acceptance matrix. Не устанавливать артефакт DeskNX-system-experimental и не включать qlaunch override на основной консоли; системный HOME backend остаётся экспериментальным.
 
-## 1.3. CI PR #89## 1.3. CI PR #89
+## 1.3. CI PR #89
 
 На точном HEAD PR #89 `a759d4f322736a2e4058e10071b25489f45b7c67` ранее завершились SUCCESS:
 - Build DeskNX — run `48728294451`;
@@ -490,7 +490,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
    - Host tests проверяют stale generation, replace/rollback, mapping JSON/read, pruning/defer, decoder leases и generation-bound cache reads. Основные SteamGridDB тесты зелёные на code HEAD 01bb7....
    - Осталось: bounded maintenance старых orphan temp files, prepare/open ownership для длительного staging write, fsync/fsdevCommit durability review; нельзя включать automatic remount.
 
-2. **Font / icon / background asset workers.**2. **Font / icon / background asset workers.**
+2. **Font / icon / background asset workers.**
    - Font custom-load: 16 MiB bounded read/chunking есть, но нет cancellation token для SD generation/config revision; протащить revision + generation, discard stale completion и join до TTF/SDL teardown.
    - IconCache и WorkspaceBackgroundCache: сохранить read-only worker contract; не делать destructive cleanup в decoder; проверять stale request/result generation до texture publication, все texture uploads остаются на render thread.
    - Для одного in-flight IMG_Load/SDL decode отмена возможна только до/после вызова; bounded size limit и worker join обязательны.
@@ -581,6 +581,22 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
 
 Новые записи добавляй **в начало этого раздела**, сразу после заголовка. Старые записи не удаляй.
+
+### 2026-12-14 — Первый пригодный standalone test build и SteamGridDB cache transaction
+
+- PR / branch: PR #90, runtime/backend-machine-idempotency-20261211, OPEN/DRAFT; base PR #89.
+- Previous documented code checkpoint: 33bfe61d4dca671e02863515d2755a508b91f403. New code HEAD: 01bb7fad0bcd4a83a96b7504bf14a41e4f12732e.
+- Build merge commit: b34454061beafdf829b82ba2d9c6457bc9a96be3 (PR #89 base a759d4f... + PR #90 head 01bb7...).
+- Изменено: SteamGridDbCache.hpp/.cpp, SteamGridDbService.hpp/.cpp, main.cpp, steamgriddb_cache_test.cpp; дополнена тестовая сборка и provenance.
+- Реализовано: SD-generation capability/context для cache read/write/mutation jobs; revision+generation cancellation network; уникальные staging names; backup/rollback для art+metadata; metadata-first clear; generation-aware mapping/cache inspection/prune; bounded cache accounting и deferred cleanup; decoder lease и preview surface snapshot; защищённые callbacks для create-directory/replace/remove/remove-tree/restore.
+- Тесты: generation-safe SD cache publication/rollback — SUCCESS; SteamGridDB title matching/cache behavior — SUCCESS; Media Picker/Nextendo/SteamGridDB modal geometry — SUCCESS; SD-package SHA256SUMS — 30/30 OK.
+- CI exact code HEAD 01bb7...: Build DeskNX PR run 49177345747 SUCCESS; experimental HOME backend PR run 49177345757 SUCCESS; experimental HOME backend push run 49177341504 SUCCESS. Native standalone NRO, HOME applet compile, target-aware hbloader and qlaunch backend build завершились успешно.
+- Артефакты: DeskNX-sdcard ID 16702707279, SHA256 23ec706e48678e4d55521c26600b065b09e2e43108b47f4725fda3f2c6428003; DeskNX-native-nro ID 16703031585, SHA256 03d734ce1e2097ddbca651cfb162ac2f1c260327629252eda04b5f30b646d1c1.
+- Частично / не завершено: нет физической проверки на Nintendo Switch; staging file writes требуют отдельного prepare/open contract до будущего auto-remount; другие font/background/widget/Nextendo workers ещё не прошли полный lifecycle audit; stable release и qlaunch replacement не заявляются.
+- Риски / блокеры: PR остаётся draft; HOME/system bundle экспериментальный; no-auto-remount обязательно; SafeReplace не добавляет отдельный fsync/fsdevCommit barrier.
+- Следующий шаг: пользовательский smoke-test standalone NRO на Switch; затем закрыть оставшиеся font/background/widget/Nextendo worker cancellation/shutdown gaps и пройти hardware acceptance matrix.
+
+---
 
 ### 2026-12-14 — Worker shutdown и безопасная очистка SteamGridDB preview
 
