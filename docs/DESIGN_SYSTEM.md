@@ -104,3 +104,28 @@ A control's appearance is derived from explicit active, focused, pressed, disabl
 ## Independently compiled theme modules
 
 Windows 98 and SOCOMA profiles are now provided by separate statically linked modules. See [THEME_MODULE_ARCHITECTURE.md](THEME_MODULE_ARCHITECTURE.md) for boundaries, migration stages and remaining legacy draw-call debt.
+
+## Frontend completion status and acceptance (2026-12-14)
+
+The presence of semantic tokens, `VisualEngine`, `DesignSystem`, `UiComponents` and static theme modules is a foundation, not a claim that every screen has been redesigned. Screen composition and legacy drawing still require a source-level inventory and staged migration. A screen is not complete until its actual render path uses the shared component contract and has a visual fixture.
+
+### Required visual review set
+
+- Home/workspace, Library, Tools, Settings, Quick Settings, diagnostics, pickers and modal families.
+- 1280×720 logical output, Windows 98 + SOCOMA, Russian + English.
+- Idle, focused, pressed, selected, disabled, pending and error states where applicable.
+- Empty/loading/stale/unavailable/error data; missing/loading/loaded artwork.
+- Short and long Latin/Cyrillic labels, mixed punctuation, numbers and supported symbols.
+- Before/after image and geometry diff. A visual change must not silently change hitboxes; any geometry change requires controller/touch parity tests.
+
+### Typography reliability gate
+
+- Text measurement, wrapping and rasterization must use the same selected face and pixel size. UTF-8 truncation must never split a code point.
+- The active face is not replaced until the candidate passes file validation, opens successfully and passes a representative RU/EN glyph probe.
+- Keep the last known-good face active during loading and on candidate failure.
+- Every required glyph has a deterministic fallback. Missing Horizon shared font, missing custom font, missing glyph, invalid font, raster failure or texture-upload failure must not make unrelated UI labels disappear.
+- Font read jobs are bounded, revision- and SD-generation-bound, cancellable and joined before owner destruction. No worker may create/destroy SDL renderer textures.
+- Renderer replacement/reset invalidates texture caches without invalidating the underlying validated font bytes or leaving stale cache entries.
+- Record active face/fallback reason and bounded counters in diagnostics; never log sensitive file contents or emit unbounded per-frame messages.
+
+No P0 typography issue may be waived by a green compile. Hardware acceptance must explicitly cover Russian glyphs, font switching, SD removal during load, renderer recreation and low-memory/queue-pressure behavior.
