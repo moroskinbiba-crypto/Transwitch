@@ -6542,10 +6542,13 @@ void drawScreen() {
                     const std::time_t stamp=static_cast<std::time_t>(selected.lastPlayed);
                     std::tm local{};char dateLabel[48]{};
                     if(localtime_r(&stamp,&local)&&
-                       std::strftime(dateLabel,sizeof(dateLabel),"LAST PLAYED  %d.%m.%Y",&local))
-                        text(dateLabel,mx+800,my+428,1,MUTED,mx+mw-30);
+                       std::strftime(dateLabel,sizeof(dateLabel),
+                           languageRussian?"ИГРАЛИ  %d.%m.%Y":"LAST PLAYED  %d.%m.%Y",&local))
+                        textRole(dateLabel,mx+800,my+428,
+                            desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 } else {
-                    text("NOT PLAYED YET",mx+800,my+428,1,MUTED,mx+mw-30);
+                    textRole(languageRussian?"ЕЩЁ НЕ ЗАПУСКАЛАСЬ":"NOT PLAYED YET",
+                        mx+800,my+428,desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 }
             } else if(selected.kind==Kind::Nro) {
                 std::string fileName=selected.data;
@@ -7058,6 +7061,8 @@ void drawScreen() {
 
         const char* categoryNamesRu[]={"ОФОРМЛЕНИЕ","РАБОЧИЕ СТОЛЫ","БИБЛИОТЕКА","СИСТЕМА"};
         const char* categoryNamesEn[]={"APPEARANCE","WORKSPACES","LIBRARY","SYSTEM"};
+        const char* categoryNavRu[]={"ТЕМА","СТОЛЫ","ИГРЫ","СИСТЕМА"};
+        const char* categoryNavEn[]={"THEME","DESKTOPS","LIBRARY","SYSTEM"};
         const char* categoryHintsRu[]={"ТЕМА И ЗНАЧКИ","ПЛИТКИ",
             "ИГРЫ И ОБЛОЖКИ","ЯЗЫК И СТАТУС"};
         const char* categoryHintsEn[]={"THEME & ICONS","TILES",
@@ -7084,7 +7089,7 @@ void drawScreen() {
                 categoryChrome.secondaryText.a};
             drawSystemIcon(categoryIcons[index],bounds.x+12,bounds.y+20,30,
                 categoryIcon);
-            textRole(languageRussian?categoryNamesRu[index]:categoryNamesEn[index],
+            textRole(languageRussian?categoryNavRu[index]:categoryNavEn[index],
                 bounds.x+52,bounds.y+10,desknx::ui::TextRole::Body,
                 categoryPrimary,bounds.x+bounds.width-8);
             text(languageRussian?categoryHintsRu[index]:categoryHintsEn[index],
