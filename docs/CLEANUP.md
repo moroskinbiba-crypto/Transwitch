@@ -22,11 +22,11 @@ The same production UI source is compiled into `projects/DeskNXMenu` with `DESKN
 
 ## Runtime process model
 
-Standalone DeskNX is one native application process. Its catalogue, icon decode, Nextendo feed and selected-title PDM query are worker threads owned by this process. No child NRO, browser applet, web server or system daemon is started by the standalone launcher. The optional qlaunch backend is only present when a user deliberately builds and installs the experimental system package.
+Standalone DeskNX is one native application process. Its catalogue, icon decode, system telemetry and selected-title PDM query are owned background workers. No child NRO, browser applet, web server or system daemon is started by the standalone launcher. The optional qlaunch backend is only present when a user deliberately builds and installs the experimental system package.
 
 ## Validation required
 
 - CI must link the actual native standalone NRO, not merely compile the standalone source object.
 - NRO validation must confirm NACP is present, RomFS is absent and the WebKit wrapper symbols are absent.
-- On hardware: cold start, installed-game catalogue, controller/touch, icon loading, Nextendo offline/online behavior, game launch and return.
+- On hardware: cold start, installed-game catalogue, controller/touch, icon loading, local network status, game launch and return.
 - Atmosphère crash reports and startup diagnostics must be checked before claiming runtime stability.
