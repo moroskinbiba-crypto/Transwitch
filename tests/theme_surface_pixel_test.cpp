@@ -30,10 +30,6 @@ bool sameRgb(Pixel p, ColorToken c) {
     return p.r == c.r && p.g == c.g && p.b == c.b;
 }
 
-SDL_Color sdl(ColorToken c) {
-    return SDL_Color{c.r, c.g, c.b, c.a};
-}
-
 void clear(SDL_Renderer* renderer, ColorToken color) {
     assert(SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE) == 0);
     assert(SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a) == 0);
