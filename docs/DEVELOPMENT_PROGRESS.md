@@ -920,3 +920,5 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Migrated Diagnostics actions, Media Picker controls/rows, Power Menu, User Picker, Quick Settings and reset confirmation onto semantic theme chrome. Quick Settings now uses proper idle/selected surface colors, inset brightness track and semantic success/warning colors; reset confirmation has a dedicated destructive action role.
 
 - Migrated Recent/Favorites list rows, back/launch actions, favorite removal surfaces and Widget Editor rows/+/- controls onto theme chrome roles. This fixes low-contrast fixed-dark rows in Windows 98 without changing navigation geometry.
+
+- Rebuilt SteamGridDB picker styling around LibraryHeader, LibraryToolbarChip, LibraryListSurface, LibraryDetailSurface, SettingsRow and ToolsMenuCard. Match rows, asset lists, offline cache states, preview panel and actions no longer depend on dark fixed fills that conflict with Windows 98.

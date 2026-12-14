@@ -7862,49 +7862,103 @@ void drawScreen() {
         const auto sgdb=gSteamGridDbService.snapshot();
 
         modalCard(64,34,1152,652,Color{15,23,36,255},Color{255,255,255,38});
-        text(languageRussian?"STEAMGRIDDB  /  ОБЛОЖКИ ИГР":"STEAMGRIDDB  /  GAME ARTWORK",108,62,3,WHITE,900);
+        const auto sgdbHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect sgdbHeaderBounds{88,48,1048,74};
+        (void)gUiComponents.chromeSurface(
+            sgdbHeaderBounds,sgdbHeaderChrome,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(sgdbHeaderBounds,sgdbHeaderChrome);
+        textRole(languageRussian?"STEAMGRIDDB  /  ОБЛОЖКИ ИГР":"STEAMGRIDDB  /  GAME ARTWORK",
+            108,62,desknx::ui::TextRole::Heading,
+            Color{sgdbHeaderChrome.primaryText.r,sgdbHeaderChrome.primaryText.g,
+                  sgdbHeaderChrome.primaryText.b,sgdbHeaderChrome.primaryText.a},900);
         text(steamGridDbCurrentTitle,110,105,2,MUTED,820);
         char sgdbIdText[48]{};
         std::snprintf(sgdbIdText,sizeof(sgdbIdText),"TITLE ID  %016llX",
             static_cast<unsigned long long>(steamGridDbCurrentTitleId));
         text(sgdbIdText,110,133,1,MUTED,650);
         const auto sgdbClose=desknx::ui::SteamGridDbLayout::closeButton;
-        roundRect(sgdbClose.x,sgdbClose.y,sgdbClose.width,sgdbClose.height,10,Color{52,61,74,255});
-        text(languageRussian?"B НАЗАД":"B BACK",sgdbClose.x+16,sgdbClose.y+17,1,WHITE,sgdbClose.x+sgdbClose.width-8);
+        const auto sgdbBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{sgdbClose.x,sgdbClose.y,sgdbClose.width,sgdbClose.height},
+            sgdbBackChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",
+            sgdbClose.x+12,sgdbClose.y+8,desknx::ui::TextRole::Body,
+            Color{sgdbBackChrome.primaryText.r,sgdbBackChrome.primaryText.g,
+                  sgdbBackChrome.primaryText.b,sgdbBackChrome.primaryText.a},
+            sgdbClose.x+sgdbClose.width-8);
 
         if(steamGridDbPickerView==SteamGridDbPickerView::Matches) {
             text(languageRussian?"ВЫБЕРИТЕ ПОДХОДЯЩУЮ ИГРУ":"CHOOSE THE CORRECT GAME ENTRY",112,171,1,BLUE,850);
             if(sgdb.status==desknx::steamgriddb::ServiceStatus::Searching) {
-                roundRect(132,235,1016,86,14,Color{24,38,56,255});
-                text(languageRussian?"ПОИСК В STEAMGRIDDB...":"SEARCHING STEAMGRIDDB...",164,266,2,WHITE,1090);
+                const auto searchStateChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::LibraryDetailSurface);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{132,235,1016,86},searchStateChrome,surfaceOpacity);
+                textRole(languageRussian?"ПОИСК В STEAMGRIDDB...":"SEARCHING STEAMGRIDDB...",
+                    164,260,desknx::ui::TextRole::Body,
+                    Color{searchStateChrome.primaryText.r,searchStateChrome.primaryText.g,
+                          searchStateChrome.primaryText.b,searchStateChrome.primaryText.a},1090);
             } else if(sgdb.games.empty()) {
-                roundRect(132,235,1016,86,14,Color{24,38,56,255});
-                text(sgdb.message.empty()?(languageRussian?"СОВПАДЕНИЙ НЕТ":"NO MATCHES FOUND"):sgdb.message,164,266,2,WHITE,1100);
+                const auto emptyStateChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::LibraryDetailSurface);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{132,235,1016,86},emptyStateChrome,surfaceOpacity);
+                textRole(sgdb.message.empty()?(languageRussian?"СОВПАДЕНИЙ НЕТ":"NO MATCHES FOUND"):sgdb.message,
+                    164,260,desknx::ui::TextRole::Body,
+                    Color{emptyStateChrome.primaryText.r,emptyStateChrome.primaryText.g,
+                          emptyStateChrome.primaryText.b,emptyStateChrome.primaryText.a},1100);
             } else {
                 const int count=std::min(8,static_cast<int>(sgdb.games.size())-steamGridDbMatchOffset);
                 for(int row=0;row<count;++row) {
                     const int index=steamGridDbMatchOffset+row;
                     const auto matchRow=desknx::ui::SteamGridDbLayout::matchRow(row);
                     const bool selected=index==steamGridDbMatchIndex;
-                    roundRect(matchRow.x,matchRow.y,matchRow.width,matchRow.height,10,
-                        selected?Color{40,72,111,255}:Color{25,35,49,255});
-                    text(sgdb.games[static_cast<size_t>(index)].name,matchRow.x+24,matchRow.y+14,1,
-                        selected?Color{255,255,255,255}:MUTED,matchRow.x+754);
+                    const auto matchChrome=themeChrome(
+                        desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+                    (void)gUiComponents.chromeSurface(
+                        SDL_Rect{matchRow.x,matchRow.y,matchRow.width,matchRow.height},
+                        matchChrome,surfaceOpacity);
+                    textRole(sgdb.games[static_cast<size_t>(index)].name,
+                        matchRow.x+24,matchRow.y+8,desknx::ui::TextRole::Body,
+                        Color{matchChrome.primaryText.r,matchChrome.primaryText.g,
+                              matchChrome.primaryText.b,matchChrome.primaryText.a},
+                        matchRow.x+754);
                     char score[24]{};
                     std::snprintf(score,sizeof(score),"%u%%",
                         static_cast<unsigned>(std::max(0.0f,std::min(1.0f,
                             sgdb.games[static_cast<size_t>(index)].matchScore))*100.0f));
-                    text(score,1046,matchRow.y+14,1,selected?GREEN:BLUE,1126);
+                    textRole(score,1046,matchRow.y+8,
+                        desknx::ui::TextRole::Body,
+                        selected?Color{matchChrome.primaryText.r,matchChrome.primaryText.g,
+                                       matchChrome.primaryText.b,matchChrome.primaryText.a}:
+                                 Color{matchChrome.accent.r,matchChrome.accent.g,
+                                       matchChrome.accent.b,matchChrome.accent.a},1126);
                 }
             }
             text(sgdb.message,130,590,1,MUTED,780);
             const auto selectMatch=desknx::ui::SteamGridDbLayout::matchSelectButton;
-            roundRect(selectMatch.x,selectMatch.y,selectMatch.width,selectMatch.height,11,Color{37,80,128,255});
-            text(languageRussian?"A ВЫБРАТЬ":"A SELECT",selectMatch.x+36,selectMatch.y+18,1,WHITE,
+            const auto selectMatchChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{selectMatch.x,selectMatch.y,selectMatch.width,selectMatch.height},
+                selectMatchChrome,surfaceOpacity);
+            textRole(languageRussian?"A ВЫБРАТЬ":"A SELECT",
+                selectMatch.x+24,selectMatch.y+10,desknx::ui::TextRole::Body,
+                Color{selectMatchChrome.primaryText.r,selectMatchChrome.primaryText.g,
+                      selectMatchChrome.primaryText.b,selectMatchChrome.primaryText.a},
                 selectMatch.x+selectMatch.width-10);
             const auto searchMatch=desknx::ui::SteamGridDbLayout::matchSearchButton;
-            roundRect(searchMatch.x,searchMatch.y,searchMatch.width,searchMatch.height,11,Color{34,45,62,255});
-            text(languageRussian?"Y ПОИСК":"Y SEARCH",searchMatch.x+24,searchMatch.y+18,1,WHITE,
+            const auto searchMatchChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{searchMatch.x,searchMatch.y,searchMatch.width,searchMatch.height},
+                searchMatchChrome,surfaceOpacity);
+            textRole(languageRussian?"Y ПОИСК":"Y SEARCH",
+                searchMatch.x+18,searchMatch.y+10,desknx::ui::TextRole::Body,
+                Color{searchMatchChrome.primaryText.r,searchMatchChrome.primaryText.g,
+                      searchMatchChrome.primaryText.b,searchMatchChrome.primaryText.a},
                 searchMatch.x+searchMatch.width-10);
             text(languageRussian?"ВВЕРХ/ВНИЗ  ВЫБРАТЬ ИГРУ":"UP / DOWN  SELECT MATCH",132,635,1,BLUE,650);
         } else {
@@ -7918,35 +7972,72 @@ void drawScreen() {
                 const auto kind=steamGridDbCacheKind(i);
                 const bool cached=steamGridDbCacheSnapshot.titleId==steamGridDbCurrentTitleId&&
                     steamGridDbCacheSnapshot.hasArtwork(kind);
-                roundRect(tab.x,tab.y,tab.width,tab.height,10,i==steamGridDbKindIndex?
-                    Color{42,82,126,255}:Color{29,39,54,255});
-                text(steamGridDbKindLabel(i),tab.x+18,tab.y+17,1,
-                    i==steamGridDbKindIndex?Color{255,255,255,255}:(cached?GREEN:MUTED),tab.x+tab.width-18);
-                if(cached)roundRect(tab.x+tab.width-22,tab.y+17,8,8,4,GREEN);
+                const bool selectedTab=i==steamGridDbKindIndex;
+                const auto tabChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::LibraryToolbarChip,0,selectedTab);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{tab.x,tab.y,tab.width,tab.height},tabChrome,surfaceOpacity);
+                textRole(steamGridDbKindLabel(i),tab.x+18,tab.y+10,
+                    desknx::ui::TextRole::Body,
+                    Color{tabChrome.primaryText.r,tabChrome.primaryText.g,
+                          tabChrome.primaryText.b,tabChrome.primaryText.a},
+                    tab.x+tab.width-18);
+                if(cached) {
+                    const auto& success=themeDesign.colors.success;
+                    const int markerRadius=themeDesign.classicChrome?0:4;
+                    roundRect(tab.x+tab.width-22,tab.y+17,8,8,markerRadius,
+                        Color{success.r,success.g,success.b,success.a});
+                }
             }
-            sidePanelCard(108,238,382,316,Color{22,31,45,255},Color{255,255,255,18});
+            const auto sgdbListChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryListSurface);
+            if(!gUiComponents.chromeSurface(SDL_Rect{108,238,382,316},
+                sgdbListChrome,surfaceOpacity))
+                sidePanelCard(108,238,382,316,Color{22,31,45,255},Color{255,255,255,18});
             if(steamGridDbOfflineFallback) {
-                text(languageRussian?"СОХРАНЁННЫЕ ФАЙЛЫ":"CACHED FILES",132,260,1,BLUE,465);
+                textRole(languageRussian?"СОХРАНЁННЫЕ ФАЙЛЫ":"CACHED FILES",
+                    132,254,desknx::ui::TextRole::Body,
+                    Color{sgdbListChrome.accent.r,sgdbListChrome.accent.g,
+                          sgdbListChrome.accent.b,sgdbListChrome.accent.a},465);
                 for(int i=0;i<4;++i) {
                     const bool cached=steamGridDbCacheSnapshot.titleId==steamGridDbCurrentTitleId&&
                         steamGridDbCacheSnapshot.hasArtwork(steamGridDbCacheKind(i));
                     const auto row=desknx::ui::SteamGridDbLayout::cachedTypeRow(i);
-                    if(i==steamGridDbKindIndex)
-                        roundRect(row.x,row.y,row.width,row.height,9,Color{40,68,101,255});
-                    text(steamGridDbKindLabel(i),row.x+22,row.y+16,1,
-                        i==steamGridDbKindIndex?Color{255,255,255,255}:(cached?GREEN:MUTED),row.x+164);
-                    text(cached?(languageRussian?"ЗАГРУЖЕНО":"DOWNLOADED"):
-                        (languageRussian?"НЕТ В КЭШЕ":"NOT CACHED"),row.x+184,row.y+16,1,
-                        cached?GREEN:MUTED,row.x+row.width-10);
+                    const bool selectedCacheRow=i==steamGridDbKindIndex;
+                    const auto cacheRowChrome=themeChrome(
+                        desknx::ui::ThemeChromeRole::SettingsRow,0,selectedCacheRow);
+                    (void)gUiComponents.chromeSurface(
+                        SDL_Rect{row.x,row.y,row.width,row.height},
+                        cacheRowChrome,surfaceOpacity);
+                    textRole(steamGridDbKindLabel(i),row.x+22,row.y+8,
+                        desknx::ui::TextRole::Body,
+                        Color{cacheRowChrome.primaryText.r,cacheRowChrome.primaryText.g,
+                              cacheRowChrome.primaryText.b,cacheRowChrome.primaryText.a},row.x+164);
+                    const auto& cacheStatus=cached?themeDesign.colors.success:
+                                                     themeDesign.colors.textSecondary;
+                    textRole(cached?(languageRussian?"ЗАГРУЖЕНО":"DOWNLOADED"):
+                        (languageRussian?"НЕТ В КЭШЕ":"NOT CACHED"),row.x+184,row.y+8,
+                        desknx::ui::TextRole::Caption,
+                        Color{cacheStatus.r,cacheStatus.g,cacheStatus.b,cacheStatus.a},
+                        row.x+row.width-10);
                 }
                 text(languageRussian?"ВЫБЕРИТЕ ТИП ДЛЯ ИСПОЛЬЗОВАНИЯ СОХРАНЁННОГО ФАЙЛА":
                     "SELECT A TYPE TO USE ITS SAVED IMAGE",132,512,1,MUTED,480);
             } else if(sgdb.status==desknx::steamgriddb::ServiceStatus::LoadingAssets) {
-                text(languageRussian?"ЗАГРУЗКА ОБЛОЖЕК...":"LOADING ARTWORK...",138,365,2,WHITE,460);
+                textRole(languageRussian?"ЗАГРУЗКА ОБЛОЖЕК...":"LOADING ARTWORK...",
+                    138,365,desknx::ui::TextRole::Body,
+                    Color{sgdbListChrome.primaryText.r,sgdbListChrome.primaryText.g,
+                          sgdbListChrome.primaryText.b,sgdbListChrome.primaryText.a},460);
             } else if(sgdb.assets.empty()) {
-                text(sgdb.message.empty()?(languageRussian?"ИЗОБРАЖЕНИЙ НЕТ":"NO ARTWORK FOUND"):sgdb.message,132,360,1,MUTED,466);
+                textRole(sgdb.message.empty()?(languageRussian?"ИЗОБРАЖЕНИЙ НЕТ":"NO ARTWORK FOUND"):sgdb.message,
+                    132,354,desknx::ui::TextRole::Body,
+                    Color{sgdbListChrome.secondaryText.r,sgdbListChrome.secondaryText.g,
+                          sgdbListChrome.secondaryText.b,sgdbListChrome.secondaryText.a},466);
             } else {
-                text(languageRussian?"ДОСТУПНЫЕ ИЗОБРАЖЕНИЯ":"AVAILABLE IMAGES",132,254,1,BLUE,465);
+                textRole(languageRussian?"ДОСТУПНЫЕ ИЗОБРАЖЕНИЯ":"AVAILABLE IMAGES",
+                    132,254,desknx::ui::TextRole::Body,
+                    Color{sgdbListChrome.accent.r,sgdbListChrome.accent.g,
+                          sgdbListChrome.accent.b,sgdbListChrome.accent.a},465);
                 const int count=std::min(desknx::ui::SteamGridDbLayout::AssetVisibleRows,
                     static_cast<int>(sgdb.assets.size())-steamGridDbAssetOffset);
                 for(int rowIndex=0;rowIndex<count;++rowIndex) {
@@ -7954,16 +8045,28 @@ void drawScreen() {
                     const auto& asset=sgdb.assets[static_cast<size_t>(index)];
                     const auto row=desknx::ui::SteamGridDbLayout::assetRow(rowIndex);
                     const bool selected=index==sgdb.selectedAsset;
-                    roundRect(row.x,row.y,row.width,row.height,8,selected?
-                        Color{40,72,111,255}:Color{28,38,52,255});
+                    const auto assetChrome=themeChrome(
+                        desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+                    (void)gUiComponents.chromeSurface(
+                        SDL_Rect{row.x,row.y,row.width,row.height},assetChrome,surfaceOpacity);
                     char dimensions[48]{};
                     std::snprintf(dimensions,sizeof(dimensions),"%dx%d",asset.width,asset.height);
-                    text(dimensions,row.x+17,row.y+16,1,selected?Color{255,255,255,255}:MUTED,row.x+104);
-                    text(std::to_string(asset.score),row.x+260,row.y+16,1,selected?GREEN:MUTED,row.x+row.width-10);
+                    textRole(dimensions,row.x+17,row.y+8,desknx::ui::TextRole::Body,
+                        Color{assetChrome.primaryText.r,assetChrome.primaryText.g,
+                              assetChrome.primaryText.b,assetChrome.primaryText.a},row.x+104);
+                    textRole(std::to_string(asset.score),row.x+260,row.y+8,
+                        desknx::ui::TextRole::Body,
+                        Color{assetChrome.accent.r,assetChrome.accent.g,
+                              assetChrome.accent.b,assetChrome.accent.a},
+                        row.x+row.width-10);
                 }
                 text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,556,1,MUTED,470);
             }
-            sidePanelCard(510,238,662,316,Color{22,31,45,255},Color{255,255,255,18});
+            const auto sgdbPreviewChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryDetailSurface);
+            if(!gUiComponents.chromeSurface(SDL_Rect{510,238,662,316},
+                sgdbPreviewChrome,surfaceOpacity))
+                sidePanelCard(510,238,662,316,Color{22,31,45,255},Color{255,255,255,18});
             if(steamGridDbPreviewTexture) {
                 int width=0,height=0;
                 if(SDL_QueryTexture(steamGridDbPreviewTexture,nullptr,nullptr,&width,&height)==0&&width>0&&height>0) {
@@ -7973,8 +8076,14 @@ void drawScreen() {
                     SDL_RenderCopy(renderer,steamGridDbPreviewTexture,nullptr,&target);
                 }
             } else {
-                text(languageRussian?"ПРЕДПРОСМОТР":"LARGE PREVIEW",714,372,2,MUTED,970);
-                text(languageRussian?"ВЫБЕРИТЕ ИЗОБРАЖЕНИЕ":"SELECT AN IMAGE TO PREVIEW",682,410,1,MUTED,970);
+                textRole(languageRussian?"ПРЕДПРОСМОТР":"LARGE PREVIEW",714,362,
+                    desknx::ui::TextRole::Subheading,
+                    Color{sgdbPreviewChrome.secondaryText.r,sgdbPreviewChrome.secondaryText.g,
+                          sgdbPreviewChrome.secondaryText.b,sgdbPreviewChrome.secondaryText.a},970);
+                textRole(languageRussian?"ВЫБЕРИТЕ ИЗОБРАЖЕНИЕ":"SELECT AN IMAGE TO PREVIEW",
+                    682,410,desknx::ui::TextRole::Body,
+                    Color{sgdbPreviewChrome.secondaryText.r,sgdbPreviewChrome.secondaryText.g,
+                          sgdbPreviewChrome.secondaryText.b,sgdbPreviewChrome.secondaryText.a},970);
             }
             if(!steamGridDbOfflineFallback&&sgdb.selectedAsset>=0&&
                sgdb.selectedAsset<static_cast<int>(sgdb.assets.size())) {
@@ -7986,18 +8095,40 @@ void drawScreen() {
                     "SAVED ON SD CARD  /  AVAILABLE WITHOUT INTERNET",530,526,1,GREEN,1150);
             }
             const auto restore=desknx::ui::SteamGridDbLayout::restoreButton;
-            roundRect(restore.x,restore.y,restore.width,restore.height,11,Color{48,52,65,255});
-            text(languageRussian?"Y  СИСТЕМНАЯ":"Y  RESTORE SYSTEM",restore.x+18,restore.y+19,1,WHITE,restore.x+restore.width-8);
+            const auto restoreChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{restore.x,restore.y,restore.width,restore.height},
+                restoreChrome,surfaceOpacity);
+            textRole(languageRussian?"Y  СИСТЕМНАЯ":"Y  RESTORE SYSTEM",
+                restore.x+16,restore.y+10,desknx::ui::TextRole::Body,
+                Color{restoreChrome.primaryText.r,restoreChrome.primaryText.g,
+                      restoreChrome.primaryText.b,restoreChrome.primaryText.a},
+                restore.x+restore.width-8);
             const auto search=desknx::ui::SteamGridDbLayout::titleSearchButton;
-            roundRect(search.x,search.y,search.width,search.height,11,Color{34,45,62,255});
-            text(languageRussian?"X  ПОИСК":"X  SEARCH TITLE",search.x+16,search.y+19,1,WHITE,search.x+search.width-8);
+            const auto searchChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{search.x,search.y,search.width,search.height},
+                searchChrome,surfaceOpacity);
+            textRole(languageRussian?"X  ПОИСК":"X  SEARCH TITLE",
+                search.x+14,search.y+10,desknx::ui::TextRole::Body,
+                Color{searchChrome.primaryText.r,searchChrome.primaryText.g,
+                      searchChrome.primaryText.b,searchChrome.primaryText.a},
+                search.x+search.width-8);
             const auto apply=desknx::ui::SteamGridDbLayout::applyButton;
-            roundRect(apply.x,apply.y,apply.width,apply.height,11,
-                steamGridDbOfflineFallback?Color{30,105,79,255}:Color{37,80,128,255});
-            text(steamGridDbOfflineFallback
+            const auto applyChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{apply.x,apply.y,apply.width,apply.height},
+                applyChrome,surfaceOpacity);
+            textRole(steamGridDbOfflineFallback
                     ?(languageRussian?"A  ИСПОЛЬЗОВАТЬ ИЗ КЭША":"A  USE CACHED TYPE")
                     :(languageRussian?"A  ПРИМЕНИТЬ":"A  APPLY SELECTED"),
-                apply.x+30,apply.y+19,1,WHITE,apply.x+apply.width-10);
+                apply.x+22,apply.y+10,desknx::ui::TextRole::Body,
+                Color{applyChrome.primaryText.r,applyChrome.primaryText.g,
+                      applyChrome.primaryText.b,applyChrome.primaryText.a},
+                apply.x+apply.width-10);
             text(languageRussian?"ВЛЕВО/ВПРАВО  ТИП  /  ВВЕРХ/ВНИЗ  ИЗОБРАЖЕНИЕ":
                 "LEFT / RIGHT  ART TYPE     UP / DOWN  IMAGE",112,635,1,BLUE,760);
         }

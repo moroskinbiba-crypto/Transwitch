@@ -229,3 +229,8 @@ The shared chrome role set now includes a semantic destructive dialog action. Wi
 ## Screen-pass checkpoint — Recent, Favorites and Widget Editor
 
 The recent/favorites browser and widget editor now use shared SettingsRow, SettingsBackButton, ToolsMenuCard and DialogDestructiveAction chrome. This removes fixed dark rows with theme-dependent text that became unreadable in Windows 98, while preserving the original row geometry, focus index, action mapping and artwork previews.
+
+
+## Screen-pass checkpoint — SteamGridDB artwork picker
+
+The SteamGridDB picker now uses the same theme chrome as Library: a dedicated header band, themed close action, role-driven search/empty states, match rows and scores, artwork-type tabs, cached-artwork rows, asset rows, preview/detail panels and restore/search/apply actions. The artwork preview remains full image content and is not tinted by the theme. Search/cache status values keep semantic success colors; only their containers and hierarchy are themed.
