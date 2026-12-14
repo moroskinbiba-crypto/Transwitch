@@ -7395,14 +7395,32 @@ void drawScreen() {
         modalCard(layout.surface.x,layout.surface.y,layout.surface.width,layout.surface.height,
             Color{17,24,36,255},Color{255,255,255,35});
         textRole("RUNTIME DIAGNOSTICS",158,72,desknx::ui::TextRole::Heading,WHITE,820);
-        roundRect(layout.refreshButton.x,layout.refreshButton.y,
-            layout.refreshButton.width,layout.refreshButton.height,9,Color{31,45,64,255});
-        roundRect(layout.backButton.x,layout.backButton.y,
-            layout.backButton.width,layout.backButton.height,9,Color{48,59,76,255});
-        text("B BACK",layout.backButton.x+10,layout.backButton.y+16,1,BLUE,
+        const auto diagnosticsBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        const auto diagnosticsRefreshChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+        const SDL_Rect diagnosticsBackBounds{layout.backButton.x,layout.backButton.y,
+            layout.backButton.width,layout.backButton.height};
+        const SDL_Rect diagnosticsRefreshBounds{layout.refreshButton.x,layout.refreshButton.y,
+            layout.refreshButton.width,layout.refreshButton.height};
+        (void)gUiComponents.chromeSurface(
+            diagnosticsBackBounds,diagnosticsBackChrome,surfaceOpacity);
+        (void)gUiComponents.chromeSurface(
+            diagnosticsRefreshBounds,diagnosticsRefreshChrome,surfaceOpacity);
+        textRole("B BACK",layout.backButton.x+10,layout.backButton.y+12,
+            desknx::ui::TextRole::Body,
+            Color{diagnosticsBackChrome.primaryText.r,
+                  diagnosticsBackChrome.primaryText.g,
+                  diagnosticsBackChrome.primaryText.b,
+                  diagnosticsBackChrome.primaryText.a},
             layout.backButton.x+layout.backButton.width-6);
-        text("X / A REFRESH",layout.refreshButton.x+40,layout.refreshButton.y+16,
-            1,MUTED,layout.refreshButton.x+layout.refreshButton.width-6);
+        textRole("X / A REFRESH",layout.refreshButton.x+18,layout.refreshButton.y+12,
+            desknx::ui::TextRole::Body,
+            Color{diagnosticsRefreshChrome.primaryText.r,
+                  diagnosticsRefreshChrome.primaryText.g,
+                  diagnosticsRefreshChrome.primaryText.b,
+                  diagnosticsRefreshChrome.primaryText.a},
+            layout.refreshButton.x+layout.refreshButton.width-6);
         const Color okColor=Color{52,211,153,255};
         const Color warnColor=Color{255,177,74,255};
         const Color badColor=Color{255,99,112,255};
@@ -7591,13 +7609,28 @@ void drawScreen() {
              (languageRussian?"МЕДИАТЕКА":"MEDIA LIBRARY"),266,128,1,MUTED,1000);
         if(mediaPickerType==MediaPickerType::WorkspaceBackground) {
             const auto album=desknx::ui::MediaPickerLayout::albumButton;
-            roundRect(album.x,album.y,album.width,album.height,10,Color{38,76,119,255});
-            text(browsingAlbum?(languageRussian?"МЕДИА":"MEDIA"):"ALBUM",
-                album.x+26,album.y+16,1,Color{255,255,255,255},album.x+album.width-8);
+            const auto albumChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip,0,browsingAlbum);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{album.x,album.y,album.width,album.height},
+                albumChrome,surfaceOpacity);
+            textRole(browsingAlbum?(languageRussian?"МЕДИА":"MEDIA"):"ALBUM",
+                album.x+18,album.y+10,desknx::ui::TextRole::Body,
+                Color{albumChrome.primaryText.r,albumChrome.primaryText.g,
+                      albumChrome.primaryText.b,albumChrome.primaryText.a},
+                album.x+album.width-8);
         }
         const auto back=desknx::ui::MediaPickerLayout::backButton;
-        roundRect(back.x,back.y,back.width,back.height,10,Color{54,57,66,255});
-        text(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+16,1,WHITE,back.x+back.width-8);
+        const auto mediaBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            mediaBackChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",
+            back.x+12,back.y+10,desknx::ui::TextRole::Body,
+            Color{mediaBackChrome.primaryText.r,mediaBackChrome.primaryText.g,
+                  mediaBackChrome.primaryText.b,mediaBackChrome.primaryText.a},
+            back.x+back.width-8);
         if(mediaPickerEntries.empty()) {
             text(languageRussian?"ПОДХОДЯЩИЕ ФАЙЛЫ НЕ НАЙДЕНЫ":"NO SUPPORTED FILES FOUND",
                 286,220,2,WHITE,980);
@@ -7617,15 +7650,22 @@ void drawScreen() {
             const int index=mediaPickerOffset+rowIndex;
             const auto& entry=mediaPickerEntries[static_cast<std::size_t>(index)];
             const auto row=desknx::ui::MediaPickerLayout::row(rowIndex);
-            if(index==mediaPickerIndex)
-                roundRect(row.x,row.y,row.width,row.height,8,Color{35,61,93,255});
+            const bool rowSelected=index==mediaPickerIndex;
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,rowSelected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y,row.width,row.height},rowChrome,surfaceOpacity);
             const char* entryType=entry.directory
                 ?(languageRussian?"ПАПКА":"FOLDER")
                 :(mediaPickerType==MediaPickerType::Font
                     ?(languageRussian?"ШРИФТ":"FONT"):(languageRussian?"ИЗОБРАЖЕНИЕ":"IMAGE"));
-            text(entryType,row.x+18,row.y+16,1,entry.directory?BLUE:MUTED,row.x+108);
-            text(entry.name,row.x+132,row.y+16,1,
-                index==mediaPickerIndex?Color{255,255,255,255}:MUTED,row.x+row.width-14);
+            textRole(entryType,row.x+18,row.y+10,desknx::ui::TextRole::Caption,
+                Color{rowChrome.accent.r,rowChrome.accent.g,
+                      rowChrome.accent.b,rowChrome.accent.a},row.x+108);
+            textRole(entry.name,row.x+132,row.y+10,desknx::ui::TextRole::Body,
+                Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                      rowChrome.primaryText.b,rowChrome.primaryText.a},
+                row.x+row.width-14);
         }
         text((entryCount==0?"0":std::to_string(mediaPickerIndex+1))+" / "+
              std::to_string(entryCount)+(languageRussian?"    A ОТКРЫТЬ / ВЫБРАТЬ":
@@ -7648,17 +7688,39 @@ void drawScreen() {
         modalCard(surface.x,surface.y,surface.width,surface.height,
             Color{18,25,37,255},Color{255,255,255,24},true);
         textRole("POWER",454,238,desknx::ui::TextRole::Heading,WHITE,820);
-        roundRect(back.x,back.y,back.width,back.height,9,Color{54,57,66,255});
-        text("B",back.x+18,back.y+15,1,WHITE,back.x+back.width-4);
+        const auto powerBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            powerBackChrome,surfaceOpacity);
+        textRole("B",back.x+18,back.y+10,desknx::ui::TextRole::Body,
+            Color{powerBackChrome.primaryText.r,powerBackChrome.primaryText.g,
+                  powerBackChrome.primaryText.b,powerBackChrome.primaryText.a},
+            back.x+back.width-4);
         for(int i=0;i<PowerLayout::RowCount;++i) {
             const auto row=PowerLayout::row(i);
-            if(i==powerIndex)
-                roundRect(row.x,row.y+3,row.width,row.height-6,9,Color{45,61,82,255});
-            text(kPowerItems[i],row.x+18,row.y+7,2,
-                i==powerIndex?Color{255,255,255,255}:MUTED,row.x+368);
+            const bool selected=i==powerIndex;
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y+3,row.width,row.height-6},
+                rowChrome,surfaceOpacity);
+            textRole(kPowerItems[i],row.x+18,row.y+2,
+                desknx::ui::TextRole::Body,
+                Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                      rowChrome.primaryText.b,rowChrome.primaryText.a},
+                row.x+368);
         }
-        roundRect(execute.x,execute.y,execute.width,execute.height,11,Color{10,132,255,255});
-        text("EXECUTE",execute.x+84,execute.y+15,2,Color{255,255,255,255},execute.x+230);
+        const auto executeChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{execute.x,execute.y,execute.width,execute.height},
+            executeChrome,surfaceOpacity);
+        textRole("EXECUTE",execute.x+40,execute.y+10,
+            desknx::ui::TextRole::Body,
+            Color{executeChrome.primaryText.r,executeChrome.primaryText.g,
+                  executeChrome.primaryText.b,executeChrome.primaryText.a},
+            execute.x+execute.width-20);
         text("SELECT AN ACTION FIRST",440,478,1,MUTED,820);
     }
     if(gSurfaceManager.contains(SurfaceId::UserPicker)) {
@@ -7670,8 +7732,18 @@ void drawScreen() {
         textRole("SELECT PLAYER",374,142,desknx::ui::TextRole::Heading,WHITE,900);
         textBlock("The selected profile is used for games that request a player account.",
              376,180,desknx::ui::TextRole::Caption,MUTED,914);
-        roundRect(back.x,back.y,back.width,back.height,10,Color{54,57,66,255});
-        text("B BACK",back.x+12,back.y+15,1,WHITE,back.x+back.width-8);
+        const auto userPickerBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            userPickerBackChrome,surfaceOpacity);
+        textRole("B BACK",back.x+12,back.y+10,
+            desknx::ui::TextRole::Body,
+            Color{userPickerBackChrome.primaryText.r,
+                  userPickerBackChrome.primaryText.g,
+                  userPickerBackChrome.primaryText.b,
+                  userPickerBackChrome.primaryText.a},
+            back.x+back.width-8);
         if(consoleUsers.empty()) {
             text("NO NINTENDO ACCOUNT PROFILES FOUND",382,268,2,WHITE,906);
             text("Create a user in System Settings, then reopen this menu.",
@@ -7681,13 +7753,21 @@ void drawScreen() {
                 const auto row=UserLayout::row(static_cast<int>(i));
                 const bool active=uiHasSelectedUser&&
                     sameAccountUid(consoleUsers[i].uid,uiSelectedUser);
-                if(static_cast<int>(i)==userPickerIndex)
-                    roundRect(row.x,row.y,row.width,40,10,Color{42,74,111,255});
-                else if(active)
-                    roundRect(row.x,row.y,row.width,40,10,Color{28,47,66,255});
-                drawSystemIcon(desknx::ui::IconId::User,row.x+16,row.y+8,24,active?BLUE:MUTED);
-                text(consoleUsers[i].nickname,row.x+54,row.y+13,2,
-                     static_cast<int>(i)==userPickerIndex?Color{255,255,255,255}:MUTED,row.x+420);
+                const bool selectedRow=static_cast<int>(i)==userPickerIndex;
+                const auto rowChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::SettingsRow,0,selectedRow);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{row.x,row.y,row.width,40},rowChrome,surfaceOpacity);
+                drawSystemIcon(desknx::ui::IconId::User,row.x+16,row.y+8,24,
+                    active?Color{rowChrome.accent.r,rowChrome.accent.g,
+                                rowChrome.accent.b,rowChrome.accent.a}:
+                           Color{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                                rowChrome.secondaryText.b,rowChrome.secondaryText.a});
+                textRole(consoleUsers[i].nickname,row.x+54,row.y+8,
+                    desknx::ui::TextRole::Body,
+                    Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                          rowChrome.primaryText.b,rowChrome.primaryText.a},
+                    row.x+420);
                 if(active)text("ACTIVE",row.x+446,row.y+14,1,GREEN,row.x+528);
             }
         }
@@ -7853,9 +7933,16 @@ void drawScreen() {
                 :quickNetworkStatus,
             334,148,2,
             quickInternetConnected?GREEN:(quickAirplaneMode?Color{255,190,96,255}:MUTED),934);
-        roundRect(back.x,back.y,back.width,back.height,10,Color{48,59,76,255});
-        textRole(languageRussian?"B НАЗАД":"B BACK",back.x+13,back.y+11,
-            desknx::ui::TextRole::Body,WHITE,back.x+back.width-8);
+        const auto quickBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            quickBackChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",back.x+13,back.y+8,
+            desknx::ui::TextRole::Body,
+            Color{quickBackChrome.primaryText.r,quickBackChrome.primaryText.g,
+                  quickBackChrome.primaryText.b,quickBackChrome.primaryText.a},
+            back.x+back.width-8);
         const std::string labels[]={languageRussian?"ВЫХОД ЗВУКА":"SOUND OUTPUT",
             languageRussian?"АВИАРЕЖИМ":"AIRPLANE MODE","WI-FI","BLUETOOTH",
             languageRussian?"ЯРКОСТЬ ЭКРАНА":"SCREEN BRIGHTNESS"};
@@ -7871,25 +7958,45 @@ void drawScreen() {
             const auto row=QuickLayout::row(i);
             const int y=row.y;
             const bool selected=i==quickSettingsIndex;
-            roundRect(row.x,row.y,row.width,row.height,12,
-                selected?Color{40,72,111,255}:Color{24,37,54,255});
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y,row.width,row.height},
+                rowChrome,surfaceOpacity);
+            const Color rowPrimary{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                rowChrome.primaryText.b,rowChrome.primaryText.a};
+            const Color rowSecondary{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                rowChrome.secondaryText.b,rowChrome.secondaryText.a};
             textRole(labels[i],row.x+22,y+4,desknx::ui::TextRole::Body,
-                selected?Color{255,255,255,255}:MUTED,680);
+                rowPrimary,680);
+            const Color valueColor=selected?rowPrimary:
+                (i==1&&quickAirplaneMode?Color{themeDesign.colors.warning.r,
+                    themeDesign.colors.warning.g,themeDesign.colors.warning.b,
+                    themeDesign.colors.warning.a}:
+                 (i==0&&!quickSoundMuted?Color{themeDesign.colors.success.r,
+                    themeDesign.colors.success.g,themeDesign.colors.success.b,
+                    themeDesign.colors.success.a}:rowSecondary));
             textRole(values[i],row.x+22,y+30,desknx::ui::TextRole::Body,
-                selected?Color{255,255,255,255}:
-                (i==1&&quickAirplaneMode?Color{255,190,96,255}:
-                 (i==0&&!quickSoundMuted?GREEN:BLUE)),748);
+                valueColor,748);
             if(i==4&&quickBrightnessAvailable) {
                 const int percent=static_cast<int>(std::lround(quickBrightness*100.0f));
                 const auto track=QuickLayout::brightnessTrack;
-                roundRect(track.x,track.y,track.width,track.height,6,Color{8,15,25,255});
+                const auto& inset=themeDesign.colors.surfaceInset;
+                const auto& accent=themeDesign.colors.accent;
+                const int radius=themeDesign.classicChrome?0:6;
+                roundRect(track.x,track.y,track.width,track.height,radius,
+                    Color{inset.r,inset.g,inset.b,inset.a});
                 roundRect(track.x,track.y,std::max(1,percent*track.width/100),
-                    track.height,6,BLUE);
+                    track.height,radius,Color{accent.r,accent.g,accent.b,accent.a});
             } else if(i<4) {
-                roundRect(912,y+18,18,18,9,
-                    ((i==0&&!quickSoundMuted)||(i==1&&quickAirplaneMode)||
-                     (i==2&&quickWifiEnabled&&!quickAirplaneMode)||
-                     (i==3&&quickBluetoothEnabled))?GREEN:MUTED);
+                const bool enabled=(i==0&&!quickSoundMuted)||(i==1&&quickAirplaneMode)||
+                    (i==2&&quickWifiEnabled&&!quickAirplaneMode)||
+                    (i==3&&quickBluetoothEnabled);
+                const auto& status=enabled?themeDesign.colors.success:
+                                           themeDesign.colors.textTertiary;
+                const int radius=themeDesign.classicChrome?0:9;
+                roundRect(912,y+18,18,18,radius,
+                    Color{status.r,status.g,status.b,status.a});
             }
         }
         textRole(languageRussian
@@ -7909,27 +8016,41 @@ if(gSurfaceManager.contains(SurfaceId::ResetAppearanceConfirmation)) {
         const auto cancel=ResetLayout::cancelButton;
         modalCard(surface.x,surface.y,surface.width,surface.height,
             Color{23,25,34,255},Color{255,255,255,38},true);
+        const auto& resetColors=themeDesign.colors;
+        const Color resetPrimary{resetColors.textPrimary.r,resetColors.textPrimary.g,
+            resetColors.textPrimary.b,resetColors.textPrimary.a};
+        const Color resetSecondary{resetColors.textSecondary.r,resetColors.textSecondary.g,
+            resetColors.textSecondary.b,resetColors.textSecondary.a};
         textRole(languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ?":"RESET APPEARANCE?",
             surface.x+42,surface.y+28,desknx::ui::TextRole::Heading,
-            Color{255,255,255,255},surface.x+surface.width-34);
+            resetPrimary,surface.x+surface.width-34);
         textBlock(languageRussian
             ?"Будут сброшены обои, шрифт, набор значков, тема, акцент и визуальные эффекты. Рабочие столы и их раскладка, установленные игры, история запусков, избранное и пользовательские файлы останутся без изменений."
             :"This resets wallpaper, font, icon pack, theme, accent and visual effects. Workspaces and layout, installed games, launch history, favorites and user files will remain unchanged.",
             surface.x+42,surface.y+88,desknx::ui::TextRole::Body,
-            Color{196,207,220,255},surface.x+surface.width-34);
-        uiButton(confirm.x,confirm.y,confirm.width,confirm.height,10,
-            desknx::ui::ButtonVariant::Solid,
-            resetAppearanceFocus==0?Color{173,47,51,255}:Color{112,42,47,255},
-            Color{255,255,255,35},resetAppearanceFocus==0,false,
-            Color{255,132,126,255});
-        text(languageRussian?"СБРОСИТЬ":"RESET",confirm.x+20,confirm.y+16,1,
-            Color{255,255,255,255},confirm.x+confirm.width-10);
-        uiButton(cancel.x,cancel.y,cancel.width,cancel.height,10,
-            desknx::ui::ButtonVariant::Glass,
-            resetAppearanceFocus==1?Color{57,76,99,255}:Color{39,48,61,255},
-            Color{255,255,255,35},resetAppearanceFocus==1,false,BLUE);
-        text(languageRussian?"ОТМЕНА":"CANCEL",cancel.x+24,cancel.y+16,1,
-            Color{255,255,255,255},cancel.x+cancel.width-12);
+            resetSecondary,surface.x+surface.width-34);
+        const auto confirmChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::DialogDestructiveAction,0,
+            resetAppearanceFocus==0);
+        const auto cancelChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton,0,
+            resetAppearanceFocus==1);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{confirm.x,confirm.y,confirm.width,confirm.height},
+            confirmChrome,surfaceOpacity);
+        textRole(languageRussian?"СБРОСИТЬ":"RESET",confirm.x+20,confirm.y+8,
+            desknx::ui::TextRole::Body,
+            Color{confirmChrome.primaryText.r,confirmChrome.primaryText.g,
+                  confirmChrome.primaryText.b,confirmChrome.primaryText.a},
+            confirm.x+confirm.width-10);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{cancel.x,cancel.y,cancel.width,cancel.height},
+            cancelChrome,surfaceOpacity);
+        textRole(languageRussian?"ОТМЕНА":"CANCEL",cancel.x+24,cancel.y+8,
+            desknx::ui::TextRole::Body,
+            Color{cancelChrome.primaryText.r,cancelChrome.primaryText.g,
+                  cancelChrome.primaryText.b,cancelChrome.primaryText.a},
+            cancel.x+cancel.width-12);
         text(languageRussian?"A ВЫБРАТЬ    B НАЗАД":"A SELECT    B BACK",
             surface.x+42,surface.y+282,1,BLUE,surface.x+surface.width-28);
     }

@@ -214,3 +214,13 @@ The header band, brand badge, profile panel and dock surface now also use their 
 
 
 The shared chrome role set now includes a semantic destructive dialog action. Windows 98 renders a classic raised/sunken red action surface; SOCOMA uses a restrained danger-tinted elevated surface. Dialog code must not hard-code white-on-dark text onto generic silver buttons.
+
+
+## Screen-pass checkpoint — Diagnostics, pickers, Power, Quick Settings and reset dialog
+
+- Replaced fixed dark Diagnostics back/refresh controls with theme chrome actions.
+- Migrated Media Picker album/back/selection rows and User Picker back/rows to semantic role styles.
+- Migrated Power menu rows/back/execute action to the same component/state grammar.
+- Rebuilt Quick Settings rows from the SettingsRow theme role. Idle/selected text now comes from the active theme; the brightness track uses inset/accent tokens and Windows 98 gets square geometry.
+- Added a dedicated DialogDestructiveAction role and migrated the appearance-reset confirmation to theme-owned danger/secondary actions and semantic text colors. This avoids white-on-silver or grey-on-dark contrast failures.
+- Existing dialog geometry, focus index, command behavior, and controller/touch routing are unchanged.
