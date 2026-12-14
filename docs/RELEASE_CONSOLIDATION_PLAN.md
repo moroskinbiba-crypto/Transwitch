@@ -108,10 +108,10 @@ PR #88/#89 establish the shared design system and static Windows 98/SOCOMA modul
 **Why this is a separate phase:** the shared renderer, semantic tokens and static theme modules are architectural foundations, not proof that the screens are visually finished. The user-facing result is currently below target; the font path is still reported unstable. Do not mark the frontend complete because VisualEngine/DesignSystem/ThemeRegistry compile or because a theme callback exists.
 
 
-**Initial implementation checkpoint (PR #102):** per-string glyph availability is now checked before SDL_ttf rasterization; missing glyphs are routed to the bitmap fallback and memoized. The SD-card font package now pins the Google Fonts source commit and validates SFNT bounds plus Russian alphabet coverage. These changes are under exact-head CI and do not close the wider font lifecycle audit.
+**Initial implementation checkpoint (PR #102):** per-string glyph availability is now checked before SDL_ttf rasterization; missing glyphs are routed to the bitmap fallback and memoized. The SD-card font package now pins the Google Fonts source commit and validates SFNT bounds plus Russian alphabet coverage. `docs/FRONTEND_SCREEN_AUDIT.md` maps the current monolithic screen painter and identifies the first Home slice. These changes are under exact-head CI and do not close the wider font lifecycle audit.
 
 ### G2.0 — establish a truthful visual baseline (P0)
-1. Capture the current implementation inventory from `source/main.cpp`, `UiComponents`, `TileRenderer`, `FontRenderer`, theme modules and layout/input contracts.
+1. Capture the current implementation inventory from `source/main.cpp`, `UiComponents`, `TileRenderer`, `FontRenderer`, theme modules and layout/input contracts. Initial source map: `docs/FRONTEND_SCREEN_AUDIT.md`.
 2. Trace each visible screen and component to its actual painter, theme role, text path, focus state and hitbox owner. Mark SHARED / THEME-OWNED / LEGACY-BRANCH / MISSING; do not infer completion from docs.
 3. Build a deterministic 1280×720 visual fixture set for Windows 98 + SOCOMA and RU + EN, starting with Home, Library, Settings, Tools, Quick Settings and modal stack. Use stable fixture data only in tests; never expose mock data in production.
 4. Record current screenshots/known defects before changing appearance. Preserve input rectangles unless paired layout + controller + touch tests are updated.
