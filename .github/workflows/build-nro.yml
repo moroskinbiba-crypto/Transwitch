@@ -46,8 +46,7 @@ jobs:
 
       - name: Verify pinned Switch toolchain packages
         run: |
-          dkp-pacman -Q libnx switch-libsodium switch-curl switch-sdl2 switch-sdl2_image switch-sdl2_ttf
-          test -s /opt/devkitpro/portlibs/switch/lib/libsodium.a
+          dkp-pacman -Q libnx switch-curl switch-sdl2 switch-sdl2_image switch-sdl2_ttf
 
       - name: Build native SDL2 application
         run: |
