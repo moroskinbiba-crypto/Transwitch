@@ -1,7 +1,7 @@
 # DeskNX widget implementation roadmap
 
 Status: active implementation plan  
-Scope: the 10 existing widget kinds and 11 proposed widget kinds (21 total)  
+Scope: 9 retained baseline widget kinds and 11 proposed widget kinds (20 total)  
 Target: native DeskNX NRO; this plan does not authorize changes to `main` or a release merge.
 
 ## 1. Delivery principles
@@ -24,7 +24,6 @@ Target: native DeskNX NRO; this plan does not authorize changes to `main` or a r
 | Recent | In-memory launch history loaded from persistent history | Publish a bounded immutable list before drawing; avoid rebuilding the list/temporary tiles per frame; test empty history, deleted titles and renamed titles. |
 | Storage | Background `storageStatsThreadMain()` using `statvfs`; mutex-protected copy | Timestamped snapshot, monotonic freshness, overflow-safe capacity math and mount-generation rejection are implemented in PR #86. Verify real SD removal/reinsert and worker creation failure on hardware. |
 | Calendar | System time + in-memory calendar notes | Move date conversion to a frame snapshot; define timezone/DST rollover behavior; test month boundaries, leap years, empty notes and corrupted notes. |
-| Nextendo | Existing network worker + `PresenceFeed` TTL/expiry + bounded popular-title cache | 1×1 now prioritizes the total online count. Keep UNKNOWN separate from zero; test expiry, opt-out, failed refresh, unknown title IDs and no installed-title breakdown. |
 | Favorites | Local favorites store + catalogue | Bounded six-entry widget cache keyed by catalogue/favorites revisions is implemented in PR #86; verify persistence/reload and deleted-title reconciliation on hardware. |
 | Game Library | Local installed-title catalogue | Bounded recent/alphabetical caches keyed by catalogue, favorites and launch-history revisions are implemented in PR #86; verify rescan invalidation and game/homebrew separation. No SD scan is performed by a widget. |
 | Quick Settings | Existing `SystemTelemetry` worker and bounded command queue | Render path no longer requests a service refresh. Finish command-state/timeout presentation, verify actual system state after writes and test docked Bluetooth rejection, sleep/resume and service loss. |
@@ -49,7 +48,7 @@ Snapshots contain copied values only. They must not carry service handles, point
 
 - Horizon/system telemetry: one `SystemTelemetry` owner; no parallel `SensorService`.
 - SD capacity: existing storage worker; no `statvfs` in drawing.
-- Network presence: existing Nextendo worker/feed; no requests from tile rendering.
+- Network Status: local Horizon/SystemTelemetry snapshot only; no external presence provider or requests from tile rendering.
 - Launch activity: launch history/play-statistics owners; no NS/PDM service calls from drawing.
 - Artwork: existing icon/artwork caches and bounded request queues; no texture creation from a provider thread.
 - Calendar/favorites/notes: local stores load and commit outside drawing; UI receives copied collections.
@@ -77,12 +76,11 @@ Snapshots contain copied values only. They must not carry service handles, point
 - Add snapshot metadata contract and host tests.
 - Harden numeric, enum and navigation input validation.
 - Make Quick Settings render read-only.
-- Correct the compact Nextendo metric and keep presence unknown when its feed expires.
 - Restore Atmosphère sampling for the System widget without calling SPL from drawing.
 - Add sensor decoding tests and CI coverage.
 - Add Network Status (P0) backed by the existing NIFM/SetSys snapshot; distinguish unavailable, unknown, checking, online, airplane and stale states.
 - Add Controller Status (P1) to the existing HID poller; report player-slot style and handheld mode without adding a second polling service.
-- Register all 10 existing widget kinds and both new kinds in the widget chooser/catalogue.
+- Register all 9 retained baseline widget kinds and the supported new kinds in the widget chooser/catalogue.
 
 Exit criteria: strict host tests pass; both NRO build targets compile; no new warning is hidden by relaxed compiler flags; the production main branch remains untouched.
 
@@ -95,7 +93,6 @@ Implement one provider/snapshot adapter for each of the ten existing kinds, with
 3. Storage: sample timestamp, SD generation, unavailable/error state, capacity arithmetic overflow checks and remove/reinsert recovery.
 4. Recent + Playtime data source: history revision, title reconciliation, bounded result count, honest unknown playtime.
 5. Favorites + Game Library: revisioned catalogue/favorites snapshots, no per-frame catalogue copies, stable sort and removal behavior.
-6. Nextendo: separate total presence from installed-title breakdown, expiry and API error states, refresh coalescing.
 7. Quick Settings: command lifecycle and read-back confirmation, independent availability per setting, input ownership and resume recovery.
 
 Exit criteria: all ten kinds have meaningful content in 1×1, 2×1, 3×1, 2×2, 3×2 and 2×3; each has loading, valid-empty, stale, unavailable and error behavior where applicable; all inputs/actions are tested.
@@ -193,13 +190,13 @@ The existing 6×3 workspace is unchanged. Widget resizing must continue to use t
 - Cold start with each provider unavailable and with SD absent.
 - Sleep/wake after battery, system, Wi-Fi and Bluetooth services are used.
 - Joy-Con disconnect/reconnect, handheld/docked and Pro Controller states.
-- Network disabled, captive/no Internet, API timeout, Nextendo expiry and retry.
+- Airplane mode, Wi-Fi disabled, captive/no Internet, unavailable network API and stale local snapshot.
 - SD removal/reinsert during idle and during a background operation.
-- All 21 widget kinds and all six sizes, Russian/English, quick workspace switching and maximum workspace contents.
+- All 20 target widget kinds and all six sizes, Russian/English, quick workspace switching and maximum workspace contents.
 - Check 60 FPS interaction, first-open latency, frame-time spikes, memory/texture growth and shutdown worker joins.
 
 CI success is necessary but does not replace physical Switch testing. No merge to `main` until the native build and the device matrix pass.
 
 ## 9. Current implementation boundary
 
-Wave A and the first P0/P1 provider slices are being implemented on `implementation/widgets-wave-a-20261207` in draft PR #86, based on the widget-spec branch. Network Status and Controller Status now have production data paths, responsive renderers, catalogue entries and host test coverage, but still require clean native CI and physical Switch validation. Existing-widget collection caching and Storage freshness hardening are also included. `main` remains untouched. The PR must stay draft until code review, CI and the hardware matrix are complete. This roadmap is an execution contract, not evidence that all 21 widgets are complete.
+Wave A and the first P0/P1 provider slices are tracked in draft PR #86. Network Status and Controller Status use local/system data paths and responsive renderers; they must never depend on an external social or online-game service. The branch requires reconciliation against the current release stack, clean exact-head CI and physical Switch validation. This roadmap is an execution contract, not evidence that all 20 target widgets are complete.
