@@ -2,7 +2,7 @@
 
 **Operational journal and mandatory agent update protocol:** [docs/DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)  
 **Working integration line:** `main → UX Stages 1–8 → Stages 9–11 → widget Wave A → font stability → design system → theme modules`  
-**Current integration PR:** #96 (stacked on PR #90; keep #88 → #89 → #90 → #96 intact)  
+**Current integration PR:** #97 (stacked on PR #96; keep #88 → #89 → #90 → #96 → #97 intact)  
 **Safety rule:** keep `main` unchanged until the stacked release candidate passes exact-head CI, code review and the hardware acceptance gates below. Never merge historical stage branches merely because their names look sequential.
 
 ## 1. Repository topology and integration policy
@@ -15,13 +15,13 @@
 
 ## 2. Phase A — restore a green, reproducible candidate
 
-1. Verify the exact PR #96 head and both workflows, not a sibling commit.
+1. Verify the exact PR #97 head and both workflows, not a sibling commit; verify its PR #96 base head is unchanged.
 2. Fix compilation/test failures before adding feature work. Do not hide warnings by broad compiler-flag changes.
 3. Review module registration, static link order, HOME applet entrypoint order and both native build targets.
 4. Keep each follow-up scoped and tested; retain a clean base/head chain and avoid force-pushing over unseen work.
 5. Keep PRs in Draft until their own acceptance criteria are met.
 
-**Current finding (checked 2026-12-14):** the earlier `dockBounds` scope failure was corrected before the current PR #89 head. On exact PR #89 HEAD `a759d4f322736a2e4058e10071b25489f45b7c67`, Build DeskNX run `48728294451` and experimental HOME backend run `48728294433` completed successfully. The separate Nextendo overlay target has since been retired and is no longer a product or release artifact. These are historical compile checkpoints, not hardware acceptance.
+**Current finding (checked 2026-12-14):** the earlier `dockBounds` scope failure is historical and was corrected before PR #89. PR #96 removes Nextendo runtime, overlay, CI target and dependencies while preserving old X/P layout codes as inert Unsupported tiles. PR #97 adds a pure, host-testable Horizon adapter data contract but does not wire it into production qlaunch. Exact-head PR #96 and #97 backend CI runs are in progress; no clean completion is claimed yet. Neither result is hardware acceptance.
 
 ## 3. Phase B — finish UX and interaction integration
 
@@ -36,7 +36,7 @@ Review the complete #72–81 stack as one product flow, not as isolated geometry
 
 ## 4. Phase C — complete Stage 2 runtime stability
 
-**Current blocking state:** PR #96 removes Nextendo but does not integrate the host-tested `BackendMachine` into production qlaunch. The existing sysmodule state owner remains authoritative.
+**Current blocking state:** PR #96 removes Nextendo; PR #97 begins the pure adapter contract but does not integrate `BackendMachine` into production qlaunch. The existing sysmodule state owner remains authoritative. The next gate is a complete adapter/action mapping and old-vs-new event parity suite.
 
 The existing operation gate, lifecycle policies and sleep/wake tests are foundations. They do not make the host-testable `BackendMachine` the production transition owner.
 
@@ -59,10 +59,10 @@ Current shared workspace transactions, SD commit arbitration and schema migratio
 4. SteamGridDB cache safety was expanded in PR #90. Cache reads and mutations take a generation-scoped storage context; search/assets/preview/apply/prune jobs bind UI revision and SD generation. Final create-directory/replace/remove/remove-tree/restore operations are guarded by callbacks using storageCommitMutex + ControlPlane lease. Artwork and metadata writes use operation-specific staging files and retain rollback backups until metadata commit; clear marks the artwork inactive before deleting it. Cache accounting/prune is bounded and refuses to delete from partial/stale scans; deferrals are explicit. Preview decoding uses a worker-owned surface snapshot while texture upload remains on the render thread. Host tests for generation-safe publication/rollback and SteamGridDB cache behavior pass on PR #90 code HEAD 01bb7fad0bcd4a83a96b7504bf14a41e4f12732e.
 
 5. Remaining storage risks: staging file contents are still written before final guarded publication, so no automatic remount may be introduced until an explicit prepare/open ownership contract and quiescence barrier exist. SafeReplace does not provide a new fsync/fsdevCommitDevice durability barrier. Old orphan preview/download temp files need a bounded generation-aware maintenance pass. Font, background/icon, widget-provider and telemetry workers still require a full stale-completion/cancellation/shutdown audit. Never perform filesystem/statvfs/network work on the render thread.
-4. Add stable workspace IDs and migrate active selection without relying only on vector indices/names. Preserve old DESKNX layouts and active markers; use validated, atomic migration with backups.
-5. Inventory and version each persistent domain before changing it: settings, history, favorites, calendar notes, game-name overrides, artwork/cache manifests and catalogue snapshots. Do not bulk-migrate unknown data.
-6. Define backup/temp retention and crash-recovery rules; test every publish/rename/commit failure and corrupted primary/backup combination.
-7. Keep migration audit output and never silently delete or overwrite recoverable user data.
+1. Add stable workspace IDs and migrate active selection without relying only on vector indices/names. Preserve old DESKNX layouts and active markers; use validated, atomic migration with backups.
+2. Inventory and version each persistent domain before changing it: settings, history, favorites, calendar notes, game-name overrides, artwork/cache manifests and catalogue snapshots. Do not bulk-migrate unknown data.
+3. Define backup/temp retention and crash-recovery rules; test every publish/rename/commit failure and corrupted primary/backup combination.
+4. Keep migration audit output and never silently delete or overwrite recoverable user data.
 
 ## 6. Phase E — close Stage 4 workspace gaps
 
