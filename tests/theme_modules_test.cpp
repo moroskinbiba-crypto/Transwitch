@@ -42,10 +42,10 @@ int main() {
     assert(socoma.createDesignSystem(customAccent).colors.accent.g == 80);
 
     // Independent grammar: Windows 98 is opaque, square and bevelled.
-    const auto wPanel = windows.componentStyle(ThemeComponentRole::Panel);
-    const auto wModal = windows.componentStyle(ThemeComponentRole::Modal);
-    const auto wButton = windows.componentStyle(ThemeComponentRole::Button, true);
-    const auto wChip = windows.componentStyle(ThemeComponentRole::Chip, false);
+    const auto wPanel = windows.componentStyle(ThemeComponentRole::Panel, false, false);
+    const auto wModal = windows.componentStyle(ThemeComponentRole::Modal, false, false);
+    const auto wButton = windows.componentStyle(ThemeComponentRole::Button, true, false);
+    const auto wChip = windows.componentStyle(ThemeComponentRole::Chip, false, false);
     const auto wWidget = windows.componentStyle(ThemeComponentRole::Widget, false, true);
     const auto wTile = windows.componentStyle(ThemeComponentRole::Tile, true, true);
     assert(wPanel.bevel && wPanel.material == SurfaceMaterial::Solid && wPanel.radius == 0);
@@ -56,10 +56,10 @@ int main() {
     assert(wTile.bevel && wTile.radius == 0 && !wTile.focusGlow);
 
     // SOCOMA is a distinct, dark, elevated glass system with restrained rails.
-    const auto sPanel = socoma.componentStyle(ThemeComponentRole::Panel);
-    const auto sModal = socoma.componentStyle(ThemeComponentRole::Modal);
-    const auto sSide = socoma.componentStyle(ThemeComponentRole::SidePanel);
-    const auto sButton = socoma.componentStyle(ThemeComponentRole::Button, true);
+    const auto sPanel = socoma.componentStyle(ThemeComponentRole::Panel, false, false);
+    const auto sModal = socoma.componentStyle(ThemeComponentRole::Modal, false, false);
+    const auto sSide = socoma.componentStyle(ThemeComponentRole::SidePanel, false, false);
+    const auto sButton = socoma.componentStyle(ThemeComponentRole::Button, true, false);
     const auto sWidget = socoma.componentStyle(ThemeComponentRole::Widget, false, true);
     const auto sTile = socoma.componentStyle(ThemeComponentRole::Tile, true, true);
     assert(!sPanel.bevel && sPanel.material == SurfaceMaterial::Glass && sPanel.radius == 16);
