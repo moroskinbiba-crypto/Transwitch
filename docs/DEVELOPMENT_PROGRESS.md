@@ -99,7 +99,7 @@
 | #100 | Fix exact-head widget config test and SDL atomic const errors | `fix/font-loader-target-build-20261214` / `686b40794273702d44f0836227ae45552f9a685d` | PR #98 branch (`50fd70cba32e6fa4b890c34744ea11339d0dc988`) | open, draft; exact-head checks tracked separately |
 | #101 | Release plan and canonical specification reconciliation | `docs/release-state-reconciliation-20261214` / `16669140864ee10a6d063de90b1ed6d5d371e61f` | PR #100 branch | closed, superseded; stale ancestry omitted #100 follow-up fixes |
 | #102 | Frontend overhaul first attempt | `frontend/overhaul-foundation-20261214` / `05fb4f439ad998c55eb938224be1254b4900540d` | PR #101 branch | closed, superseded after exact-head CI exposed stale inherited test fixture |
-| #103 | Frontend Overhaul: font reliability and screen-by-screen visual redesign | `frontend/overhaul-20261214` / `9df545855b4c01e7301a97f1260c803b34d6eee7` (functional Home footer slice; audit docs follow-up `8e537cceab976efb4266cf4148da0a1b53fbba4f`) | `fix/font-loader-target-build-20261214` (PR #100 head) | open, draft; exact-head CI must be checked on the current tip, not inherited from `ab27fca`
+| #103 | Frontend Overhaul: font reliability and screen-by-screen visual redesign | `frontend/overhaul-20261214` / source `4ca6201b29232b97a77c6f4810e6c4db4bf71777`; theme module/test commits `8b7a6b1f`, `f595ab91`, `61c3834e`, `826d25ba`; audit docs `df96e0d7`, `03387376` | `fix/font-loader-target-build-20261214` (PR #100 head) | open, draft; current exact-head CI queued/in progress (IDs in §1.8)
 
 Основная корректная интеграционная цепочка: **PR #86 → PR #87 → PR #88 → PR #89 → PR #90 → PR #96 → PR #97 → PR #98 → PR #100 → PR #103**. PR #101/#102 были superseded после обнаружения diverged ancestry: PR #101 head не содержал два follow-up commits PR #100, хотя его base указывал на PR #100. PR #86 — корень этой stacked release chain, а PR #87–#100 наследуют его Network/Controller widget Wave A; отдельно cherry-pick/merge PR #86 не требуется. PR #96 удаляет Nextendo runtime и сохраняет старые X/P layout codes как inert Unsupported tiles.
 
@@ -162,7 +162,36 @@ PR #98 exact HEAD `50fd70cba32e6fa4b890c34744ea11339d0dc988`, base PR #97 exact 
 
 После этого выполнены source commit `9df545855b4c01e7301a97f1260c803b34d6eee7` и audit-doc commit `8e537cceab976efb4266cf4148da0a1b53fbba4f`. Результаты CI с `ab27fca` на эти commits не переносятся. Новый exact-head CI требуется проверить после journal update ниже; PR #103 остаётся open/Draft, base не менялся. Физический Switch test не выполнялся.
 
+## 1.8. CI на current PR #103 tip before this journal update
+
+Current PR head before the journal-only commit: `03387376ef2c96370ef5e1453e4e5624ece92867`. Its source changes include `4ca6201b29232b97a77c6f4810e6c4db4bf71777`, which follows the footer semantic-theme role and contrast fix; theme implementation and contract tests are in the commits listed in §1.1.
+
+Exact-head runs queried for `03387376...`:
+- push DeskNX: `49301798522` — queued;
+- push native NRO: `49301798550` — in_progress;
+- push experimental HOME backend: `49301798585` — queued;
+- pull_request DeskNX: `49301807404` — queued;
+- pull_request native NRO: `49301807664` — queued;
+- pull_request experimental HOME backend: `49301807391` — queued.
+
+No conclusion is claimed for these runs yet. The earlier exact-head `ab27fca...` six runs were SUCCESS, but do not validate the current code. Intermediate runs from superseded commits were cancelled or pending and are not release evidence. No physical Switch test performed.
+
 # 2. ПОСЛЕДНИЕ ПРАВКИ — ПОДРОБНО
+
+### 2026-12-14 — Home footer: theme-owned chrome and contrast-safe typography
+
+- PR / branch: PR #103 / `frontend/overhaul-20261214`, OPEN/DRAFT; base PR #100 unchanged.
+- Previous functional source HEAD: `9df545855b4c01e7301a97f1260c803b34d6eee7`.
+- Theme/API/test commits: `8b7a6b1fe160f59c29df1a3fe7d8d92f5d723f68` (new `WorkspaceFooter` role), `f595ab91ba60bce376869a814435afdce9480704` (Win98 chrome), `61c3834e9abf4a423cfd1788f7a5c9bce6e80ed7` (SOCOMA chrome), `826d25ba49d25e34d2057301ceda0683487295a2` (theme contract regression assertions).
+- Functional source commits: `98096930cc119b189b598222d82aea90b2fe6c04` added theme-owned footer painter; `4ca6201b29232b97a77c6f4810e6c4db4bf71777` corrected text contrast to use active theme primary/secondary/accent tokens.
+- Documentation: `df96e0d72caf07d3c28058045bf87498eb3bf7be` updated `docs/THEME_MODULE_ARCHITECTURE.md`; `03387376ef2c96370ef5e1453e4e5624ece92867` updated `docs/FRONTEND_SCREEN_AUDIT.md` and source blob checkpoint.
+- Поведение: footer теперь theme-owned. Windows 98 использует raised opaque gray panel + dark typography; SOCOMA uses elevated tinted-glass panel + top accent line. Common screen uses theme primary/secondary/accent colors. Existing footer bounds, 44 px hitboxes, controller/touch routing stay untouched. Moving state label is now localized and semantic Caption.
+- Tests: extended `tests/theme_modules_test.cpp` to assert distinct Win98/SOCOMA WorkspaceFooter material, fill, typography and accent-line contracts. New test not yet observed passing; CI exact-head pending. No new tests for purely text paint.
+- CI exact head before journal commit `03387376...`: push DeskNX `49301798522` QUEUED; push NRO `49301798550` IN_PROGRESS; push HOME `49301798585` QUEUED; PR DeskNX `49301807404` QUEUED; PR NRO `49301807664` QUEUED; PR HOME `49301807391` QUEUED. No SUCCESS/FAILURE asserted for current code yet.
+- Завершено: Home footer now uses real active theme module rather than shared dark legacy surface; footer text contrast is theme-aware; host contract regression test added.
+- Частично / не завершено: surrounding Home screen still mixes legacy painting and hard-coded colors; no visual screenshots or physical Switch acceptance; font lifecycle failure matrix open.
+- Risks / blockers: target build may find integration defects; actual contrast/vertical centering/long Russian labels need visual capture in both themes and bitmap fallback.
+- Следующий шаг: inspect exact-head CI; fix any compile/test regressions; then migrate Home workspace/dock/tiles composition one bounded visual region at a time and attach baseline captures.
 
 ### 2026-12-14 — Home footer: контекстные подсказки и читаемые действия
 
@@ -577,14 +606,14 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 ## P0-D. Frontend Overhaul / font reliability
 
-**Статус:** продолжается в PR #103. Font glyph/package hardening и первый multi-screen typography pass есть; Home footer получил отдельный RU/EN readability slice. Full visual redesign, font lifecycle acceptance and hardware validation открыты.
+**Статус:** продолжается в PR #103. Font glyph/package hardening и multi-screen typography pass есть; Home footer переведён на theme-owned visual chrome and contrast-aware text. Full screen redesign, complete font lifecycle and hardware acceptance remain open.
 
-1. Встроенный runtime package содержит полный `switch/DeskNX/media`, а не только DeskNX.nro; Google Fonts источник закреплён на immutable revision; SFNT/cmap/Russian glyph validation запускается на этапе packaging.
-2. Glyph fallback проверяет UTF-8 codepoints перед растеризацией; missing / malformed / non-BMP glyphs переходят на bitmap fallback, а повторные промахи memoized. Custom font candidate допускается только после обязательной Latin/RU glyph probe; last-known-good face не закрывается до прохождения candidate проверки.
-3. Первый UI pass затрагивает Home header/workspace/footer, Library, Tools, Settings, Quick Settings, пустой desktop и Recent/Favorites; Home footer action labels локализованы и используют Body/Caption hierarchy. Touch/controller geometry сохранена.
-4. Не закрывать полный font lifecycle: PL/TTF init failures, renderer/device reset, raster/texture upload errors, stale worker completion, SD generation invalidation, cancellation and bounded shutdown требуют failure-injection и platform tests.
-5. Следующий экранный проход — довести Home как цельную композицию, а не только typography snippets: theme-owned surfaces, cover tiles, focus state, dock/footer balance; после каждой области фиксировать 1280×720 captures Windows 98/SOCOMA × RU/EN, long strings, focus/pressed/disabled and modal states.
-6. До реального Switch acceptance не заявлять fonts fixed: проверить пользовательские шрифты, fallback, clipping, texture/memory budget, frame pacing и controller/touch feel.
+1. Runtime package содержит полный `switch/DeskNX/media`, а не только DeskNX.nro; Google Fonts pinned to immutable revision; SFNT/cmap/Russian glyph validation запускается на packaging.
+2. Glyph fallback проверяет UTF-8 codepoints перед растеризацией; missing / malformed / non-BMP glyphs переходят на deterministic bitmap fallback, misses memoized. Custom font candidate допускается только после Latin/RU probe including Ё; last-known-good face не заменяется до успешной проверки.
+3. Первый UI pass затрагивает Home header/workspace/footer, Library, Tools, Settings, Quick Settings, empty desktop, Recent/Favorites. Footer now resolves `WorkspaceFooter` from ThemeModule: Windows 98 opaque raised gray; SOCOMA elevated glass with accent rail. Footer action labels RU/EN and use Body/Caption roles. Existing geometry/input mapping remains unchanged.
+4. Full font lifecycle не закрыт: PL/TTF init failures, renderer/device reset, raster/texture upload errors, stale worker completion, SD generation invalidation, cancellation and bounded shutdown требуют failure-injection and platform tests.
+5. Next Home pass should replace legacy screen composition incrementally: workspace backdrop/frame, tile focus and label treatment, dock/footer balance; do not rewrite all `drawScreen()` at once. Capture 1280×720 Windows 98/SOCOMA × RU/EN, long strings and focus/pressed/disabled/modal states.
+6. No physical Switch acceptance: font appearance, clipping, texture/memory budget, frame pacing and controller/touch feel remain unverified.
 
 **Критерий выхода:** exact-head host + standalone NRO + experimental HOME target CI зелёные; screenshot matrix приложена; geometry/input parity сохранена; реальный Switch подтверждает шрифты, clipping, frame pacing, memory и controller/touch feel.
 
