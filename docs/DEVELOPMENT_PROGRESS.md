@@ -360,7 +360,7 @@ Host test `generation_safe_replace_test.cpp` проверяет:
 Проверки:
 - Test generation-safe SD cache publication and rollback — SUCCESS;
 - Test SteamGridDB title matching and cache behavior — SUCCESS;
-- Test Media Picker, Nextendo and SteamGridDB modal geometry — SUCCESS;
+- Test Media Picker and SteamGridDB modal geometry — SUCCESS;
 - Build DeskNX, native standalone NRO и experimental HOME backend workflows — SUCCESS на HEAD 01bb7... / merge ref b344540....
 - SD package SHA256 manifest: 30/30 файлов OK.
 
@@ -526,14 +526,17 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 ## P0-C. Backend adapter contract и parity (без ранней миграции)
 
-1. Перепроверить `docs/BACKEND_RUNTIME_EVENT_MAP.md` по реальным обработчикам в `projects/sSystem/source/main.cpp`.
-2. Зафиксировать adapter contract: входные validated observations, все ActionKind и реальные success/failure results.
-3. Расширить pure policy model недостающими данными — UID, launch flags, argv, external AM requests, holder lifecycle, operation gate, sleep recovery.
-4. Добавить ordered sequence/parity tests и adversarial interleavings.
-5. Только после parity проектировать единый canonical owner в qlaunch, с rollback strategy.
-6. Не включать одновременно старый и новый watchdog/state owner.
+**Начато в PR #97:** создан host-testable data contract для AccountUid/flags/title origin, external AM requests, Homebrew path+argv, typed power action, holder-stop outcome и Horizon action result. Новый контракт остаётся pure data/policy code и пока не подключён к qlaunch.
 
-**Критерий выхода:** документированное соответствие каждого production event и action + tests для всех side-effect boundaries; production build сохраняет прежнее поведение до переключения owner.
+1. Перепроверить `docs/BACKEND_RUNTIME_EVENT_MAP.md` по реальным обработчикам в `projects/sSystem/source/main.cpp`.
+2. Дополнить contract для HomebrewStarting/HomebrewRunning, external AM observation ordering, holder join/close transaction, gate release result и sleep/wake recovery outcomes.
+3. Добавить thin adapter, который транслирует только validated Horizon observations в одну policy instance, а действия выполняет через явный executor; libnx/Atmosphère calls остаются вне pure model.
+4. Добавить ordered parity harness старой production логики и новой модели на одной последовательности событий; покрыть задержанные/дублированные события и failed side effects.
+5. Проверить idempotent gate release: menu close, cancel, timeout, SD removal, sleep and stop failure; ни один сценарий не должен выполнить deferred intent дважды.
+6. Только после parity проектировать единый canonical owner в qlaunch, с rollback/feature gate.
+7. Не включать одновременно старый и новый watchdog/state owner.
+
+**Критерий выхода:** документированное соответствие каждого production event и action + parity tests для всех side-effect boundaries; production build сохраняет прежнего владельца состояния до доказанного переключения.
 
 ## P1-A. Довести Windows 98 / SOCOMA
 
@@ -593,6 +596,21 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 Новые записи добавляй **в начало этого раздела**, сразу после заголовка. Старые записи не удаляй.
 
+### 2026-12-14 — Lossless Horizon adapter contract (без раннего переключения qlaunch)
+
+- PR / branch: PR #97, `runtime/horizon-adapter-contract-20261214`, OPEN/DRAFT; base PR #96.
+- Previous HEAD: PR #96 `52b0d264a49dd891d9760c01a7daca061ff531b1`.
+- New HEAD at this update: current PR #97 branch; verify exact SHA again before next update.
+- Изменено: добавлен `projects/common/include/desknx/BackendAdapterContract.hpp`, `tests/backend_adapter_contract_test.cpp`; host test подключён в `.github/workflows/build-system-backend.yml`.
+- Contract сохраняет title ID, AccountUid low/high, launch flags, request ID и origin (DeskNX vs external AM); background start разрешён только external AM; Homebrew request содержит bounded path + argv; Sleep/Reboot/Shutdown различаются; holder-stop result и action outcome/native result описаны явно.
+- Тесты: локальная сборка `g++ -std=c++17 -Wall -Wextra -Werror` и запуск завершились `backend_adapter_contract_test: ok`. Это локальная host validation, не замена exact CI.
+- CI exact HEAD (на момент записи): backend push `49226769373` IN_PROGRESS; backend PR `49226898341` IN_PROGRESS.
+- Завершено: pure transfer contract, path/metadata validators, explicit result types и host test.
+- Частично / не завершено: contract не подключён к `projects/sSystem`; отсутствуют полноценный event/action adapter, parity suite, operation gate mapping, HomebrewStarting/Running и sleep recovery mapping.
+- Риски / блокеры: не вводить вторую state owner/watchdog. qlaunch остаётся experimental; hardware acceptance не выполнен.
+- Следующий шаг: дождаться exact-head CI, затем расширить contract для holder/gate/sleep lifecycle и добавить ordered parity harness без изменения production owner.
+
+
 
 ### 2026-12-14 — Nextendo полностью выведен из DeskNX; follow-up PR #96
 
@@ -620,7 +638,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 - Тесты: generation-safe SD cache publication/rollback — SUCCESS; SteamGridDB title matching/cache behavior — SUCCESS; Media Picker/Nextendo/SteamGridDB modal geometry — SUCCESS; SD-package SHA256SUMS — 30/30 OK.
 - CI exact code HEAD 01bb7...: Build DeskNX PR run 49177345747 SUCCESS; experimental HOME backend PR run 49177345757 SUCCESS; experimental HOME backend push run 49177341504 SUCCESS. Native standalone NRO, HOME applet compile, target-aware hbloader and qlaunch backend build завершились успешно.
 - Артефакты: DeskNX-sdcard ID 16702707279, SHA256 23ec706e48678e4d55521c26600b065b09e2e43108b47f4725fda3f2c6428003; DeskNX-native-nro ID 16703031585, SHA256 03d734ce1e2097ddbca651cfb162ac2f1c260327629252eda04b5f30b646d1c1.
-- Частично / не завершено: нет физической проверки на Nintendo Switch; staging file writes требуют отдельного prepare/open contract до будущего auto-remount; другие font/background/widget/Nextendo workers ещё не прошли полный lifecycle audit; stable release и qlaunch replacement не заявляются.
+- Частично / не завершено: нет физической проверки на Nintendo Switch; staging file writes требуют отдельного prepare/open contract до будущего auto-remount; font/background/widget workers ещё не прошли полный lifecycle audit; stable release и qlaunch replacement не заявляются. Nextendo worker audit item был снят после удаления интеграции в PR #96.
 - Риски / блокеры: PR остаётся draft; HOME/system bundle экспериментальный; no-auto-remount обязательно; SafeReplace не добавляет отдельный fsync/fsdevCommit barrier.
 - Следующий шаг: пользовательский smoke-test standalone NRO на Switch; затем закрыть оставшиеся font/background/widget/Nextendo worker cancellation/shutdown gaps и пройти hardware acceptance matrix.
 
