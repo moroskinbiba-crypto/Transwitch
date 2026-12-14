@@ -16,7 +16,7 @@
 ## 0.1. Перед началом работы
 
 1. Прочитай этот файл целиком, особенно разделы **«Текущий статус»**, **«Что не завершено»**, **«Ближайший план»** и последние записи журнала.
-2. Получи из GitHub актуальное состояние PR #88, #89, #90 и всех follow-up PR, включая PR #96, а также относящихся к задаче PR #86:
+2. Получи из GitHub актуальное состояние PR #88, #89, #90, #96, #97 и всех последующих follow-up PR, а также относящихся к задаче PR #86:
    - состояние open/closed/merged и draft/ready;
    - head branch и точный HEAD SHA;
    - base branch и base SHA;
@@ -93,13 +93,14 @@
 | #88 | Shared design system / SOCOMA glass materials | `design-system/glass-foundation-20261210` / `cec66ee62c71c5e8b92001c6c034f3cb7285a5ff` | `fix/launcher-typography-render-stability-20261209` | open, draft |
 | #89 | Независимые theme modules Windows 98 / SOCOMA | `architecture/theme-modules-foundation-20261210` / `a759d4f322736a2e4058e10071b25489f45b7c67` | PR #88 branch | open, draft |
 | #90 | Backend lifecycle + generation-safe catalogue and SteamGridDB cache | `runtime/backend-machine-idempotency-20261211` / `0365f7a2baaaacb3130290192075e2f171cbc7f3` | PR #89 branch (`a759d4f322736a2e4058e10071b25489f45b7c67`) | open, draft |
-| #96 | Полное удаление Nextendo, безопасная миграция старых X/P плиток и сверка widget/product docs | `remove/nextendo-retirement-20261214` / `6ce9c4b039cdc6bae4514609a2ba18fa167d2a20` | PR #90 branch (`0365f7a2baaaacb3130290192075e2f171cbc7f3`) | open, draft; follow-up chain |
+| #96 | Полное удаление Nextendo, безопасная миграция старых X/P плиток и сверка widget/product docs | `remove/nextendo-retirement-20261214` / `52b0d264a49dd891d9760c01a7daca061ff531b1` | PR #90 branch (`0365f7a2baaaacb3130290192075e2f171cbc7f3`) | open, draft; CI in progress |
+| #97 | Lossless Horizon backend adapter data contract + host tests | `runtime/horizon-adapter-contract-20261214` / `5de5f2418ea351eff99461fa84a99c40daf50164` | PR #96 branch (`52b0d264a49dd891d9760c01a7daca061ff531b1`) | open, draft; CI in progress |
 
-Основная интеграционная цепочка: **PR #88 → PR #89 → PR #90 → PR #96**. PR #86 по-прежнему отдельная старая цепочка: его Network/Controller slices нужно reconcile отдельно; они не считаются автоматически включёнными в #96. PR #96 удаляет зависимость от Nextendo и сохраняет старые layout-коды X/P как инертные Unsupported tiles.
+Основная интеграционная цепочка: **PR #88 → PR #89 → PR #90 → PR #96 → PR #97**. PR #86 по-прежнему отдельная старая цепочка: его Network/Controller slices нужно reconcile отдельно; они не считаются автоматически включёнными в #96. PR #96 удаляет зависимость от Nextendo и сохраняет старые layout-коды X/P как инертные Unsupported tiles.
 
-PR #88, #89, #90 и #96 открыты и остаются Draft. Точный PR #90 HEAD — `0365f7a2baaaacb3130290192075e2f171cbc7f3`. Точный PR #96 HEAD после первого CI-fix — `6ce9c4b039cdc6bae4514609a2ba18fa167d2a20`; base PR #96 — PR #90 HEAD `0365f7a2...`. `main` остаётся `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`, напрямую не изменялся.
+PR #88, #89, #90, #96 и #97 открыты и остаются Draft. PR #96 exact HEAD — `52b0d264a49dd891d9760c01a7daca061ff531b1`; PR #97 exact HEAD — `5de5f2418ea351eff99461fa84a99c40daf50164`, base — PR #96 HEAD `52b0d264...`. `main` остаётся `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`, напрямую не изменялся.
 
-Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. После прежнего контрольного SHA `670876495a91cd62416fd0328a0b4c9568e60ac0` в `main` появились два документационных коммита `9cd88933e5e80bfc5ab64c4a4222e9e4295ee6b3` и `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` для release plan/backend event map. Это upstream-изменения только документации; текущая работа велась в stacked PR #90, `main` нами не изменялся.
+Текущий `main`: `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411`. После прежнего контрольного SHA `670876495a91cd62416fd0328a0b4c9568e60ac0` в `main` появились два документационных коммита `9cd88933e5e80bfc5ab64c4a4222e9e4295ee6b3` и `82474ab06b3ec2821a3ff96fa4a70ad7e49ce411` для release plan/backend event map. Это upstream-изменения только документации; текущая работа ведётся в stacked PR #96/#97, `main` нами не изменялся.
 
 Не менять PR base и не сливать Draft PR ради упрощения графа. Перед следующей работой снова перепроверь все SHA и topology.
 
