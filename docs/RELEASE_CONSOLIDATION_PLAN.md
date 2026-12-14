@@ -2,7 +2,7 @@
 
 **Operational journal and mandatory agent update protocol:** [docs/DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md)  
 **Working integration line:** `main → UX Stages 1–8 → Stages 9–11 → widget Wave A → font stability → design system → theme modules`  
-**Current integration PR:** #90 (stacked on PR #89; keep #88 → #89 → #90 intact)  
+**Current integration PR:** #96 (stacked on PR #90; keep #88 → #89 → #90 → #96 intact)  
 **Safety rule:** keep `main` unchanged until the stacked release candidate passes exact-head CI, code review and the hardware acceptance gates below. Never merge historical stage branches merely because their names look sequential.
 
 ## 1. Repository topology and integration policy
@@ -15,7 +15,7 @@
 
 ## 2. Phase A — restore a green, reproducible candidate
 
-1. Verify the exact PR #89 head and both workflows, not a sibling commit.
+1. Verify the exact PR #96 head and both workflows, not a sibling commit.
 2. Fix compilation/test failures before adding feature work. Do not hide warnings by broad compiler-flag changes.
 3. Review module registration, static link order, HOME applet entrypoint order and both native build targets.
 4. Keep each follow-up scoped and tested; retain a clean base/head chain and avoid force-pushing over unseen work.
@@ -35,6 +35,8 @@ Review the complete #72–81 stack as one product flow, not as isolated geometry
 - Preserve the 44 px target contract, keyboard/controller parity, RU/EN copy and the 1280×720 logical layout.
 
 ## 4. Phase C — complete Stage 2 runtime stability
+
+**Current blocking state:** PR #96 removes Nextendo but does not integrate the host-tested `BackendMachine` into production qlaunch. The existing sysmodule state owner remains authoritative.
 
 The existing operation gate, lifecycle policies and sleep/wake tests are foundations. They do not make the host-testable `BackendMachine` the production transition owner.
 
@@ -73,17 +75,17 @@ The unified preview already includes collision-aware move/resize, all six tile f
 - Add stable workspace IDs through the Stage 3 migration before adding cross-workspace references.
 - Profile queue latency, texture memory, frame time and workspace-switch latency on hardware.
 
-## 7. Phase F — finish the 21-widget roadmap
+## 7. Phase F — finish the 20-widget roadmap
 
-The catalogue defines ten existing widget types and eleven proposed types. The first implementation wave adds Network Status and Controller Status; it does not complete all 21.
+The reconciled catalogue defines nine retained baseline widget types and eleven proposed types. Network Status and Controller Status are local/system-backed capabilities; the retired Nextendo integration is not a widget, provider or release dependency. This does not mean all 20 target widgets are implemented.
 
 - Keep data providers separate from drawing. One provider serves all widget instances and publishes immutable snapshots with availability, source, timestamp, revision and error metadata.
 - Persist type codes append-only; do not reuse legacy IDs or alias values.
 - No fake values, guessed percentages, inferred offline states, or fabricated playtime/counts. Unknown, empty, stale, unavailable and error are distinct.
 - Each implemented widget must define compact 1×1 value, all other five footprints, RU/EN overflow, loading/refreshing/stale/partial/empty/offline/unavailable/setup/error states where applicable, and action lifecycle.
-- Implement proposed widgets only after their source and permission contract is confirmed. Friends presence requires real OAuth scope; power/system actions require supported Horizon adapters; unsupported metrics remain unavailable.
+- Implement proposed widgets only after their source and permission contract is confirmed. Friends remains DEFERRED until a separately approved provider, consent, permissions and privacy contract exist; do not retain or recreate a Nextendo dependency. Power/system actions require supported Horizon adapters; unsupported metrics remain unavailable.
 - Add provider snapshot, persistence, lifecycle, renderer-layout and command-result tests. Test all six sizes with real and unavailable snapshots.
-- Keep provider polling bounded, coalesced, generation-aware and independent of render/focus frequency.
+- Keep provider polling bounded, coalesced, generation-aware and independent of render/focus frequency. Network Status uses local Horizon/SystemTelemetry snapshots only.
 
 ## 8. Phase G — finish theme-module migration
 
@@ -105,7 +107,7 @@ A green host suite or successful NRO build is not hardware acceptance.
 - Publish a release candidate only from a named, immutable commit with build provenance and exact toolchain references.
 - Run the standalone NRO path first. Test boot/restart, title launch/failure/return, Homebrew launch/exit, controller/touch, all dialogs, SD remove/reinsert, corrupt-save recovery, theme switching and widget providers.
 - Test sleep/wake while idle, in a game, during Homebrew and during modal/async work.
-- Exercise both themes, Russian/English, all widget sizes, font switching, SteamGridDB online/offline and low-memory/low-storage paths.
+- Exercise both themes, Russian/English, all widget sizes, font switching, local network states, SteamGridDB online/offline and low-memory/low-storage paths.
 - Record firmware, Atmosphère, libnx, artifact SHA, logs, screenshots, frame-time and memory metrics. Keep qlaunch/ECS tests on a recoverable test setup with a full SD backup and known stock recovery path.
 - Do not label the release stable or install-ready until all blocking cases pass or are explicitly documented as unsupported.
 
@@ -116,7 +118,7 @@ The consolidation is complete only when:
 - exact-head host, standalone NRO and HOME/backend CI are green;
 - all persistent formats have compatibility tests and safe migration/recovery rules;
 - production runtime transitions have one tested owner;
-- all 21 widget entries are either implemented to their contracts or explicitly removed from the supported roadmap with a documented reason;
+- all 20 target widget entries are either implemented to their contracts or explicitly removed from the supported roadmap with a documented reason;
 - both themes pass deterministic visual review and retain input geometry;
 - physical Switch acceptance has evidence for the supported firmware/toolchain matrix;
 - a versioned release candidate and recovery instructions are published.
