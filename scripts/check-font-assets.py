@@ -10,7 +10,7 @@ import pathlib
 import struct
 import sys
 
-REQUIRED_CODEPOINTS = (0x0410, 0x0430, 0x0401, 0x0451)  # А а Ё ё
+REQUIRED_CODEPOINTS = tuple(range(0x0410, 0x0450)) + (0x0401, 0x0451)  # А-я, Ёё
 MAX_FONT_BYTES = 16 * 1024 * 1024
 
 
@@ -52,6 +52,8 @@ def has_glyph_format4(data: bytes, offset: int, codepoint: int) -> bool:
         if range_offset == 0:
             return ((codepoint + delta) & 0xFFFF) != 0
         glyph_pos = ranges + index * 2 + range_offset + 2 * (codepoint - start)
+        if glyph_pos + 2 > end:
+            raise ValueError("cmap glyph offset outside format 4")
         glyph = u16(data, glyph_pos)
         return glyph != 0 and ((glyph + delta) & 0xFFFF) != 0
     return False
@@ -113,7 +115,15 @@ def validate_font(path: pathlib.Path) -> None:
         if sub_offset + 2 > cmap_offset + cmap_length:
             raise ValueError("cmap subtable offset outside cmap")
         fmt = u16(data, sub_offset)
-        if fmt in (4, 12):
+        if fmt == 4:
+            sub_length = u16(data, sub_offset + 2)
+            if sub_length < 16 or sub_offset + sub_length > cmap_offset + cmap_length:
+                raise ValueError("format 4 subtable outside cmap")
+            subtables.append((fmt, sub_offset))
+        elif fmt == 12:
+            sub_length = u32(data, sub_offset + 4)
+            if sub_length < 16 or sub_offset + sub_length > cmap_offset + cmap_length:
+                raise ValueError("format 12 subtable outside cmap")
             subtables.append((fmt, sub_offset))
     missing = []
     for codepoint in REQUIRED_CODEPOINTS:
