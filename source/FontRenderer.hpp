@@ -3,7 +3,7 @@
 #include <switch.h>
 #include "../include/desknx/FontFileValidation.hpp"
 #include "../include/desknx/FontLoadPolicy.hpp"
-#include "../include/desknx/FontGlyphPolicy.hpp""
+#include "../include/desknx/FontGlyphPolicy.hpp"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
 #include <algorithm>
