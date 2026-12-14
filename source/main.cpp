@@ -7004,7 +7004,8 @@ void drawScreen() {
             drawSystemIcon(item.icon,bounds.x+23,bounds.y+25,32,
                 Color{badgeChrome.icon.r,badgeChrome.icon.g,
                       badgeChrome.icon.b,badgeChrome.icon.a});
-            text(item.title,bounds.x+76,bounds.y+22,1,
+            textRole(item.title,bounds.x+76,bounds.y+18,
+                desknx::ui::TextRole::Body,
                 Color{cardChrome.primaryText.r,cardChrome.primaryText.g,
                       cardChrome.primaryText.b,cardChrome.primaryText.a},
                 bounds.x+bounds.width-10);
@@ -7018,7 +7019,8 @@ void drawScreen() {
             desknx::ui::ThemeChromeRole::ToolsMenuBackButton);
         (void)gUiComponents.chromeSurface(
             SDL_Rect{back.x,back.y,back.width,back.height},backChrome,surfaceOpacity);
-        text(languageRussian?"B НАЗАД":"B BACK",back.x+14,back.y+14,1,
+        textRole(languageRussian?"B НАЗАД":"B BACK",back.x+14,back.y+10,
+            desknx::ui::TextRole::Body,
             Color{backChrome.primaryText.r,backChrome.primaryText.g,
                   backChrome.primaryText.b,backChrome.primaryText.a},
             back.x+back.width-6);
@@ -7041,14 +7043,15 @@ void drawScreen() {
         modalCard(200,38,880,644,Color{17,24,36,255},Color{255,255,255,42});
         textRole(languageRussian?"НАСТРОЙКИ DESKNX":"DESKNX SETTINGS",
             244,68,desknx::ui::TextRole::Heading,WHITE,900);
-        text(languageRussian?"КАТЕГОРИИ НАСТРОЕК":"SETTINGS CATEGORIES",
-            246,112,1,MUTED,890);
+        textRole(languageRussian?"КАТЕГОРИИ НАСТРОЕК":"SETTINGS CATEGORIES",
+            246,108,desknx::ui::TextRole::Body,MUTED,890);
         const auto back=SettingsLayout::backButton;
         const auto backChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         (void)gUiComponents.chromeSurface(
             SDL_Rect{back.x,back.y,back.width,back.height},backChrome,surfaceOpacity);
-        text(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+17,1,
+        textRole(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+13,
+            desknx::ui::TextRole::Body,
             Color{backChrome.primaryText.r,backChrome.primaryText.g,
                   backChrome.primaryText.b,backChrome.primaryText.a},
             back.x+back.width-8);
@@ -7081,8 +7084,9 @@ void drawScreen() {
                 categoryChrome.secondaryText.a};
             drawSystemIcon(categoryIcons[index],bounds.x+12,bounds.y+20,30,
                 categoryIcon);
-            text(languageRussian?categoryNamesRu[index]:categoryNamesEn[index],
-                bounds.x+52,bounds.y+14,1,categoryPrimary,bounds.x+bounds.width-8);
+            textRole(languageRussian?categoryNamesRu[index]:categoryNamesEn[index],
+                bounds.x+52,bounds.y+10,desknx::ui::TextRole::Body,
+                categoryPrimary,bounds.x+bounds.width-8);
             text(languageRussian?categoryHintsRu[index]:categoryHintsEn[index],
                 bounds.x+52,bounds.y+39,1,categorySecondary,bounds.x+bounds.width-8);
         }
@@ -7101,8 +7105,8 @@ void drawScreen() {
         };
         textRole(languageRussian?categoryNamesRu[category]:categoryNamesEn[category],
             424,122,desknx::ui::TextRole::Subheading,WHITE,1028);
-        text(languageRussian?categoryDescriptionsRu[category]:categoryDescriptionsEn[category],
-            426,151,1,MUTED,1028);
+        textRole(languageRussian?categoryDescriptionsRu[category]:categoryDescriptionsEn[category],
+            426,147,desknx::ui::TextRole::Body,MUTED,1028);
 
         const char* actionsEn[]={
             "GLOBAL WALLPAPER","CUSTOM FONT","ICON PACK","THEME","ACCENT COLOUR",
@@ -7204,11 +7208,12 @@ void drawScreen() {
                 rowChrome.accent.b,rowChrome.accent.a};
             if(destructive)
                 roundRect(bounds.x+2,bounds.y+2,4,bounds.height-4,2,danger);
-            text(languageRussian?actionsRu[setting]:actionsEn[setting],
-                bounds.x+16,bounds.y+14,1,
+            textRole(languageRussian?actionsRu[setting]:actionsEn[setting],
+                bounds.x+16,bounds.y+10,desknx::ui::TextRole::Body,
                 destructive?danger:rowPrimary,bounds.x+284);
             const std::string value=valueForSetting(setting);
-            text(value,bounds.x+302,bounds.y+15,1,
+            textRole(value,bounds.x+302,bounds.y+10,
+                desknx::ui::TextRole::Body,
                 destructive?danger:(themeOwned?rowSecondary:
                     (selected?rowAccent:rowPrimary)),
                 SettingsLayout::ValueTextRight);
@@ -7730,14 +7735,16 @@ void drawScreen() {
         const auto back=QuickLayout::backButton;
         modalCard(surface.x,surface.y,surface.width,surface.height,
             Color{16,26,40,255},Color{135,174,216,74});
-        text(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",332,102,3,WHITE,860);
+        textRole(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",
+            332,102,desknx::ui::TextRole::Subheading,WHITE,860);
         text(!quickSettingsSnapshotLoaded
                 ?(languageRussian?"ЧТЕНИЕ СИСТЕМНОГО СОСТОЯНИЯ...":"READING SYSTEM STATUS...")
                 :quickNetworkStatus,
             334,148,2,
             quickInternetConnected?GREEN:(quickAirplaneMode?Color{255,190,96,255}:MUTED),934);
         roundRect(back.x,back.y,back.width,back.height,10,Color{48,59,76,255});
-        text(languageRussian?"B НАЗАД":"B BACK",back.x+13,back.y+15,1,WHITE,back.x+back.width-8);
+        textRole(languageRussian?"B НАЗАД":"B BACK",back.x+13,back.y+11,
+            desknx::ui::TextRole::Body,WHITE,back.x+back.width-8);
         const std::string labels[]={languageRussian?"ВЫХОД ЗВУКА":"SOUND OUTPUT",
             languageRussian?"АВИАРЕЖИМ":"AIRPLANE MODE","WI-FI","BLUETOOTH",
             languageRussian?"ЯРКОСТЬ ЭКРАНА":"SCREEN BRIGHTNESS"};
@@ -7755,8 +7762,10 @@ void drawScreen() {
             const bool selected=i==quickSettingsIndex;
             roundRect(row.x,row.y,row.width,row.height,12,
                 selected?Color{40,72,111,255}:Color{24,37,54,255});
-            text(labels[i],row.x+22,y+10,1,selected?Color{255,255,255,255}:MUTED,680);
-            text(values[i],row.x+22,y+29,2,selected?Color{255,255,255,255}:
+            textRole(labels[i],row.x+22,y+4,desknx::ui::TextRole::Body,
+                selected?Color{255,255,255,255}:MUTED,680);
+            textRole(values[i],row.x+22,y+30,desknx::ui::TextRole::Body,
+                selected?Color{255,255,255,255}:
                 (i==1&&quickAirplaneMode?Color{255,190,96,255}:
                  (i==0&&!quickSoundMuted?GREEN:BLUE)),748);
             if(i==4&&quickBrightnessAvailable) {
@@ -7772,10 +7781,14 @@ void drawScreen() {
                      (i==3&&quickBluetoothEnabled))?GREEN:MUTED);
             }
         }
-        text("A TOGGLE    LEFT / RIGHT ADJUST BRIGHTNESS    UP / DOWN SELECT",
-             334,560,1,BLUE,930);
-        text("BLUETOOTH IS KEPT ENABLED WHILE DOCKED TO PROTECT CONTROLLER LINKS",
-             334,592,1,MUTED,952);
+        textRole(languageRussian
+                ?"A ПЕРЕКЛЮЧИТЬ   ←/→ ЯРКОСТЬ   ↑/↓ ВЫБОР"
+                :"A TOGGLE   LEFT/RIGHT BRIGHTNESS   UP/DOWN SELECT",
+             334,556,desknx::ui::TextRole::Caption,BLUE,930);
+        textRole(languageRussian
+                ?"Bluetooth остаётся включённым в док-режиме для связи с контроллерами."
+                :"Bluetooth stays enabled while docked to protect controller links.",
+             334,586,desknx::ui::TextRole::Caption,MUTED,952);
     }
 
 if(gSurfaceManager.contains(SurfaceId::ResetAppearanceConfirmation)) {
