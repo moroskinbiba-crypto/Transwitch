@@ -137,8 +137,8 @@ int iconStyle=0; // 0 clean SVG, 1 soft SVG, 2 SVG badge
 int headerStyle=0; // 0 glass bar, 1 tactical rail, 2 minimal floating
 int dockStyle=0;   // 0 glass dock, 1 segmented rail, 2 floating dock
 int surfaceOpacity=255; // 0..255; scales all soft surfaces and widget cards
-int selectionStyle=0;   // 0 outline, 1 accent rail, 2 pulse, 3 corner brackets
-bool motionEffects=false; // optional low-cost screen fade and selection pulse
+int selectionStyle=0;   // 0 outline, 1 accent rail, 2 halo, 3 corner brackets
+bool motionEffects=false; // optional one-shot screen fade on screen changes
 Uint32 uiTransitionStart=0;
 std::uint32_t lastUiScreenState=UINT32_MAX;
 std::string wallpaperPath, fontPath, iconPackPath, steamGridDbApiKey;
@@ -1294,17 +1294,11 @@ void applyThemePalette() {
     RED=Color{colors.danger.r,colors.danger.g,colors.danger.b,colors.danger.a};
 }
 
-// A low-amplitude pulse gives current focus a living highlight without
-// scaling/reflowing the desktop or adding extra draw calls.
+// Focus accent is deliberately static. A sine-driven alpha pulse re-rendered
+// the glyph atlases every frame at ~1Hz on the software compositor, which
+// users perceived as fonts flickering. Steady alpha keeps text rock-solid.
 Color focusAccent() {
-    // Motion is opt-in. The old implementation pulsed every selected tile
-    // even when the global motion setting was disabled, making the home
-    // screen feel unstable and causing unnecessary per-frame visual changes.
-    if(!motionEffects)
-        return Color{BLUE.r,BLUE.g,BLUE.b,220};
-    const double phase=static_cast<double>(SDL_GetTicks())/360.0;
-    const double pulse=(std::sin(phase)+1.0)*0.5;
-    return Color{BLUE.r,BLUE.g,BLUE.b,static_cast<Uint8>(185.0+70.0*pulse)};
+    return Color{BLUE.r,BLUE.g,BLUE.b,220};
 }
 
 const char* themeName(int index) {
@@ -4394,20 +4388,21 @@ void drawSystemIcon(desknx::ui::IconId icon,int x,int y,int size,Color c) {
     drawSystemIcon(desknx::ui::iconIdFromLegacyIndex(legacyKind),x,y,size,c);
 }
 void drawSelectionFrame(int x,int y,int w,int h,Color accent) {
-    const bool fullMotion=motionEffects&&
-        gMotionController.mode()==desknx::ui::MotionMode::Full;
-    const float pulse=fullMotion
-        ?desknx::ui::motion::pingPongEase(SDL_GetTicks(),1000u)
-        :static_cast<float>(70.0f/95.0f);
+    // Static frame alpha. The old 1Hz ping-pong pulse modulated the frame and
+    // forced per-frame re-blending of overlapping text, which read as font
+    // flicker on the Switch compositor. Focus easing (gTileFocusProgress) is
+    // kept because it runs once per selection change and settles to a still
+    // value, so steady state has zero animated pixels.
     const float focus=std::max(0.0f,std::min(1.0f,gTileFocusProgress));
-    accent.a=static_cast<Uint8>(150.0f+pulse*95.0f*focus+0.5f);
+    accent.a=static_cast<Uint8>(200.0f+55.0f*focus+0.5f);
+    const int haloAlpha=static_cast<int>(accent.a/2);
     switch(selectionStyle) {
         case 1:
             rect(x,y,4,h,accent);
-            outline(x,y,w,h,Color{accent.r,accent.g,accent.b,static_cast<Uint8>(pulse/2)});
+            outline(x,y,w,h,Color{accent.r,accent.g,accent.b,static_cast<Uint8>(haloAlpha)});
             break;
         case 2:
-            outline(x-2,y-2,w+4,h+4,Color{accent.r,accent.g,accent.b,static_cast<Uint8>(pulse/2)});
+            outline(x-2,y-2,w+4,h+4,Color{accent.r,accent.g,accent.b,static_cast<Uint8>(haloAlpha)});
             outline(x,y,w,h,accent);
             break;
         case 3: {
