@@ -139,7 +139,10 @@ int main() {
     const auto sTitle = socoma.chromeStyle(
         ThemeChromeRole::WorkspaceTitlebar, 0, false, customAccent);
     assert(wTitle.drawSurface && wTitle.fill.b == 128 && wTitle.primaryText.r == 255);
-    assert(!sTitle.drawSurface);
+    // SOCOMA renders a distinct glass title strip; it must stay readable and
+    // must never fall back to the classic navy fill.
+    assert(sTitle.drawSurface && sTitle.fill.b < 100 &&
+           sTitle.primaryText.r == 245 && sTitle.radius == 12);
 
     const auto wSelected = windows.chromeStyle(
         ThemeChromeRole::SettingsRow, 0, true, customAccent);

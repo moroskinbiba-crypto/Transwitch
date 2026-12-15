@@ -157,9 +157,11 @@ int main() {
             assert(bottom.r == 128 && bottom.g == 128 && bottom.b == 128);
         } else {
             // SOCOMA surfaces blend over an ink canvas and remain visually
-            // separate from the retro silver/navy treatment.
+            // separate from the retro silver/navy treatment. The glass title
+            // strip must actually paint a surface distinct from the canvas.
             assert(!sameRgb(headerCenters[index], design.colors.canvas));
             assert(!sameRgb(headerCenters[index], design.colors.surface));
+            assert(!sameRgb(titlebarCenters[index], design.colors.canvas));
             assert(!sameRgb(titlebarCenters[index], ColorToken{0,0,128,255}));
             assert(!sameRgb(dangerCenters[index], design.colors.canvas));
             assert(!sameRgb(selectedCenters[index], design.colors.canvas));
