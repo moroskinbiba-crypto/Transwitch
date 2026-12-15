@@ -222,8 +222,11 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int variant, bool active,
         case ThemeChromeRole::WorkspaceTitlebar:
             break;
         case ThemeChromeRole::WorkspaceGrid:
-            style.fill = {126, 169, 201, 50};
-            style.edge = {126, 169, 201, 64};
+            style.fill = {16, 30, 47, 242};
+            style.edge = {126, 169, 201, 72};
+            style.primaryText = {232, 240, 247, 255};
+            style.secondaryText = {168, 192, 214, 255};
+            style.icon = {200, 216, 230, 255};
             style.drawSurface = true;
             style.radius = 0;
             break;
@@ -288,7 +291,7 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int variant, bool active,
             style.sunken = active;
             style.primaryText = active ? PrimaryText
                                        : ColorToken{190, 207, 224, 255};
-            style.secondaryText = {143, 166, 188, 255};
+            style.secondaryText = {178, 200, 222, 255};
             style.icon = active ? PrimaryText
                                 : ColorToken{151, 185, 211, 255};
             break;
@@ -332,7 +335,7 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int variant, bool active,
             style.drawSurface = true;
             style.sunken = active;
             style.primaryText = PrimaryText;
-            style.secondaryText = {154, 177, 199, 255};
+            style.secondaryText = {186, 208, 230, 255};
             break;
         case ThemeChromeRole::ToolsMenuIconBadge:
             style.fill = active ? ColorToken{47, 88, 130, 248}
