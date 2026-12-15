@@ -220,6 +220,15 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int variant, bool active,
             style.accent.a = 154;
             break;
         case ThemeChromeRole::WorkspaceTitlebar:
+            // A distinct title strip keeps the workspace hierarchy readable in
+            // the glass grammar without reverting to the classic navy bar.
+            style.fill = {15, 29, 46, 232};
+            style.edge = {118, 160, 196, 70};
+            style.radius = 12;
+            style.drawSurface = true;
+            style.primaryText = PrimaryText;
+            style.secondaryText = {168, 192, 214, 255};
+            style.icon = {212, 229, 244, 255};
             break;
         case ThemeChromeRole::WorkspaceGrid:
             style.fill = {16, 30, 47, 242};

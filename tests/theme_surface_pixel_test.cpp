@@ -1,5 +1,6 @@
 #include "UiComponents.hpp"
 #include <desknx/ThemeModule.hpp>
+#include <desknx/VisualTokens.hpp>
 
 #include <cassert>
 #include <cerrno>
@@ -9,6 +10,8 @@
 #include <sys/stat.h>
 
 namespace {
+
+using namespace desknx::ui;
 
 struct Pixel { Uint8 r{}, g{}, b{}, a{}; };
 
