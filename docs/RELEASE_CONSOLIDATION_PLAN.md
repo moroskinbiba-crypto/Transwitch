@@ -21,7 +21,7 @@
 4. Keep each follow-up scoped and tested; retain a clean base/head chain and avoid force-pushing over unseen work.
 5. Keep PRs in Draft until their own acceptance criteria are met.
 
-**Current finding:** the PR #89 NRO build failed because `dockBounds` was declared inside a conditional but used by the shared accent-line pass. The declaration has been moved to the dock-rendering scope in commit `850c9cd`. The two exact-head workflows were created after that fix; their results still need to be observed before this phase is marked green.
+**Current finding:** the PR #89 NRO build failed because `dockBounds` was declared inside a conditional but used by the shared accent-line pass. The declaration has been moved to the dock-rendering scope in commit `850c9cd`. The exact-head workflows have now been observed (2026-12-15) on head `a759d4f322736a2e4058e10071b25489f45b7c67`: Build DeskNX (pull_request run 48728294451, push run 48728287341), Build experimental DeskNX HOME backend (pull_request run 48728294433, push run 48728287460) and Build Nextendo Online Overlay (pull_request run 48728294448) all completed successfully. The main-only native NRO workflow was not triggered by this stacked PR and no result is inferred for it. Phase A CI observation is complete; module/link-order review and hardware acceptance remain open.
 
 ## 3. Phase B — finish UX and interaction integration
 

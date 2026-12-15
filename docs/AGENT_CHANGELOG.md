@@ -427,3 +427,12 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Fixed the stale active-marker backup case: once a full layout is durably committed, a failed marker write now invalidates both marker copies so an old `.bak` cannot override the active index stored in the authoritative layout.
 - CI on code commit `6c55adb8ee1fc62d8161decfb1c597169fbb038e`: Build DeskNX run 45055914697, native NRO run 45055914638 and Nextendo Overlay run 45055914649 all succeeded. The experimental HOME backend run 45055914686 had passed host tests and libnx preparation; Atmosphère/libstratosphere compilation was still in progress when this changelog was updated.
 - Physical Switch validation remains NOT RUN: simulate power loss/SD removal and verify suspend/resume, launch/return and marker/layout recovery on a test console.
+
+
+## Phase A exact-head CI observation — 15 December 2026
+
+- Verified PR #89 exact head `a759d4f322736a2e4058e10071b25489f45b7c67` ("Use tested mount-generation validation for commits"); branch `architecture/theme-modules-foundation-20261210`, base `design-system/glass-foundation-20261210`; PR remains Draft, no merge performed.
+- Exact-head CI, all five runs completed successfully: Build DeskNX pull_request run 48728294451 and push run 48728287341; Build experimental DeskNX HOME backend pull_request run 48728294433 and push run 48728287460; Build Nextendo Online Overlay pull_request run 48728294448. The main-only native NRO workflow was not triggered by this stacked PR; no result is inferred for it.
+- Local host check on the exact head: `tests/theme_modules_test.cpp` compiled with `-std=c++17 -Wall -Wextra -Werror` (ThemeRegistry + Windows98 + SOCOMA) and passed; `dockBounds` declaration/use confirmed in the dock-rendering scope of `source/main.cpp` (repair from `850c9cd`).
+- Documentation note: `docs/RELEASE_CONSOLIDATION_PLAN.md` references `docs/DEVELOPMENT_PROGRESS.md`, which is not present on current `main`; the observation is recorded here and in the plan until the journal lands with the stacked release chain.
+- Hardware status: NOT RUN. CI success does not confirm Switch runtime, suspend/resume or HOME-replacement safety.
