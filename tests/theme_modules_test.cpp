@@ -8,6 +8,8 @@
 
 namespace {
 
+using desknx::ui::ColorToken;
+
 double linearChannel(std::uint8_t channel) {
     const double value = static_cast<double>(channel) / 255.0;
     return value <= 0.04045 ? value / 12.92
