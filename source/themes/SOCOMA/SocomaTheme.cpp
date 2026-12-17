@@ -231,7 +231,9 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int variant, bool active,
             style.icon = {212, 229, 244, 255};
             break;
         case ThemeChromeRole::WorkspaceGrid:
-            style.fill = {16, 30, 47, 242};
+            // Keep the 6x3 grid as a quiet alignment guide; artwork remains
+            // the strongest visual element on the desktop.
+            style.fill = {46, 68, 92, 64};
             style.edge = {126, 169, 201, 72};
             style.primaryText = {232, 240, 247, 255};
             style.secondaryText = {168, 192, 214, 255};
