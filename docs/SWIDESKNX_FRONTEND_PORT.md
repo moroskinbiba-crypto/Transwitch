@@ -1,7 +1,7 @@
 # SWIDESKNX-inspired frontend port
 
 **Reference repository:** https://github.com/truegromle-boop/SWIDESKNX  
-**Reference snapshot inspected:** `0297427e66379e1fdd61bd37dcae794b62006676`  
+**Reference snapshot inspected:** `93e5bfe3c10b319f15a3a98b26610051010fbaa1`  
 **Transwitch base:** `588dff060dfc3c98751690c3a488adba4b086ddc`
 
 ## Porting decision
@@ -77,6 +77,30 @@ The reference places type/favorite/focus state directly on the cover card. Trans
 - Windows 98 gets its classic active-card badge treatment; SOCOMA uses its existing glass card treatment. Both use the same semantic theme roles.
 
 Regression coverage verifies badge containment, left/right spacing, the suspended leading-corner alternative, and small-viewport rejection. No catalogue or launch behavior changed.
+
+## Phase 4 — Full-bleed fallback artwork shared by Home and Library
+
+The latest SWIDESKNX reference update (93e5bfe3...) strengthens cover-first composition with full-bleed artwork and restrained LiveArea-style graphic treatment. Transwitch now applies that direction natively:
+
+- Real downloaded/cached art remains the first choice and still goes through the existing IconCache + TileRenderer.
+- When no real art is available, SOCOMA uses an accent-derived vertical gradient, four inset diagonal light ribbons and a larger title/NRO glyph. The ribbon geometry is calculated by HomeArtworkFallbackLayout; tiny viewports suppress decorative ribbons rather than letting them bleed into rounded corners.
+- Windows 98 keeps its square, classic fallback fill and glyph placement; the fallback does not force SOCOMA glass styling onto the classic theme.
+- TileRenderer::artworkGradient and artworkRibbon use geometry-based SDL draws. They save and restore renderer blend mode, allocate no per-tile textures, and remain on the renderer thread.
+- Library artwork cards now call the same drawTileCover painter as Home, so real covers, fallback art, label scrim, type/favorite markers and rounded masks do not drift between the two screens. The selected detail preview uses the same path and fixed Cover fit.
+
+Host tests cover fallback ribbon bounds, tiny viewports, gradient pixels, ribbon pixels, and SDL blend-state restoration. No filesystem/network/Horizon work was introduced into drawing.
+
+## Phase 5 — Theme-owned widget metric surfaces and semantic status colors
+
+The reference uses nested cover/surface hierarchy instead of placing all information directly on one flat dark card. Transwitch widgets now keep their existing six-size layout and typed data, but repeated metric cells use a dedicated theme role:
+
+- Added ThemeChromeRole::WidgetMetricSurface.
+- Windows 98 renders metric cells as white sunken wells with black/dark-gray text and its classic navy/white focus grammar.
+- SOCOMA renders dark inset-glass metric cards; active/available states gain a restrained accent rail.
+- Battery/storage/network/controller/system/Recent/Favorites/Quick Settings metric cells use the shared renderer helper and role instead of repeated fixed dark fills.
+- Widget title, secondary labels, progress tracks, values, warning/success/error states and focus colors now come from the active theme's semantic tokens. Workspace accent remains available for widget icon/divider identity, and actual provider availability values remain unchanged.
+
+Regression tests cover both ThemeModule style grammars, text contrast, and software-rendered pixels for the metric surface. Widget sizes, provider snapshots, stale/unavailable states, and input handlers are unchanged.
 
 ## Remaining screen migration
 
