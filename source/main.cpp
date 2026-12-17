@@ -6600,56 +6600,28 @@ void drawScreen() {
                             SDL_Color{cardEdge.r,cardEdge.g,cardEdge.b,cardEdge.a},
                             SDL_Color{accent.r,accent.g,accent.b,accent.a},
                             cardStyle.focusGlow,surfaceOpacity,cardRadius);
-                        const SDL_Rect viewport{x+1,y+1,cardW-2,cardH-2};
-                        SDL_Texture* cover=gIconCache.get(
-                            iconTile,desknx::artwork::tileRenderPriority(selectedCard));
-                        const Color fallback=COLORS[static_cast<size_t>(candidate.color)%
-                            COLORS.size()];
-                        const bool coverDrawn=cover&&gTileRenderer.artworkImage(
-                            cover,viewport,desknx::artwork::FitMode::Cover,
-                            SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},
-                            cardRadius);
-                        if(!coverDrawn)
-                            drawTileIcon(iconTile,x+(cardW-58)/2,y+12,58,selectedCard);
-
-                        const auto labelMetrics=desknx::ui::TileRenderer::labelLayout(
-                            viewport.w,viewport.h,true,cardRadius);
-                        const auto& titleLines=cachedTileTitleLines(candidate.title,
-                            static_cast<size_t>(labelMetrics.maxCharacters));
-                        (void)gTileRenderer.labelScrim(viewport,true,224,cardRadius);
-                        textCentered(titleLines[0],x+cardW/2,
-                            y+cardH-labelMetrics.stripHeight+
-                                labelMetrics.firstLineOffset,
-                            2,WHITE,x+10,x+cardW-10);
-                        if(titleLines.size()>1)
-                            textCentered(titleLines[1],x+cardW/2,
-                                y+cardH-labelMetrics.stripHeight+
-                                    labelMetrics.secondLineOffset,
-                                2,WHITE,x+10,x+cardW-10);
-
-                        const int statusWidth=std::max(54,std::min(
-                            144,18+static_cast<int>(appBadge.size())*6));
-                        (void)gTileRenderer.badgeSurface(
-                            SDL_Rect{x+8,y+8,statusWidth,22},
-                            SDL_Color{12,20,31,224},
-                            SDL_Color{255,255,255,28},8);
-                        text(appBadge,x+15,y+15,1,badgeColor,x+statusWidth+1);
-
+                        // Library and desktop share one artwork painter so
+                        // real covers, full-bleed SOCOMA fallbacks, title scrims,
+                        // Homebrew/favourite markers and corner masks stay in sync.
+                        Workspace libraryArtworkWorkspace{};
+                        libraryArtworkWorkspace.artworkMode=0;
+                        libraryArtworkWorkspace.labelOpacity=224;
+                        libraryArtworkWorkspace.accentColor=desks[
+                            static_cast<size_t>(deskIndex)].accentColor;
+                        drawTileCover(iconTile,libraryArtworkWorkspace,
+                                      cardBounds,cardFill,selectedCard);
                         if(candidate.kind==Kind::Game) {
-                            const bool favorite=isFavoriteTitleId(candidate.data);
+                            const int statusWidth=std::max(54,std::min(
+                                144,18+static_cast<int>(appBadge.size())*6));
                             (void)gTileRenderer.badgeSurface(
-                                SDL_Rect{x+cardW-36,y+8,28,28},
-                                favorite?SDL_Color{52,42,27,242}:
-                                         SDL_Color{14,22,34,218},
-                                SDL_Color{255,255,255,24},8);
-                            drawSystemIcon(favorite?desknx::ui::IconId::StarFilled:
-                                desknx::ui::IconId::StarOutline,
-                                x+cardW-30,y+14,16,
-                                favorite?Color{255,207,112,255}:Color{183,197,215,230});
+                                SDL_Rect{x+8,y+8,statusWidth,22},
+                                SDL_Color{12,20,31,224},
+                                SDL_Color{255,255,255,28},8);
+                            text(appBadge,x+15,y+15,1,badgeColor,
+                                 x+statusWidth+1);
                         }
-                        (void)gTileRenderer.maskRoundedCorners(viewport,cardRadius,
-                            SDL_Color{cardFill.r,cardFill.g,cardFill.b,cardFill.a});
-                        if(selectedCard)drawSelectionFrame(x,y,cardW,cardH,focusAccent());
+                        if(selectedCard)
+                            drawSelectionFrame(x,y,cardW,cardH,focusAccent());
                     } else {
                         softCard(x,y,cardW,cardH,
                             selectedCard?Color{36,60,91,255}:Color{20,29,43,255},
