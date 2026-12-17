@@ -222,8 +222,8 @@ public:
     bool chromeSurface(const SDL_Rect& bounds,const ThemeChromeStyle& style,
                        int opacity=255) {
         if(!valid(bounds)||!style.drawSurface)return false;
-        const SDL_Color fill{style.fill.r,style.fill.g,style.fill.b,style.fill.a};
-        const SDL_Color edge{style.edge.r,style.edge.g,style.edge.b,style.edge.a};
+        SDL_Color fill{style.fill.r,style.fill.g,style.fill.b,style.fill.a};
+        SDL_Color edge{style.edge.r,style.edge.g,style.edge.b,style.edge.a};
         if(style.bevel)return classicSurface(bounds,fill,style.sunken);
 
         // Classic themes use flat semantic chrome for title bars and section
