@@ -4757,6 +4757,8 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             widgetTokens.warning.b,widgetTokens.warning.a};
         const Color widgetDanger{widgetTokens.danger.r,widgetTokens.danger.g,
             widgetTokens.danger.b,widgetTokens.danger.a};
+        const Color widgetFocus{widgetTokens.focus.r,widgetTokens.focus.g,
+            widgetTokens.focus.b,widgetTokens.focus.a};
         const Color widgetTrack{widgetTokens.surfaceInset.r,widgetTokens.surfaceInset.g,
             widgetTokens.surfaceInset.b,widgetTokens.surfaceInset.a};
         const bool dataA=desknx::widgets::enabled(config,0);
@@ -5231,7 +5233,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                         roundRect(dx,safeY-2,std::max(14,cellW-3),18,5,
                                   widgetAccent);
                     text(std::to_string(day),dx+3,safeY+2,1,
-                         day==current.tm_mday?widgetPrimary:widgetSecondary,right);
+                         day==current.tm_mday?widgetFocus:widgetSecondary,right);
                 }
                 text(languageRussian?"ТЕКУЩАЯ ДАТА":"CURRENT DATE",
                      left,metrics.clampY(bottom-12,8),1,accent,right);
