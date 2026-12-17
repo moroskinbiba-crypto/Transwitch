@@ -53,6 +53,18 @@ int main() {
     assert(favorite.width == 44 && favorite.height == 44);
     assert(favorite.inside(middleCard));
 
+    // Recent/Favorites artwork thumbnails stay inside their 44 px row
+    // and leave a stable 14 px gutter before title text.
+    for(int row=0;row<ModalListLayout::VisibleRows;++row) {
+        const auto bounds=ModalListLayout::row(row);
+        const auto thumb=ModalListArtworkLayout::thumbnail(row);
+        const auto title=ModalListArtworkLayout::title(row);
+        assert(thumb.width==36&&thumb.height==36&&thumb.inside(bounds));
+        assert(title.x-thumb.x-thumb.width==14);
+        assert(title.y==bounds.y+4&&title.height==36);
+        assert(thumb.y==bounds.y+4);
+    }
+
     // Widget Editor: visible controls stay compact; touch targets are 44x44.
     const auto closePaint = WidgetEditorLayout::closeButton();
     const auto closeHit = WidgetEditorLayout::closeTarget();
