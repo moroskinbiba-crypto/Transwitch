@@ -64,6 +64,19 @@ The wider detail pane is not allowed to change catalogue semantics: version, tit
 
 Regression tests now pin all nine card bounds, row/column gaps, card hit coordinates, favourite targets, and all detail action hit targets. No filesystem/network work was added to the drawing path.
 
+## Phase 3 — Home tile identity markers
+
+The reference places type/favorite/focus state directly on the cover card. Transwitch now carries over the two useful identity markers without importing the reference's separate item model:
+
+- Homebrew NRO tiles display a compact `HOMEBREW` badge in the top-left corner, using the active theme's card chrome.
+- Installed games already present in the real Favorites store display a star marker in the top-right corner.
+- When a system-applet game is marked as suspended/resumable, the favorite marker moves to the leading corner so it cannot collide with the existing `RESUME` badge.
+- Badge positions live in `HomeTileBadgeLayout`, are relative to the clipped artwork viewport, are tested against the smallest 1×1 cell, and are display-only (no invisible touch hitboxes).
+- The game favorite indicator reads the existing in-memory `favoriteTitleIds` snapshot via `isFavoriteTitleId`; the renderer does not perform file I/O or change the store.
+- Windows 98 gets its classic active-card badge treatment; SOCOMA uses its existing glass card treatment. Both use the same semantic theme roles.
+
+Regression coverage verifies badge containment, left/right spacing, the suspended leading-corner alternative, and small-viewport rejection. No catalogue or launch behavior changed.
+
 ## Remaining screen migration
 
 This is still not the complete frontend port. The remaining work is sequenced to avoid a broad rewrite of the 11k-line UI translation unit:
