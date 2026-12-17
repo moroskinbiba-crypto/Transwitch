@@ -4744,18 +4744,33 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         const bool portrait=metrics.portrait();
         const bool wide=metrics.horizontal();
         const auto config=widgetConfig(t);
+        const auto& widgetTokens=gUiComponents.themeTokens();
+        const Color widgetPrimary{widgetTokens.textPrimary.r,widgetTokens.textPrimary.g,
+            widgetTokens.textPrimary.b,widgetTokens.textPrimary.a};
+        const Color widgetSecondary{widgetTokens.textSecondary.r,widgetTokens.textSecondary.g,
+            widgetTokens.textSecondary.b,widgetTokens.textSecondary.a};
+        const Color widgetAccent{widgetTokens.accent.r,widgetTokens.accent.g,
+            widgetTokens.accent.b,widgetTokens.accent.a};
+        const Color widgetSuccess{widgetTokens.success.r,widgetTokens.success.g,
+            widgetTokens.success.b,widgetTokens.success.a};
+        const Color widgetWarning{widgetTokens.warning.r,widgetTokens.warning.g,
+            widgetTokens.warning.b,widgetTokens.warning.a};
+        const Color widgetDanger{widgetTokens.danger.r,widgetTokens.danger.g,
+            widgetTokens.danger.b,widgetTokens.danger.a};
+        const Color widgetTrack{widgetTokens.surfaceInset.r,widgetTokens.surfaceInset.g,
+            widgetTokens.surfaceInset.b,widgetTokens.surfaceInset.a};
         const bool dataA=desknx::widgets::enabled(config,0);
         const bool dataB=desknx::widgets::enabled(config,1);
         const int left=metrics.left,right=metrics.right,center=metrics.center;
         const int bodyTop=metrics.bodyTop,bottom=metrics.bodyBottom;
         const int innerWidth=std::max(1,right-left);
         auto label=[&](const std::string& value,int y) {
-            textCentered(value,center,metrics.clampY(y,8),1,MUTED,left,right);
+            textCentered(value,center,metrics.clampY(y,8),1,widgetSecondary,left,right);
         };
         auto widgetHeader=[&](desknx::ui::IconId icon,const std::string& title,int y) {
             const int headerY=metrics.clampY(y,18);
             drawSystemIcon(icon,left,headerY,18,accent);
-            text(title,left+25,headerY+5,1,MUTED,right);
+            text(title,left+25,headerY+5,1,widgetSecondary,right);
             gUiComponents.widgetDivider(left,headerY+23,right-left,
                 SDL_Color{accent.r,accent.g,accent.b,accent.a},surfaceOpacity);
         };
@@ -4775,7 +4790,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const int barY=metrics.clampY(y,8);
             roundRect(left,barY,barWidth,8,4,Color{48,62,79,255});
             roundRect(left,barY,std::max(2,barWidth*bounded/100),8,4,
-                      bounded>=80?RED:GREEN);
+                      bounded>=80?widgetDanger:widgetSuccess);
         };
         auto freeSpaceText=[&]() {
             char value[64]{};
@@ -4791,12 +4806,12 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const auto& entry=recentGames[index];
             Tile iconTile{entry.kind,entry.title,entry.data,0,0,1,1,static_cast<int>(index)};
             if(dataB)drawTileIcon(iconTile,left,y,iconSize);
-            text(entry.title,left+(dataB?iconSize+8:0),y+(iconSize>28?6:4),1,WHITE,right);
+            text(entry.title,left+(dataB?iconSize+8:0),y+(iconSize>28?6:4),1,widgetPrimary,right);
         };
         auto drawDate=[&](int y,int scale) {
             const std::string date=clockText(true);
             const std::string value=date.size()>6?date.substr(6):date;
-            textCentered(value,center,metrics.clampY(y,7*scale),scale,MUTED,left,right);
+            textCentered(value,center,metrics.clampY(y,7*scale),scale,widgetSecondary,left,right);
         };
 
         if(t.kind==Kind::Clock) {
@@ -4829,10 +4844,10 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 };
                 const double minute=(current.tm_min+current.tm_sec/60.0)/60.0*6.283185307179586-1.5707963267948966;
                 const double hour=((current.tm_hour%12)+current.tm_min/60.0)/12.0*6.283185307179586-1.5707963267948966;
-                hand(hour,radius*5/10,WHITE);
-                hand(minute,radius*8/10,BLUE);
-                roundRect(cx-3,cy-3,6,6,3,WHITE);
-                text(timeValue,cx+radius+12,r.y+29,config.style==2?2:3,WHITE,right);
+                hand(hour,radius*5/10,widgetPrimary);
+                hand(minute,radius*8/10,widgetAccent);
+                roundRect(cx-3,cy-3,6,6,3,widgetPrimary);
+                text(timeValue,cx+radius+12,r.y+29,config.style==2?2:3,widgetPrimary,right);
                 if(dataB)label(dateValue,r.y+65);
                 label("LOCAL TIME",r.y+r.h-18);
             } else {
@@ -4840,7 +4855,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 // value, even when the analog presentation is selected.
                 const int scale=compact?3:(wide?(banner2?3:4):(portrait?5:(standard?5:6)));
                 const int timeY=compact?r.y+31:(wide?r.y+24:(portrait?r.y+62:r.y+48));
-                text(timeValue,left,timeY,scale,WHITE,right);
+                text(timeValue,left,timeY,scale,widgetPrimary,right);
                 if(dataB)label(dateValue,compact?r.y+70:(wide?r.y+78:(portrait?r.y+142:r.y+108)));
                 if(banner3)label(languageRussian?"МЕСТНОЕ ВРЕМЯ":"LOCAL TIME",r.y+r.h-17);
                 else label(config.style==1?"12-HOUR CLOCK":"24-HOUR CLOCK",r.y+r.h-18);
@@ -4864,59 +4879,59 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 joyconLabel(joyconRight,"R");
             if(compact) {
                 text(battery>=0?std::to_string(battery)+"%":"N/A",
-                     left,r.y+34,3,WHITE,right);
+                     left,r.y+34,3,widgetPrimary,right);
                 if(dataA)progress(r.y+82,battery);
                 if(dataB)label(joycons,r.y+104);
             } else if(wide) {
                 text(battery>=0?std::to_string(battery)+"%":"N/A",
-                     left,r.y+33,3,WHITE,right-70);
+                     left,r.y+33,3,widgetPrimary,right-70);
                 if(dataA)progress(r.y+82,battery);
                 drawSystemIcon(desknx::ui::IconId::Battery,r.x+r.w-62,r.y+28,38,
-                    config.style==2?(powerConnected?GREEN:BLUE):(battery>=20?GREEN:RED));
-                if(dataB)text(joycons,left,r.y+91,1,WHITE,right);
-                else text(powerLabel,left,r.y+91,1,powerConnected?GREEN:MUTED,right);
+                    config.style==2?(powerConnected?widgetSuccess:widgetAccent):(battery>=20?widgetSuccess:widgetDanger));
+                if(dataB)text(joycons,left,r.y+91,1,widgetPrimary,right);
+                else text(powerLabel,left,r.y+91,1,powerConnected?widgetSuccess:widgetSecondary,right);
                 if(banner3)label(powerLabel,r.y+112);
             } else if(dashboard) {
                 const int mid=left+innerWidth*3/5;
                 text(battery>=0?std::to_string(battery)+"%":"N/A",
-                     left,r.y+43,6,WHITE,mid-8);
+                     left,r.y+43,6,widgetPrimary,mid-8);
                 if(dataA)progress(r.y+142,battery);
                 text(battery<0?"UNAVAILABLE":
                      battery>=80?"HIGH CHARGE":battery>=20?"NORMAL":"LOW BATTERY",
-                     left,r.y+176,1,battery>=20?GREEN:RED,mid-8);
+                     left,r.y+176,1,battery>=20?widgetSuccess:widgetDanger,mid-8);
                 const int sideW=std::max(1,right-mid-8);
                 const int sideH=64;
                 (void)widgetMetricSurface(mid,r.y+38,sideW,sideH,joyconLeft.connected);
                 (void)widgetMetricSurface(mid,r.y+112,sideW,sideH,joyconRight.connected);
-                text(joyconLeft.connected?"JOY-CON L":"JOY-CON L",mid+8,r.y+47,1,MUTED,right);
+                text(joyconLeft.connected?"JOY-CON L":"JOY-CON L",mid+8,r.y+47,1,widgetSecondary,right);
                 text(joyconLeft.connected?
                     std::to_string(std::max(0,std::min(100,joyconLeft.level*25)))+"%":"N/A",
-                    mid+8,r.y+70,2,WHITE,right);
-                text("JOY-CON R",mid+8,r.y+121,1,MUTED,right);
+                    mid+8,r.y+70,2,widgetPrimary,right);
+                text("JOY-CON R",mid+8,r.y+121,1,widgetSecondary,right);
                 text(joyconRight.connected?
                     std::to_string(std::max(0,std::min(100,joyconRight.level*25)))+"%":"N/A",
-                    mid+8,r.y+144,2,WHITE,right);
+                    mid+8,r.y+144,2,widgetPrimary,right);
                 label(powerLabel,r.y+205);
             } else if(portrait) {
                 text(battery>=0?std::to_string(battery)+"%":"N/A",
-                     left,r.y+38,5,WHITE,right);
+                     left,r.y+38,5,widgetPrimary,right);
                 if(dataA)progress(r.y+112,battery);
                 text(battery<0?"UNAVAILABLE":
                      battery>=80?"HIGH CHARGE":battery>=20?"NORMAL":"LOW BATTERY",
-                     left,r.y+145,1,battery>=20?GREEN:RED,right);
+                     left,r.y+145,1,battery>=20?widgetSuccess:widgetDanger,right);
                 if(dataB) {
                     label(powerLabel,r.y+190);
                     label(joycons,r.y+224);
                 }
             } else {
-                drawSystemIcon(desknx::ui::IconId::Battery,r.x+r.w-86,r.y+26,58,battery>=20?GREEN:RED);
+                drawSystemIcon(desknx::ui::IconId::Battery,r.x+r.w-86,r.y+26,58,battery>=20?widgetSuccess:widgetDanger);
                 text(battery>=0?std::to_string(battery)+"%":"N/A",
-                     left,r.y+50,6,WHITE,right-70);
+                     left,r.y+50,6,widgetPrimary,right-70);
                 if(dataA)progress(r.y+145,battery);
                 text(battery<0?"UNAVAILABLE":
                      battery>=80?"HIGH CHARGE":
                      battery>=20?"NORMAL":"LOW BATTERY",
-                     left,r.y+172,2,battery>=20?GREEN:RED,right);
+                     left,r.y+172,2,battery>=20?widgetSuccess:widgetDanger,right);
                 if(dataB) {
                     label(powerLabel,r.y+208);
                     label(joycons,r.y+230);
@@ -4946,8 +4961,8 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             widgetHeader(desknx::ui::IconId::Monitor,systemHeading,r.y+9);
             if(compact) {
                 if(config.style==2&&dataB)
-                    text(cpuText,left,r.y+38,2,WHITE,right);
-                else text(dataA?socText:"HOS "+std::string(firmwareText),left,r.y+38,2,WHITE,right);
+                    text(cpuText,left,r.y+38,2,widgetPrimary,right);
+                else text(dataA?socText:"HOS "+std::string(firmwareText),left,r.y+38,2,widgetPrimary,right);
                 if(dataB)label(atmosphereVersionAvailable
                     ?"AMS "+std::string(atmosphereText)
                     :"GPU "+std::string(gpuText),r.y+78);
@@ -4955,19 +4970,19 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             } else if(wide) {
                 if(config.style==2) {
                     if(dataB) {
-                        text("CPU "+std::string(cpuText),left,r.y+35,2,WHITE,right);
-                        text("GPU "+std::string(gpuText),left+150,r.y+35,2,BLUE,right);
+                        text("CPU "+std::string(cpuText),left,r.y+35,2,widgetPrimary,right);
+                        text("GPU "+std::string(gpuText),left+150,r.y+35,2,widgetAccent,right);
                     }
-                    if(dataA)text("SOC "+std::string(socText)+"   PCB "+std::string(pcbText),left,r.y+72,1,BLUE,right);
+                    if(dataA)text("SOC "+std::string(socText)+"   PCB "+std::string(pcbText),left,r.y+72,1,widgetAccent,right);
                 } else {
-                    if(dataA)text("SOC "+std::string(socText),left,r.y+35,2,WHITE,right);
-                    if(dataA)text("PCB "+std::string(pcbText),left,r.y+65,1,BLUE,right);
+                    if(dataA)text("SOC "+std::string(socText),left,r.y+35,2,widgetPrimary,right);
+                    if(dataA)text("PCB "+std::string(pcbText),left,r.y+65,1,widgetAccent,right);
                     if(dataB) {
-                        text("CPU "+std::string(cpuText),left+150,r.y+35,1,BLUE,right);
-                        text("GPU "+std::string(gpuText),left+150,r.y+65,1,BLUE,right);
+                        text("CPU "+std::string(cpuText),left+150,r.y+35,1,widgetAccent,right);
+                        text("GPU "+std::string(gpuText),left+150,r.y+65,1,widgetAccent,right);
                     }
                 }
-                if(!dataA&&!dataB)text("HOS "+std::string(firmwareText),left,r.y+43,2,WHITE,right);
+                if(!dataA&&!dataB)text("HOS "+std::string(firmwareText),left,r.y+43,2,widgetPrimary,right);
                 if(banner3)label("HOS "+std::string(firmwareText)+"  /  AMS "+
                     std::string(atmosphereText),r.y+r.h-18);
             } else if(standard||dashboard||portrait) {
@@ -4986,36 +5001,36 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
                     (void)widgetMetricSurface(x,y,cellW,cellH);
-                    text(names[i],x+7,y+7,1,MUTED,x+cellW-5);
+                    text(names[i],x+7,y+7,1,widgetSecondary,x+cellW-5);
                     text(values[i],x+7,y+cellH/2-1,1,
-                         i<2?Color{255,255,255,255}:BLUE,x+cellW-5);
+                         i<2?Color{255,255,255,255}:widgetAccent,x+cellW-5);
                 }
             } else {
                 if(config.style==2) {
                     if(dataB) {
-                        text("CPU  "+std::string(cpuText),left,r.y+48,3,WHITE,right);
-                        text("GPU  "+std::string(gpuText),left,r.y+100,3,BLUE,right);
+                        text("CPU  "+std::string(cpuText),left,r.y+48,3,widgetPrimary,right);
+                        text("GPU  "+std::string(gpuText),left,r.y+100,3,widgetAccent,right);
                     }
                     if(dataA)text("SOC "+std::string(socText)+"   PCB "+std::string(pcbText),
-                        left,r.y+161,1,MUTED,right);
+                        left,r.y+161,1,widgetSecondary,right);
                 } else {
                     if(dataA) {
-                        text("SOC",left,r.y+48,1,MUTED,right);
-                        text(socText,left,r.y+66,3,WHITE,right);
-                        text("PCB  "+std::string(pcbText),left,r.y+111,1,MUTED,right);
+                        text("SOC",left,r.y+48,1,widgetSecondary,right);
+                        text(socText,left,r.y+66,3,widgetPrimary,right);
+                        text("PCB  "+std::string(pcbText),left,r.y+111,1,widgetSecondary,right);
                     }
                     if(dataB) {
-                        text("CPU  "+std::string(cpuText),left,r.y+151,2,BLUE,right);
-                        text("GPU  "+std::string(gpuText),left,r.y+184,2,BLUE,right);
+                        text("CPU  "+std::string(cpuText),left,r.y+151,2,widgetAccent,right);
+                        text("GPU  "+std::string(gpuText),left,r.y+184,2,widgetAccent,right);
                     }
                 }
-                if(!dataA&&!dataB)text("NATIVE LIBNX SERVICES",left,r.y+90,2,MUTED,right);
+                if(!dataA&&!dataB)text("NATIVE LIBNX SERVICES",left,r.y+90,2,widgetSecondary,right);
             }
         } else if(t.kind==Kind::Recent) {
             const auto& entries=recentGames;
             widgetHeader(desknx::ui::IconId::Recent,"RECENT GAMES",r.y+9);
             if(compact) {
-                if(entries.empty())text(languageRussian?"ПОКА НЕТ ИГР":"NO GAMES YET",left,r.y+50,1,WHITE,right);
+                if(entries.empty())text(languageRussian?"ПОКА НЕТ ИГР":"NO GAMES YET",left,r.y+50,1,widgetPrimary,right);
                 else {
                     recentGameLine(0,r.y+42,26);
                     label(std::to_string(entries.size())+
@@ -5023,7 +5038,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 }
             } else if(wide) {
                 if(entries.empty())text(languageRussian?"ЗАПУСТИТЕ ИГРУ":"LAUNCH A GAME TO START",
-                    left,r.y+48,1,MUTED,right);
+                    left,r.y+48,1,widgetSecondary,right);
                 else {
                     const int count=std::min<int>(
                         metrics.visibleItems(config.itemCount),
@@ -5037,12 +5052,12 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                         Tile game{Kind::Game,entry.title,entry.data,0,0,1,1,i};
                         if(dataB)drawTileIcon(game,x+std::max(0,(cellWidth-iconSize)/2),
                                               r.y+29,iconSize);
-                        text(entry.title,x+2,r.y+66,1,WHITE,x+cellWidth-2);
+                        text(entry.title,x+2,r.y+66,1,widgetPrimary,x+cellWidth-2);
                     }
                 }
             } else {
                 if(entries.empty())text(languageRussian?"НЕТ НЕДАВНИХ ИГР":"NO RECENT GAMES",
-                    left,bodyTop+12,1,WHITE,right);
+                    left,bodyTop+12,1,widgetPrimary,right);
                 else {
                     const int count=std::min<int>(
                         metrics.visibleItems(config.itemCount),
@@ -5062,7 +5077,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                         const int iconSize=std::min(30,std::max(20,cellH-18));
                         if(dataB)drawTileIcon(game,x+6,y+6,iconSize);
                         text(entry.title,x+(dataB?iconSize+12:7),y+cellH/2-3,
-                             1,WHITE,x+cellW-5);
+                             1,widgetPrimary,x+cellW-5);
                     }
                 }
                 label(languageRussian?"ИСТОРИЯ ЗАПУСКОВ":"LOCAL PLAY HISTORY",r.y+r.h-18);
@@ -5085,50 +5100,50 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 storageStatsAvailable&&!storageStatsFresh
                     ?"SD STORAGE / STALE":"SD STORAGE",r.y+9);
             if(config.style==1&&storageStatsAvailable&&!compact) {
-                text(std::to_string(percent)+"%",left,r.y+34,4,WHITE,right);
-                if(dataA)text(freeSpaceText()+" FREE",left,r.y+(wide?78:92),1,MUTED,right);
-                else text(usedText,left,r.y+(wide?78:92),1,MUTED,right);
+                text(std::to_string(percent)+"%",left,r.y+34,4,widgetPrimary,right);
+                if(dataA)text(freeSpaceText()+" FREE",left,r.y+(wide?78:92),1,widgetSecondary,right);
+                else text(usedText,left,r.y+(wide?78:92),1,widgetSecondary,right);
                 if(dataB)progress(r.y+(wide?100:122),percent);
             } else if(compact) {
-                text(mainValue,left,r.y+39,2,WHITE,right);
+                text(mainValue,left,r.y+39,2,widgetPrimary,right);
                 if(dataB)progress(r.y+82,percent);
             } else if(wide) {
-                text(mainValue,left,r.y+34,banner2?2:3,WHITE,right-100);
+                text(mainValue,left,r.y+34,banner2?2:3,widgetPrimary,right-100);
                 if(dataB&&percent>=0)text(std::to_string(percent)+
-                    (dataA?"% FREE":"% USED"),right-88,r.y+49,1,MUTED,right);
+                    (dataA?"% FREE":"% USED"),right-88,r.y+49,1,widgetSecondary,right);
                 if(dataB)progress(r.y+83,percent);
                 else if(dataA)label(totalText,r.y+83);
                 if(banner3)label(std::string(usedText)+"  /  "+totalText,r.y+108);
             } else if(dashboard) {
                 if(storageStatsAvailable) {
-                    text(freeSpaceText()+" FREE",left,r.y+42,4,WHITE,right);
+                    text(freeSpaceText()+" FREE",left,r.y+42,4,widgetPrimary,right);
                     if(dataB)progress(r.y+112,percent);
                     const int half=std::max(1,(right-left-8)/2);
                     (void)widgetMetricSurface(left,r.y+146,half,58);
                     (void)widgetMetricSurface(left+half+8,r.y+146,half,58);
-                    text("USED",left+8,r.y+154,1,MUTED,left+half-4);
-                    text(usedText,left+8,r.y+179,1,WHITE,left+half-4);
-                    text("TOTAL",left+half+16,r.y+154,1,MUTED,right);
-                    text(totalText,left+half+16,r.y+179,1,WHITE,right);
-                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,RED,right);
+                    text("USED",left+8,r.y+154,1,widgetSecondary,left+half-4);
+                    text(usedText,left+8,r.y+179,1,widgetPrimary,left+half-4);
+                    text("TOTAL",left+half+16,r.y+154,1,widgetSecondary,right);
+                    text(totalText,left+half+16,r.y+179,1,widgetPrimary,right);
+                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,widgetDanger,right);
             } else if(portrait) {
                 if(storageStatsAvailable) {
-                    text(freeSpaceText(),left,r.y+48,5,WHITE,right);
+                    text(freeSpaceText(),left,r.y+48,5,widgetPrimary,right);
                     label(languageRussian?"СВОБОДНО":"FREE",r.y+112);
                     if(dataB)progress(r.y+148,percent);
-                    text(usedText,left,r.y+183,2,BLUE,right);
-                    text(totalText,left,r.y+222,2,MUTED,right);
-                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,RED,right);
+                    text(usedText,left,r.y+183,2,widgetAccent,right);
+                    text(totalText,left,r.y+222,2,widgetSecondary,right);
+                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,widgetDanger,right);
             } else {
                 if(storageStatsAvailable) {
-                    text(mainValue,left,r.y+50,4,WHITE,right);
-                    if(dataA)text(totalText,left,r.y+112,2,MUTED,right);
+                    text(mainValue,left,r.y+50,4,widgetPrimary,right);
+                    if(dataA)text(totalText,left,r.y+112,2,widgetSecondary,right);
                     if(dataB) {
                         progress(r.y+157,percent);
                         text(std::to_string(percent)+(dataA?"% FREE":"% USED"),
-                             left,r.y+184,1,BLUE,right);
+                             left,r.y+184,1,widgetAccent,right);
                     }
-                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,RED,right);
+                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,widgetDanger,right);
             }
             if(storageStatsAvailable&&!storageStatsFresh)
                 label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"DATA MAY BE OUT OF DATE",
@@ -5152,9 +5167,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 label(languageRussian?"СЕГОДНЯ":"TODAY",r.y+13);
                 const bool compactCalendar=wide||compact;
                 text(std::to_string(current.tm_mday),left,r.y+(compactCalendar?22:30),
-                     compactCalendar?4:5,WHITE,right);
+                     compactCalendar?4:5,widgetPrimary,right);
                 text(std::string(monthName)+"  "+std::to_string(current.tm_year+1900),
-                     left,r.y+(compactCalendar?68:100),compactCalendar?1:2,BLUE,right);
+                     left,r.y+(compactCalendar?68:100),compactCalendar?1:2,widgetAccent,right);
                 if(dataA&&!compact)label(weekday,r.y+(wide?94:142));
                 if(dataB&&!compact)label(clockText(),r.y+(wide?104:169));
                 const std::string note=currentCalendarNote();
@@ -5165,29 +5180,29 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             } else if(config.style==2) {
                 label(languageRussian?"ПЛАН НА СЕГОДНЯ":"TODAY / AGENDA",r.y+14);
                 const bool compactCalendar=wide||compact;
-                text(weekday,left,r.y+(compactCalendar?34:40),compactCalendar?1:2,BLUE,right);
+                text(weekday,left,r.y+(compactCalendar?34:40),compactCalendar?1:2,widgetAccent,right);
                 text(std::to_string(current.tm_mday)+" "+monthName,left,
-                    r.y+(compactCalendar?58:68),compactCalendar?1:2,WHITE,right);
+                    r.y+(compactCalendar?58:68),compactCalendar?1:2,widgetPrimary,right);
                 if(dataA)text(std::to_string(current.tm_year+1900),left,
-                    r.y+(compactCalendar?82:122),1,MUTED,right);
+                    r.y+(compactCalendar?82:122),1,widgetSecondary,right);
                 if(dataB)text(clockText(),left,r.y+(compactCalendar?96:158),
-                    compactCalendar?1:2,WHITE,right);
+                    compactCalendar?1:2,widgetPrimary,right);
             } else if(compact) {
-                textCentered(std::to_string(current.tm_mday),center,r.y+18,5,WHITE,left,right);
-                textCentered(monthName,center,r.y+78,1,BLUE,left,right);
+                textCentered(std::to_string(current.tm_mday),center,r.y+18,5,widgetPrimary,left,right);
+                textCentered(monthName,center,r.y+78,1,widgetAccent,left,right);
             } else if(banner3) {
                 label(languageRussian?"СЕГОДНЯ":"TODAY",r.y+13);
-                text(std::to_string(current.tm_mday),left,r.y+33,5,WHITE,left+86);
+                text(std::to_string(current.tm_mday),left,r.y+33,5,widgetPrimary,left+86);
                 text(std::string(monthName)+" "+std::to_string(current.tm_year+1900),
-                     left+92,r.y+53,2,BLUE,left+innerWidth*2/3);
-                text(weekday,left+innerWidth*2/3,r.y+41,2,WHITE,right);
-                if(dataB)text(clockText(),left+innerWidth*2/3,r.y+80,1,MUTED,right);
+                     left+92,r.y+53,2,widgetAccent,left+innerWidth*2/3);
+                text(weekday,left+innerWidth*2/3,r.y+41,2,widgetPrimary,right);
+                if(dataB)text(clockText(),left+innerWidth*2/3,r.y+80,1,widgetSecondary,right);
                 else drawSystemIcon(desknx::ui::IconId::Calendar,right-32,r.y+78,24,accent);
             } else if(banner2) {
                 label(languageRussian?"СЕГОДНЯ":"TODAY",r.y+13);
                 text(std::to_string(current.tm_mday)+" "+monthName+" "+std::to_string(current.tm_year+1900),
-                     left,r.y+42,3,WHITE,right);
-                if(dataB)text(weekday,left,r.y+83,1,BLUE,right);
+                     left,r.y+42,3,widgetPrimary,right);
+                if(dataB)text(weekday,left,r.y+83,1,widgetAccent,right);
                 drawSystemIcon(desknx::ui::IconId::Calendar,right-34,r.y+38,26,accent);
             } else {
                 std::tm first=current;
@@ -5200,13 +5215,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 const int startColumn=(first.tm_wday+6)%7;
                 label(monthName,metrics.headerY);
                 text(std::to_string(current.tm_year+1900),right-42,
-                     metrics.headerY,1,MUTED,right);
+                     metrics.headerY,1,widgetSecondary,right);
                 const int cellW=std::max(1,(right-left)/7);
                 const int gridY=metrics.bodyTop;
                 const int cellH=std::max(19,std::min(28,(r.h-(gridY-r.y)-40)/6));
                 for(int col=0;col<7;++col)
                     text(languageRussian?ruWeek[col]:enWeek[col],
-                         left+col*cellW+2,gridY,1,BLUE,right);
+                         left+col*cellW+2,gridY,1,widgetAccent,right);
                 for(int day=1;day<=daysInMonth;++day) {
                     const int index=startColumn+day-1;
                     const int col=index%7,row=index/7;
@@ -5216,7 +5231,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                         roundRect(dx,safeY-2,std::max(14,cellW-3),18,5,
                                   Color{42,91,145,255});
                     text(std::to_string(day),dx+3,safeY+2,1,
-                         day==current.tm_mday?Color{255,255,255,255}:MUTED,right);
+                         day==current.tm_mday?Color{255,255,255,255}:widgetSecondary,right);
                 }
                 text(languageRussian?"ТЕКУЩАЯ ДАТА":"CURRENT DATE",
                      left,metrics.clampY(bottom-12,8),1,accent,right);
@@ -5234,11 +5249,11 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 text(favoritesWidget
                     ?(languageRussian?"НЕТ ИЗБРАННЫХ ИГР":"NO FAVORITES SAVED")
                     :(languageRussian?"НЕТ УСТАНОВЛЕННЫХ ИГР":"NO INSTALLED GAMES"),
-                     left,bodyTop+8,1,MUTED,right);
+                     left,bodyTop+8,1,widgetSecondary,right);
             } else if(compact) {
                 const Tile& game=games.front();
                 if(showCover)drawTileIcon(game,left,bodyTop+2,27);
-                text(game.title,left+(showCover?34:0),bodyTop+10,1,WHITE,right);
+                text(game.title,left+(showCover?34:0),bodyTop+10,1,widgetPrimary,right);
                 if(favoritesWidget&&dataB)
                     label(std::to_string(favoriteTitleIds.size())+
                         (languageRussian?" ИЗБРАНО":" SAVED"),r.y+r.h-18);
@@ -5254,7 +5269,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const Tile& game=games[static_cast<std::size_t>(i)];
                     if(showCover)drawTileIcon(game,
                         x+std::max(0,(cellW-iconSize)/2),r.y+28,iconSize);
-                    text(game.title,x+2,r.y+68,1,WHITE,x+cellW-2);
+                    text(game.title,x+2,r.y+68,1,widgetPrimary,x+cellW-2);
                 }
             } else {
                 const int count=std::min<int>(
@@ -5274,7 +5289,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int iconSize=std::min(30,std::max(18,cellH-14));
                     if(showCover)drawTileIcon(game,x+6,y+6,iconSize);
                     const int textX=x+(showCover?iconSize+12:7);
-                    text(game.title,textX,y+cellH/2-3,1,WHITE,x+cellW-5);
+                    text(game.title,textX,y+cellH/2-3,1,widgetPrimary,x+cellW-5);
                 }
             }
             if(!wide&&favoritesWidget&&dataB)
@@ -5293,7 +5308,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             widgetHeader(desknx::ui::IconId::Gamepad,
                 languageRussian?"КОНТРОЛЛЕРЫ":"CONTROLLERS",r.y+9);
             const char* statusLabel="UNKNOWN";
-            Color statusColor=MUTED;
+            Color statusColor=widgetSecondary;
             switch(view.state) {
                 case desknx::widgets::controllers::State::Loading:
                     statusLabel=languageRussian?"ЗАГРУЗКА":"LOADING";
@@ -5309,14 +5324,14 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     break;
                 case desknx::widgets::controllers::State::Handheld:
                     statusLabel=languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD";
-                    statusColor=GREEN;
+                    statusColor=widgetSuccess;
                     break;
                 case desknx::widgets::controllers::State::Empty:
                     statusLabel=languageRussian?"НЕТ КОНТРОЛЛЕРОВ":"NO CONTROLLERS";
                     break;
                 case desknx::widgets::controllers::State::Ready:
                     statusLabel=languageRussian?"ПОДКЛЮЧЕНО":"CONNECTED";
-                    statusColor=GREEN;
+                    statusColor=widgetSuccess;
                     break;
             }
             const auto visibleCount=static_cast<int>(std::min<std::size_t>(
@@ -5393,7 +5408,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     details+=controllerDescription(i);
                 }
                 if(details.empty())details=handheldText;
-                text(details,left,r.y+72,1,MUTED,right);
+                text(details,left,r.y+72,1,widgetSecondary,right);
                 if(banner3&&view.state==desknx::widgets::controllers::State::Stale)
                     label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
             } else {
@@ -5406,7 +5421,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 int count=0;
                 if(dataB) {
                     cells[count++]={languageRussian?"РЕЖИМ":"MODE",handheldText,
-                        view.handheldControls?BLUE:MUTED};
+                        view.handheldControls?widgetAccent:widgetSecondary};
                 }
                 const int maxCells=std::max(1,std::min(6,
                     metrics.visibleItems(config.itemCount)));
@@ -5416,7 +5431,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     cells[count++]={item.player==0
                         ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
                         :(languageRussian?"ИГРОК":"PLAYER"),
-                        controllerDescription(i),GREEN};
+                        controllerDescription(i),widgetSuccess};
                 }
                 if(count==0) {
                     cells[count++]={languageRussian?"СОСТОЯНИЕ":"STATUS",
@@ -5433,7 +5448,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
                     (void)widgetMetricSurface(x,y,cellW,cellH);
-                    text(cells[i].name,x+7,y+6,1,MUTED,x+cellW-5);
+                    text(cells[i].name,x+7,y+6,1,widgetSecondary,x+cellW-5);
                     text(cells[i].value,x+7,y+cellH/2-1,1,cells[i].color,x+cellW-5);
                 }
                 if(view.state==desknx::widgets::controllers::State::Stale)
@@ -5464,7 +5479,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const auto view=desknx::widgets::network::evaluate(source,networkNow);
 
             std::string statusLong,statusShort;
-            Color statusColor=MUTED;
+            Color statusColor=widgetSecondary;
             switch(view.state) {
                 case desknx::widgets::network::State::Loading:
                     statusLong=languageRussian?"ПОЛУЧЕНИЕ ДАННЫХ":"CHECKING NETWORK";
@@ -5486,7 +5501,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 case desknx::widgets::network::State::AirplaneMode:
                     statusLong=languageRussian?"АВИАРЕЖИМ ВКЛЮЧЁН":"AIRPLANE MODE";
                     statusShort="AIRPLANE";
-                    statusColor=BLUE;
+                    statusColor=widgetAccent;
                     break;
                 case desknx::widgets::network::State::Checking:
                     statusLong=languageRussian?"ПРОВЕРКА СОЕДИНЕНИЯ":"CHECKING CONNECTION";
@@ -5496,12 +5511,12 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 case desknx::widgets::network::State::Connected:
                     statusLong=languageRussian?"ИНТЕРНЕТ ПОДКЛЮЧЁН":"INTERNET CONNECTED";
                     statusShort="ONLINE";
-                    statusColor=GREEN;
+                    statusColor=widgetSuccess;
                     break;
                 case desknx::widgets::network::State::NoInternet:
                     statusLong=languageRussian?"НЕТ ДОСТУПА К ИНТЕРНЕТУ":"NO INTERNET ACCESS";
                     statusShort="OFFLINE";
-                    statusColor=RED;
+                    statusColor=widgetDanger;
                     break;
             }
             const std::string linkValue=!view.linkTypeAvailable
@@ -5537,7 +5552,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     detail+=std::string("  /  ")+(view.airplaneAvailable
                         ?(view.airplaneMode?"AIRPLANE ON":"AIRPLANE OFF")
                         :"AIRPLANE N/A");
-                text(detail,left,r.y+72,1,MUTED,right);
+                text(detail,left,r.y+72,1,widgetSecondary,right);
                 if(!banner3&&view.state==desknx::widgets::network::State::Stale)
                     label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
             } else {
@@ -5548,15 +5563,15 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 };
                 const NetworkCell cells[]={
                     {languageRussian?"ИНТЕРНЕТ":"INTERNET",statusShort,statusColor},
-                    {languageRussian?"ТИП СЕТИ":"LINK TYPE",linkValue,MUTED},
+                    {languageRussian?"ТИП СЕТИ":"LINK TYPE",linkValue,widgetSecondary},
                     {"WI-FI",wifiValue,view.wifiAvailable
-                        ?(view.wifiEnabled?GREEN:Color{185,157,122,255}):MUTED},
+                        ?(view.wifiEnabled?widgetSuccess:Color{185,157,122,255}):widgetSecondary},
                     {languageRussian?"СИГНАЛ":"SIGNAL",dataA?signalValue:"HIDDEN",
-                        view.signalAvailable?BLUE:MUTED},
+                        view.signalAvailable?widgetAccent:widgetSecondary},
                     {languageRussian?"АВИАРЕЖИМ":"AIRPLANE",dataB?airplaneValue:"HIDDEN",
                         view.airplaneAvailable
-                            ?(view.airplaneMode?BLUE:GREEN):MUTED},
-                    {languageRussian?"ОБНОВЛЕНО":"UPDATED",ageValue,MUTED}
+                            ?(view.airplaneMode?widgetAccent:widgetSuccess):widgetSecondary},
+                    {languageRussian?"ОБНОВЛЕНО":"UPDATED",ageValue,widgetSecondary}
                 };
                 const int count=metrics.visibleItems(config.itemCount);
                 const int columns=metrics.gridColumns;
@@ -5570,7 +5585,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int y=bodyTop+row*(cellH+gap);
                     const auto& cell=cells[i];
                     (void)widgetMetricSurface(x,y,cellW,cellH);
-                    text(cell.name,x+7,y+6,1,MUTED,x+cellW-5);
+                    text(cell.name,x+7,y+6,1,widgetSecondary,x+cellW-5);
                     text(cell.value,x+7,y+cellH/2-1,1,cell.color,x+cellW-5);
                 }
             }
@@ -5603,7 +5618,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 bool active;
             };
             const QuickCell cells[]={
-                {languageRussian?"ЗВУК":"SOUND",quickSoundAvailable?(quickSoundMuted?(languageRussian?"ВЫКЛ.":"MUTED"):(languageRussian?"ВКЛ.":"ON")):(languageRussian?"Н/Д":"N/A"),
+                {languageRussian?"ЗВУК":"SOUND",quickSoundAvailable?(quickSoundMuted?(languageRussian?"ВЫКЛ.":"widgetSecondary"):(languageRussian?"ВКЛ.":"ON")):(languageRussian?"Н/Д":"N/A"),
                     quickSoundAvailable,quickSoundAvailable&&!quickSoundMuted},
                 {languageRussian?"АВИАРЕЖИМ":"AIRPLANE",quickAirplaneAvailable?(quickAirplaneMode?(languageRussian?"ВКЛ.":"ON"):(languageRussian?"ВЫКЛ.":"OFF")):(languageRussian?"Н/Д":"N/A"),
                     quickAirplaneAvailable,quickAirplaneMode},
@@ -5622,10 +5637,10 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 for(int i=0;i<2;++i) {
                     const QuickCell& cell=cells[i==0?2:0]; // Wi-Fi first, then sound
                     const int y=bodyTop+5+i*29;
-                    const Color stateColor=!cell.available?MUTED:
-                        (cell.active?GREEN:Color{185,157,122,255});
+                    const Color stateColor=!cell.available?widgetSecondary:
+                        (cell.active?widgetSuccess:Color{185,157,122,255});
                     (void)widgetMetricSurface(left,y,std::max(1,innerWidth),23,cell.available&&cell.active);
-                    text(cell.name,left+7,y+7,1,MUTED,right);
+                    text(cell.name,left+7,y+7,1,widgetSecondary,right);
                     text(cell.value,right-55,y+7,1,stateColor,right);
                 }
             } else {
@@ -5641,11 +5656,11 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int col=i%columns,row=i/columns;
                     const int x=left+col*(cellW+gap),y=bodyTop+row*(cellH+gap);
                     const QuickCell& cell=cells[i];
-                    const Color stateColor=!cell.available?MUTED:
-                        (cell.active?GREEN:Color{185,157,122,255});
+                    const Color stateColor=!cell.available?widgetSecondary:
+                        (cell.active?widgetSuccess:Color{185,157,122,255});
                     (void)widgetMetricSurface(x,y,cellW,cellH,cell.available&&cell.active);
                     roundRect(x+7,y+7,4,std::max(10,cellH-14),2,stateColor);
-                    text(cell.name,x+15,y+5,1,MUTED,x+cellW-5);
+                    text(cell.name,x+15,y+5,1,widgetSecondary,x+cellW-5);
                     text(cell.value,x+15,y+cellH/2,1,stateColor,x+cellW-5);
                 }
             }
