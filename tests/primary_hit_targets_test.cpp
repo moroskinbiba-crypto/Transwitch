@@ -34,6 +34,11 @@ int main() {
     // selected item and mode make the control visible.
     assert(LibraryDetailLayout::addButton.inside(LibraryDetailLayout::addTarget));
     assert(LibraryDetailLayout::addTarget.height>=44);
+    assert(LibraryDetailLayout::artworkPreview.inside(LibraryDetailLayout::panel));
+    assert(LibraryDetailLayout::addTarget.inside(LibraryDetailLayout::panel));
+    assert(LibraryDetailLayout::favoriteTarget.inside(LibraryDetailLayout::panel));
+    assert(LibraryDetailLayout::renameTarget.inside(LibraryDetailLayout::panel));
+    assert(LibraryDetailLayout::coverTarget.inside(LibraryDetailLayout::panel));
     assert(LibraryDetailLayout::favoriteButton.inside(LibraryDetailLayout::favoriteTarget));
     assert(LibraryDetailLayout::editModeButton.inside(LibraryDetailLayout::editModeTarget));
     assert(LibraryDetailLayout::renameButton.inside(LibraryDetailLayout::renameTarget));
