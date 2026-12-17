@@ -86,7 +86,12 @@
 namespace {
 using namespace desknx::model;
 constexpr int SW = 1280, SH = 720, COLS = Columns, ROWS = Rows;
-constexpr int CW = 154, CH = 112, GX = 14, GY = 14, LEFT = 141, TOP = 150;
+constexpr int CW = desknx::ui::HomeWorkspaceGridLayout::CellWidth;
+constexpr int CH = desknx::ui::HomeWorkspaceGridLayout::CellHeight;
+constexpr int GX = desknx::ui::HomeWorkspaceGridLayout::GapX;
+constexpr int GY = desknx::ui::HomeWorkspaceGridLayout::GapY;
+constexpr int LEFT = desknx::ui::HomeWorkspaceGridLayout::Left;
+constexpr int TOP = desknx::ui::HomeWorkspaceGridLayout::Top;
 constexpr int VisibleDeskTabs=desknx::ui::WorkspaceDockLayout::VisibleTabCount;
 constexpr int MAX_ITEMS = MaxItems, MAX_DESKS = MaxDesks;
 // NsApplicationView flag bits follow SLaunch's documented mapping.
@@ -4296,7 +4301,8 @@ std::string initials(const std::string& name) {
     return out.empty()?"APP":out;
 }
 SDL_Rect tileRect(const Tile&t) {
-    return SDL_Rect{LEFT+t.x*(CW+GX),TOP+t.y*(CH+GY),t.w*CW+(t.w-1)*GX,t.h*CH+(t.h-1)*GY};
+    const auto bounds=desknx::ui::HomeWorkspaceGridLayout::tile(t.x,t.y,t.w,t.h);
+    return SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height};
 }
 
 void drawSystemIcon(desknx::ui::IconId icon,int x,int y,int size,Color c) {
@@ -11083,7 +11089,7 @@ void touchInput(const SDL_Event&e) {
                 case desknx::ui::WorkspaceDockAction::None:return;
             }
         }
-        if(y>=TOP&&y<TOP+ROWS*(CH+GY)) {
+        if(y>=TOP&&y<desknx::ui::HomeWorkspaceGridLayout::Bottom()) {
             const int oldX=selectedX,oldY=selectedY;
             if(!touchSelect(x,y))return;
             Workspace& d=desks[static_cast<size_t>(deskIndex)];
