@@ -1,0 +1,65 @@
+# SWIDESKNX-inspired frontend port
+
+**Reference repository:** https://github.com/truegromle-boop/SWIDESKNX  
+**Reference snapshot inspected:** `0297427e66379e1fdd61bd37dcae794b62006676`  
+**Transwitch base:** `588dff060dfc3c98751690c3a488adba4b086ddc`
+
+## Porting decision
+
+SWIDESKNX is a separate application frontend: its screens are rendered through its own `Canvas`/software-renderer and `App` model. Transwitch uses SDL2, Horizon services, an existing native library/backend, and shared `VisualEngine`, `UiComponents`, `TileRenderer`, `SurfaceManager`, and `ModalLayer` contracts.
+
+The port therefore transfers the visual composition and interaction patterns, not the second application's platform/model/rendering stack. Screen presentation is reimplemented against Transwitch's existing SDL2 components. No browser, web runtime, parallel renderer, or second input owner is introduced. The inspected SWIDESKNX repository did not expose a root `LICENSE` file, so this branch does not copy its source files verbatim.
+
+## Non-negotiable compatibility
+
+- Only the existing Transwitch themes remain registered: Windows 98 (ID/index 0) and SOCOMA (ID/index 1).
+- Preserve the 1280×720 logical surface, 6×3 workspace model, up to 12 desktops, supported tile spans, saved layout format, and real catalogue data.
+- Keep games, homebrew NROs, and widgets as separate object types. Widgets never enter game/NRO launch routing.
+- Keep controller focus, touch hit-testing, drag/drop, and visible hit targets on one shared geometry contract.
+- All SDL texture creation/upload and rendering remain on the renderer thread. No filesystem, network, Horizon service, or image decode work is added to draw traversal.
+- Keep truthful unavailable/stale/error states. Do not synthesize battery, network, storage, user, or playtime data.
+
+## Visual mapping
+
+| SWIDESKNX presentation | Transwitch implementation |
+|---|---|
+| Desktop composition, cover-first cards, desktop tabs | `drawScreen()`, `drawTile()`, `TileRenderer`, `HomeWorkspaceGridLayout`, `WorkspaceDockLayout` |
+| Library grid, filters, details, artwork selection | Existing Library surface, catalogue snapshot, `LibraryCardGridLayout`, `TileRenderer`, SteamGridDB cache |
+| Tools launcher and quick actions | Existing `ToolsMenuLayout`, `SurfaceManager`, Quick Settings snapshot and command handlers |
+| Settings categories and controls | Existing Settings category/layout contracts and theme chrome roles |
+| Dialogs, pickers, focus/transition feedback | Existing `ModalLayer`, `SurfaceManager`, `MotionController`, semantic theme components |
+| Wallpaper and glass treatment | Existing workspace background cache and SOCOMA `UiComponents::materialSurface`; Windows 98 remains classic opaque/bevelled |
+
+## Phase 1 — Home grid and cover hierarchy
+
+The previous home cells were 154×112 with 14 px gaps, starting at (141,150). This left the artwork and widgets visually undersized.
+
+The new shared geometry is:
+
+- origin: (65,134);
+- cell: 180×128;
+- horizontal gap: 14 px; vertical gap: 12 px;
+- 6 columns × 3 rows;
+- right edge: 1215; bottom edge: 542;
+- footer starts at y=548, leaving 6 px clear space;
+- dock and all footer/dock hit targets remain unchanged.
+
+The workspace title strip ends above the first row. Tile rectangles, dotted edit cells, tap selection, and drag-to-cell conversion all use these same constants. Existing spans (1×1, 2×1, 3×1, 2×2, 3×2, 2×3) retain their model semantics. SOCOMA's cell outlines are softened so the grid is an alignment guide rather than a cage around the artwork; Windows 98 keeps its classic desktop treatment.
+
+Regression coverage checks the 6×3 bounds, multi-cell spans, invalid spans, viewport right edge, footer separation, and per-cell geometry. Theme tests pin the different grid treatments for Windows 98 and SOCOMA.
+
+## Remaining screen migration
+
+This first slice is not the complete frontend port. The remaining work is sequenced to avoid a broad rewrite of the 11k-line UI translation unit:
+
+1. Finish Home composition: card title/metadata hierarchy, widget content at every supported size, empty desktop, focus/pressed/disabled states, wallpaper and dock balance.
+2. Finish Library composition: cover grid, readable detail panel, clear selected/filtered states, and no placeholder copy when catalogue data is unavailable.
+3. Finish Tools and Settings: clear information hierarchy, consistent iconography, semantic controls, and no duplicate navigation destinations.
+4. Finish Quick Settings, diagnostics, pickers, and modal surfaces in both theme grammars.
+5. Apply time-based motion only where it improves focus/context; honor reduced-motion and low-performance modes.
+6. Capture and review the 1280×720 matrix: Windows 98/SOCOMA × Russian/English, plus focus, disabled, empty, long-title, widget-size, and modal states.
+7. Verify controller/touch parity and build the standalone NRO/HOME targets. Physical Switch acceptance remains a separate requirement.
+
+## Acceptance rule
+
+A screen is not complete because it compiles or because a theme role exists. It is complete only when its visual states are reviewed at 1280×720, its real data and actions remain correct, its controller/touch paths are preserved, and both theme variants pass the applicable tests.
