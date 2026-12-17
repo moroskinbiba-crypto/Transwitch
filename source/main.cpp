@@ -4607,6 +4607,48 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
         text(languageRussian?"ВОЗВРАТ":"RESUME",badgeX+8,viewport.y+16,1,
              Color{255,220,158,255},badgeX+badgeW-5);
     }
+    // SWIDESKNX-inspired identity markers: Homebrew is explicit at a glance,
+    // while saved games carry a small favourite marker on the opposite corner.
+    // These are display-only overlays; launch and input ownership are untouched.
+    using BadgeLayout=desknx::ui::HomeTileBadgeLayout;
+    if(tile.kind==Kind::Nro) {
+        const auto badge=BadgeLayout::homebrewBadge;
+        const auto badgeChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+        const SDL_Rect badgeBounds{viewport.x+badge.x,viewport.y+badge.y,
+                                   badge.width,badge.height};
+        if(!gUiComponents.chromeSurface(badgeBounds,badgeChrome,surfaceOpacity))
+            (void)gTileRenderer.badgeSurface(
+                badgeBounds,SDL_Color{badgeChrome.fill.r,badgeChrome.fill.g,
+                                      badgeChrome.fill.b,badgeChrome.fill.a},
+                SDL_Color{badgeChrome.edge.r,badgeChrome.edge.g,
+                          badgeChrome.edge.b,badgeChrome.edge.a},
+                badgeChrome.radius);
+        text("HOMEBREW",badgeBounds.x+8,badgeBounds.y+7,1,
+             Color{badgeChrome.primaryText.r,badgeChrome.primaryText.g,
+                   badgeChrome.primaryText.b,badgeChrome.primaryText.a},
+             badgeBounds.x+badgeBounds.w-5);
+    } else if(tile.kind==Kind::Game&&isFavoriteTitleId(tile.data)) {
+        const bool suspended=isBackendSuspendedTile(tile);
+        const auto badge=suspended
+            ?BadgeLayout::favoriteBadgeLeading()
+            :BadgeLayout::favoriteBadge(viewport.w);
+        if(badge.width>0) {
+            const auto badgeChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuIconBadge,0,false);
+            const SDL_Rect badgeBounds{viewport.x+badge.x,viewport.y+badge.y,
+                                       badge.width,badge.height};
+            if(!gUiComponents.chromeSurface(badgeBounds,badgeChrome,surfaceOpacity))
+                (void)gTileRenderer.badgeSurface(
+                    badgeBounds,SDL_Color{badgeChrome.fill.r,badgeChrome.fill.g,
+                                          badgeChrome.fill.b,badgeChrome.fill.a},
+                    SDL_Color{badgeChrome.edge.r,badgeChrome.edge.g,
+                              badgeChrome.edge.b,badgeChrome.edge.a},
+                    badgeChrome.radius);
+            drawSystemIcon(desknx::ui::IconId::StarFilled,
+                badgeBounds.x+6,badgeBounds.y+6,16,Color{255,207,112,255});
+        }
+    }
 }
 void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
     SDL_Rect r=tileRect(t);
