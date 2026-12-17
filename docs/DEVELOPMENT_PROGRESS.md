@@ -94,17 +94,22 @@
 | `main` | `588dff060dfc3c98751690c3a488adba4b086ddc` |
 | PR #108 | merged 2026-12-17 07:06:56 UTC; merge commit `d72bbcf1e936b764618107332aebed5f4594996a` |
 | PR #109 | merged 2026-12-17 07:13:48 UTC; current main HEAD `588dff060dfc3c98751690c3a488adba4b086ddc` |
-| PR #110 | open, draft; `frontend/swidesknx-visual-port-20261217` → `main`; latest reviewed implementation checkpoint `f354320ce9270b09d94684fa604b3f3f1a8eaccf` |
+| PR #110 | open, draft; `frontend/swidesknx-visual-port-20261217` → `main`; current branch HEAD `1c7807ec037defd04da91d6d94be80f7ef3b80ad`; latest functional source checkpoint `593a7f48d54cb0de8b3d6cb2ab13249dc1c22a00` |
 
 На exact main HEAD `588dff06...` завершились SUCCESS:
 - Build DeskNX: run `49998817807` (#1655);
 - Build native Nintendo Switch NRO: run `49998817847` (#841);
 - Build experimental DeskNX HOME backend: run `49998817776` (#2528).
 
-На точном implementation checkpoint `f354320ce9270b09d94684fa604b3f3f1a8eaccf` запущены:
-- push: DeskNX `50025117935`, native NRO `50025117944`, experimental HOME `50025118021`;
-- pull_request: DeskNX `50025120676`, native NRO `50025120728`, experimental HOME `50025120756`.
-На момент проверки все шесть run были in_progress либо queued. Они относятся только к SHA `f354320...`; ни один пока не отмечается SUCCESS. Journal commit ниже создаст новый exact head и потребует повторных проверок.
+Последний functional code checkpoint PR #110: `593a7f48d54cb0de8b3d6cb2ab13249dc1c22a00`.
+- PR native NRO `50110168512` — **SUCCESS**; push native NRO `50110154725` — **SUCCESS**.
+- Build DeskNX PR `50110168586` and push `50110154771` — still in progress at the time of this log update.
+- Experimental HOME runs `50110168706` and `50110154664` were cancelled as newer commits superseded them; cancellation is not a pass or code failure.
+
+Current branch HEAD after documentation-only commits: `1c7807ec037defd04da91d6d94be80f7ef3b80ad`. Exact-head workflows:
+- push: DeskNX `50110255994` in_progress; native NRO `50110256089` **SUCCESS**; experimental HOME `50110256197` in_progress;
+- pull_request: DeskNX `50110268897` in_progress; native NRO `50110269101` **SUCCESS**; experimental HOME `50110269156` in_progress.
+No results from earlier SHAs are transferred to this HEAD. Physical Switch acceptance is still open.
 
 PR #108/#109 подтверждены GitHub как merged. В main ровно две зарегистрированные темы: Windows 98 (ID/index 0) и SOCOMA (ID/index 1). Пять идентификаторов ocean/aurora/graphite/nebula/ember не являются темами Transwitch и не должны возвращаться в ThemeRegistry.
 
@@ -495,9 +500,10 @@ Host test `generation_safe_replace_test.cpp` проверяет:
 - Исследован SWIDESKNX snapshot `0297427e...`. Он использует отдельный software Canvas/App слой; Transwitch остаётся на SDL2/Horizon и существующих native visual components. Переносится visual direction и screen composition, а не второй renderer/backend.
 - Home: увеличены клетки с 154×112 до 180×128; единый `HomeWorkspaceGridLayout` теперь владеет tile paint, touch и drag mapping; desktop touch band заканчивается до footer; SOCOMA grid guides стали фоновыми.
 - Library: модалка расширена до 1150×570; 3×3 artwork cards увеличены до 230×132 и разведены по единому `LibraryCardGridLayout`; справа выделена detail panel 375×438 с крупным full-cover preview для Game/Homebrew и системной иконкой для widgets. Рендер и touch используют одни geometry contracts; все 44 px action hit targets находятся внутри панели.
-- Regression assertions добавлены в `visual_geometry_test`, `theme_modules_test`, `library_widget_touch_geometry_test` и `primary_hit_targets_test`. Detail preview перемещён выше заголовка; Favorite/Rename/Cover targets проверяются как непересекающиеся; Add row не пересекается с actions row.
-- Home follow-up: NRO cards now show a theme-owned HOMEBREW chip; installed game cards in the existing Favorites store show a star; suspended/resume games place the star on the opposite corner. Badge geometry is pure/shared and tested; no extra input target or storage read was added.
-- На implementation checkpoint `f354320...` шесть exact-head Actions выполнялись/стояли в очереди; точный результат финального journal head будет проверен отдельно.
+- Regression assertions добавлены в `visual_geometry_test`, `theme_modules_test`, `library_widget_touch_geometry_test` и `primary_hit_targets_test`. Detail preview перемещён выше заголовка; Favorite/Rename/Cover targets непересекающиеся; все targets теперь целиком внутри detail panel.
+- Home follow-up: NRO cards показывают theme-owned HOMEBREW chip; installed game cards из действующего Favorites store показывают star; для suspended/resume game star переезжает в противоположный угол. Badge geometry общая и протестирована, новые input targets/storage reads отсутствуют.
+- Library detail: selected Game/Homebrew получает крупную real-cover preview через текущий IconCache/TileRenderer, виджеты сохраняют системную иконку; Cover fit не зависит от настройки текущего рабочего стола.
+- На current branch HEAD `1c7807ec...` native NRO push/PR SUCCESS; DeskNX and experimental HOME push/PR still in progress (run IDs выше).
 - **Не готово:** Home widget hierarchy/focus и все размеры виджетов; Library visual review/screenshot; Settings, Tools/Quick Settings, pickers/modals; screenshot matrix 1280×720 для Windows 98/SOCOMA × RU/EN. Физический Switch acceptance не выполнялся.
 - Точный экранный маршрут и ограничения описаны в `docs/SWIDESKNX_FRONTEND_PORT.md`.
 
