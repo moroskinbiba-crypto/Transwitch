@@ -13,6 +13,41 @@ using desknx::visual::geometry::SpanRect;
 using desknx::visual::geometry::roundedFillSpans;
 
 int main() {
+    // The enlarged 6x3 desktop grid fills the available workspace without
+    // colliding with the action footer. Paint and touch share these exact bounds.
+    {
+        using Grid=desknx::ui::HomeWorkspaceGridLayout;
+        using Footer=desknx::ui::WorkspaceFooterLayout;
+        assert(Grid::Columns==6&&Grid::Rows==3);
+        assert(Grid::Right()==1215&&Grid::Right()<=1280);
+        assert(Grid::Bottom()==542);
+        assert(Grid::Bottom()<Footer::surface.y);
+        assert(Grid::Left==65&&Grid::Top==134);
+        assert(Grid::CellWidth==180&&Grid::CellHeight==128);
+        assert(Grid::GapX==14&&Grid::GapY==12);
+        const auto first=Grid::cell(0,0);
+        const auto last=Grid::cell(5,2);
+        assert(first.x==65&&first.y==134&&first.width==180&&first.height==128);
+        assert(last.x+last.width==Grid::Right());
+        assert(last.y+last.height==Grid::Bottom());
+        const auto wide=Grid::tile(1,1,2,1);
+        assert(wide.x==259&&wide.y==274&&wide.width==374&&wide.height==128);
+        const auto tall=Grid::tile(2,0,1,2);
+        assert(tall.width==180&&tall.height==268);
+        assert(Grid::tile(-1,0,1,1).width==0);
+        assert(Grid::tile(5,0,2,1).width==0);
+        assert(Grid::tile(0,2,1,2).height==0);
+        for(int row=0;row<Grid::Rows;++row) {
+            for(int column=0;column<Grid::Columns;++column) {
+                const auto cell=Grid::cell(column,row);
+                assert(cell.width==Grid::CellWidth&&cell.height==Grid::CellHeight);
+                assert(cell.x>=Grid::Left&&cell.y>=Grid::Top);
+                assert(cell.x+cell.width<=Grid::Right());
+                assert(cell.y+cell.height<=Grid::Bottom());
+            }
+        }
+    }
+
     // Home context controls remain clear of the dock and provide full-size
     // touch targets for the normal and widget-specific action sets.
     {
