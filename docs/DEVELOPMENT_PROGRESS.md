@@ -494,7 +494,7 @@ Host test `generation_safe_replace_test.cpp` проверяет:
 - Draft PR #110: `frontend/swidesknx-visual-port-20261217`, base main `588dff06...`.
 - Исследован SWIDESKNX snapshot `0297427e...`. Он использует отдельный software Canvas/App слой; Transwitch остаётся на SDL2/Horizon и существующих native visual components. Переносится visual direction и screen composition, а не второй renderer/backend.
 - Home: увеличены клетки с 154×112 до 180×128; единый `HomeWorkspaceGridLayout` теперь владеет tile paint, touch и drag mapping; desktop touch band заканчивается до footer; SOCOMA grid guides стали фоновыми.
-- Library: модалка расширена до 1150×570; 3×3 artwork cards увеличены до 230×132 и разведены по единому `LibraryCardGridLayout`; справа выделена detail panel 375×432. Рендер и touch используют одни geometry contracts; увеличены primary/secondary action hit targets.
+- Library: модалка расширена до 1150×570; 3×3 artwork cards увеличены до 230×132 и разведены по единому `LibraryCardGridLayout`; справа выделена detail panel 375×438 с крупным full-cover preview для Game/Homebrew и системной иконкой для widgets. Рендер и touch используют одни geometry contracts; все 44 px action hit targets находятся внутри панели.
 - Regression assertions добавлены в `visual_geometry_test`, `theme_modules_test`, `library_widget_touch_geometry_test` и `primary_hit_targets_test`. Detail preview перемещён выше заголовка; Favorite/Rename/Cover targets проверяются как непересекающиеся; Add row не пересекается с actions row.
 - Home follow-up: NRO cards now show a theme-owned HOMEBREW chip; installed game cards in the existing Favorites store show a star; suspended/resume games place the star on the opposite corner. Badge geometry is pure/shared and tested; no extra input target or storage read was added.
 - На implementation checkpoint `f354320...` шесть exact-head Actions выполнялись/стояли в очереди; точный результат финального journal head будет проверен отдельно.
@@ -736,6 +736,18 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 ---
 
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
+
+### 2026-12-17 — Frontend port phase 4: Library artwork preview and hit-target containment
+
+- **Branch / PR:** `frontend/swidesknx-visual-port-20261217`, PR #110 (open, Draft), base main `588dff060dfc3c98751690c3a488adba4b086ddc`.
+- **Implementation checkpoint:** `593a7f48d54cb0de8b3d6cb2ab13249dc1c22a00`; screen-map documentation updated in a subsequent commit.
+- **Library detail surface:** expanded from 375×432 to 375×438 at (825,180). This fixes the 4 px overflow where the bottom 44 px action hit targets exceeded the former panel bottom.
+- **Selected preview:** Games and Homebrew now show a larger full-cover artwork card in the right detail panel via the existing `TileRenderer` and artwork cache; title remains readable in the gradient label strip. The preview always uses Cover independently of active workspace artwork mode. Widget detail keeps its native system icon and text title.
+- **Shared geometry/test:** `LibraryDetailLayout` now owns the panel and preview bounds; primary hit-target tests assert that preview, Add, Favorite, Edit, Rename and Cover targets are all inside the detail panel.
+- **Compatibility:** no catalogue model, persistent format, launch or backend changes. The selected artwork lookup reuses the current IconCache/renderer path; no decoding or I/O was added to the drawing path.
+- **Build note:** earlier exact-head NRO push run `50109453706` failed in `Build native SDL2 application` because `themeChrome()` was referenced before declaration in the new Home badge code. The calls were corrected to the already available `gUiComponents.chromeStyle()` API in commit `8bff2185deece97d6344a232d088aeb3b28770d3`. This is a fixed compile-order/API issue; the corrected head and this additional Library slice still require their own exact-head workflows.
+- **Remaining:** exact-head host/DeskNX, NRO and HOME checks; visual screenshots of both themes and languages; Settings, Tools/Quick Settings, diagnostics, modals/pickers; Home widget availability/focus polish; physical Switch acceptance.
+- **Next:** verify all three workflows on the final PR SHA, then capture/review the Home and Library 1280×720 theme/language matrix before further screen migration.
 
 ### 2026-12-17 — Frontend port phase 3: Home tile identity markers
 
