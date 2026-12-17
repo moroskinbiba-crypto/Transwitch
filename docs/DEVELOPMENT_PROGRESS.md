@@ -94,17 +94,17 @@
 | `main` | `588dff060dfc3c98751690c3a488adba4b086ddc` |
 | PR #108 | merged 2026-12-17 07:06:56 UTC; merge commit `d72bbcf1e936b764618107332aebed5f4594996a` |
 | PR #109 | merged 2026-12-17 07:13:48 UTC; current main HEAD `588dff060dfc3c98751690c3a488adba4b086ddc` |
-| PR #110 | open, draft; `frontend/swidesknx-visual-port-20261217` → `main`; functional/source+port-spec checkpoint `f94a34c3008a5e42a0f1d5027b3108c254e76252` |
+| PR #110 | open, draft; `frontend/swidesknx-visual-port-20261217` → `main`; latest reviewed implementation checkpoint `f354320ce9270b09d94684fa604b3f3f1a8eaccf` |
 
 На exact main HEAD `588dff06...` завершились SUCCESS:
 - Build DeskNX: run `49998817807` (#1655);
 - Build native Nintendo Switch NRO: run `49998817847` (#841);
 - Build experimental DeskNX HOME backend: run `49998817776` (#2528).
 
-Для PR #110 на точном code checkpoint `f94a34c3008a5e42a0f1d5027b3108c254e76252` запущены push- и pull_request-workflows:
-- push: `50024889560`, `50024889648`, `50024889728`;
-- pull_request: `50024900110`, `50024900067`, `50024900081`.
-На момент контрольного среза push-runs `50024889560` и `50024889648` были in_progress, остальные queued; все шесть относятся к SHA `f94a34c...`. Ни один результат пока не отмечается SUCCESS. Финальный journal commit запускает повторные exact-head checks.
+На точном implementation checkpoint `f354320ce9270b09d94684fa604b3f3f1a8eaccf` запущены:
+- push: DeskNX `50025117935`, native NRO `50025117944`, experimental HOME `50025118021`;
+- pull_request: DeskNX `50025120676`, native NRO `50025120728`, experimental HOME `50025120756`.
+На момент проверки все шесть run были in_progress либо queued. Они относятся только к SHA `f354320...`; ни один пока не отмечается SUCCESS. Journal commit ниже создаст новый exact head и потребует повторных проверок.
 
 PR #108/#109 подтверждены GitHub как merged. В main ровно две зарегистрированные темы: Windows 98 (ID/index 0) и SOCOMA (ID/index 1). Пять идентификаторов ocean/aurora/graphite/nebula/ember не являются темами Transwitch и не должны возвращаться в ThemeRegistry.
 
@@ -495,7 +495,8 @@ Host test `generation_safe_replace_test.cpp` проверяет:
 - Исследован SWIDESKNX snapshot `0297427e...`. Он использует отдельный software Canvas/App слой; Transwitch остаётся на SDL2/Horizon и существующих native visual components. Переносится visual direction и screen composition, а не второй renderer/backend.
 - Home: увеличены клетки с 154×112 до 180×128; единый `HomeWorkspaceGridLayout` теперь владеет tile paint, touch и drag mapping; desktop touch band заканчивается до footer; SOCOMA grid guides стали фоновыми.
 - Library: модалка расширена до 1150×570; 3×3 artwork cards увеличены до 230×132 и разведены по единому `LibraryCardGridLayout`; справа выделена detail panel 375×432. Рендер и touch используют одни geometry contracts; увеличены primary/secondary action hit targets.
-- Regression assertions добавлены в `visual_geometry_test`, `theme_modules_test`, `library_widget_touch_geometry_test` и `primary_hit_targets_test`. На code/spec checkpoint `f94a34c...` шесть exact-head Actions были queued/in progress; финальный journal commit потребует свежей проверки.
+- Regression assertions добавлены в `visual_geometry_test`, `theme_modules_test`, `library_widget_touch_geometry_test` и `primary_hit_targets_test`. Detail preview перемещён выше заголовка; Favorite/Rename/Cover targets проверяются как непересекающиеся; Add row не пересекается с actions row.
+- На implementation checkpoint `f354320...` шесть exact-head Actions выполнялись/стояли в очереди; точный результат финального journal head будет проверен отдельно.
 - **Не готово:** Home widget hierarchy/focus и все размеры виджетов; Library visual review/screenshot; Settings, Tools/Quick Settings, pickers/modals; screenshot matrix 1280×720 для Windows 98/SOCOMA × RU/EN. Физический Switch acceptance не выполнялся.
 - Точный экранный маршрут и ограничения описаны в `docs/SWIDESKNX_FRONTEND_PORT.md`.
 
@@ -735,10 +736,21 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
 
+### 2026-12-17 — Frontend port follow-up: Library detail geometry review
+
+- **Branch / PR:** `frontend/swidesknx-visual-port-20261217`, PR #110 (open, Draft), base `main` at `588dff060dfc3c98751690c3a488adba4b086ddc`.
+- **Implementation checkpoint before this journal update:** `f354320ce9270b09d94684fa604b3f3f1a8eaccf`.
+- **Review corrections:** moved the selected-item Library preview up to leave a visible gap before its title; separated Favorite/Rename/Cover action hit targets so they cannot overlap; added explicit geometry assertions for those boundaries and for all three Library columns.
+- **Home+Library code remains:** one Home layout contract; Library 230×132 cover cards, 730×420 list surface and 375×432 details pane. All geometry is reused by paint/touch. No duplicate data/model/renderer added.
+- **Checks at the implementation checkpoint:** push runs `50025117935`, `50025117944`, `50025118021`; PR runs `50025120676`, `50025120728`, `50025120756`. At snapshot, all were in progress or queued. No success is claimed. This log write creates a new branch tip.
+- **Remaining:** visual review via screenshots, Home widget states, Settings, Tools/Quick Settings, diagnostics, modal/picker polish, two-theme RU/EN screenshots, standalone NRO/HOME exact-head CI and physical Switch verification.
+- **Next:** verify all three workflows on the post-journal PR head before further source changes; then establish a deterministic screenshot matrix and continue the Home/workspace visual hierarchy.
+
+
 ### 2026-12-17 — SWIDESKNX-inspired frontend port, phase 2: Library
 
 - **Branch / PR:** `frontend/swidesknx-visual-port-20261217`, PR #110 (open, Draft), base `main`.
-- **Functional code + port-spec checkpoint:** `f94a34c3008a5e42a0f1d5027b3108c254e76252`. This progress-log update is a subsequent documentation commit; check the branch ref for the resulting exact tip before interpreting CI.
+- **Functional code + port-spec checkpoint:** `f354320ce9270b09d94684fa604b3f3f1a8eaccf`. This progress-log update is a subsequent documentation commit; check the branch ref for the resulting exact tip before interpreting CI.
 - **Home retained:** 180×128 cells, 6×3 from (65,134), shared `HomeWorkspaceGridLayout` drives paint/touch/drag, footer starts at y=548, grid ends at y=542.
 - **Library:** modal `{65,70,1150,570}`; list surface `{85,192,730,420}`; 3×3 cards 230×132 at (100,200), 240/140 pitch; detail panel `{825,180,375,432}`. Primary Add and secondary Favorite/Edit/Rename/Cover targets are 44 px high and remain disjoint. Rendering and touch selection use the same `LibraryCardGridLayout` / `LibraryDetailLayout` values.
 - **Files updated:** `include/desknx/VisualContracts.hpp`, `source/main.cpp`, `tests/library_widget_touch_geometry_test.cpp`, `tests/primary_hit_targets_test.cpp`, `docs/SWIDESKNX_FRONTEND_PORT.md`; earlier phase also changed theme/test files and introduced the Home geometry.
@@ -751,7 +763,7 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 ### 2026-12-17 — SWIDESKNX-inspired native frontend port, phase 1
 
 - **Branch / PR:** `frontend/swidesknx-visual-port-20261217`, PR #110 (open, Draft), base `main`.
-- **Base main SHA:** `588dff060dfc3c98751690c3a488adba4b086ddc`. **PR head at journal update:** `f94a34c3008a5e42a0f1d5027b3108c254e76252`.
+- **Base main SHA:** `588dff060dfc3c98751690c3a488adba4b086ddc`. **PR head at journal update:** `f354320ce9270b09d94684fa604b3f3f1a8eaccf`.
 - **Сверка main:** PR #108 merged at `d72bbcf1e936b764618107332aebed5f4594996a`; PR #109 merged at `588dff060dfc3c98751690c3a488adba4b086ddc`. Exact-main DeskNX/NRO/HOME runs `49998817807`, `49998817847`, `49998817776` are SUCCESS.
 - **Files:** `include/desknx/VisualContracts.hpp` adds `HomeWorkspaceGridLayout`; `source/main.cpp` uses that single geometry for tile paint, grid layout, pointer selection and drag mapping; `source/themes/SOCOMA/SocomaTheme.cpp` reduces workspace grid line opacity; `tests/visual_geometry_test.cpp` and `tests/theme_modules_test.cpp` add regression assertions; `docs/SWIDESKNX_FRONTEND_PORT.md` records the clean native port strategy and full screen sequence.
 - **Behavior:** home cells change from 154×112 to 180×128 at (65,134), with 6×3 layout, 14 px X / 12 px Y gaps, right edge 1215 and bottom edge 542. Footer begins at y=548; footer and dock geometry/actions are unchanged. Invalid span geometry returns an empty rect. No launch/backend/persistence/theme ID changes.
