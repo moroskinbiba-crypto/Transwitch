@@ -4559,13 +4559,53 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
         texture,viewport,mode,
         SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},tileRadius);
     if(!artworkDrawn) {
-        roundRect(viewport.x,viewport.y,viewport.w,viewport.h,
-                  tileRadius,fallback);
-        const std::string mark=initials(tile.title);
-        const int scale=std::max(2,std::min(5,bounds.h/24));
+        // Keep the Windows 98 fallback classic, but give SOCOMA the full-bleed
+        // LiveArea-inspired treatment from the current SWIDESKNX reference:
+        // theme-coloured gradient, restrained diagonal ribbons and a large
+        // identity glyph instead of a small flat placeholder.
+        const bool classic=gUiComponents.designSystem().classicChrome;
+        if(!classic) {
+            auto blend=[](Uint8 from,Uint8 to,int amount) {
+                const int v=static_cast<int>(from)*(100-amount)+
+                            static_cast<int>(to)*amount;
+                return static_cast<Uint8>(std::max(0,std::min(255,(v+50)/100)));
+            };
+            const Color top{
+                blend(fallback.r,255,14),blend(fallback.g,255,14),
+                blend(fallback.b,255,14),255};
+            const Color bottom{
+                blend(fallback.r,0,68),blend(fallback.g,0,68),
+                blend(fallback.b,0,68),255};
+            if(!gTileRenderer.artworkGradient(viewport,
+                SDL_Color{top.r,top.g,top.b,top.a},
+                SDL_Color{bottom.r,bottom.g,bottom.b,bottom.a})) {
+                roundRect(viewport.x,viewport.y,viewport.w,viewport.h,
+                          tileRadius,fallback);
+            }
+            using RibbonLayout=desknx::ui::HomeArtworkFallbackLayout;
+            for(int index=0;index<RibbonLayout::RibbonCount;++index) {
+                const auto ribbon=RibbonLayout::ribbon(
+                    viewport.w,viewport.h,tileRadius,index);
+                if(!ribbon.valid())continue;
+                (void)gTileRenderer.artworkRibbon(
+                    viewport,ribbon.x1,ribbon.y1,ribbon.x2,ribbon.y2,
+                    ribbon.thickness,
+                    SDL_Color{255,255,255,static_cast<Uint8>(ribbon.alpha)});
+            }
+        } else {
+            roundRect(viewport.x,viewport.y,viewport.w,viewport.h,
+                      tileRadius,fallback);
+        }
+        const std::string mark=tile.kind==Kind::Nro?"NRO":initials(tile.title);
+        const int scale=classic
+            ?std::max(2,std::min(5,bounds.h/24))
+            :std::max(3,std::min(6,std::min(viewport.w,viewport.h)/23));
         const int width=static_cast<int>(mark.size())*6*scale-scale;
-        text(mark,bounds.x+(bounds.w-width)/2,
-             bounds.y+(bounds.h-7*scale)/2,scale,Color{255,255,255,255},bounds.x+bounds.w-8);
+        const int glyphY=classic
+            ?bounds.y+(bounds.h-7*scale)/2
+            :viewport.y+viewport.h*36/100-3*scale;
+        text(mark,bounds.x+(bounds.w-width)/2,glyphY,scale,
+             Color{255,255,255,255},bounds.x+bounds.w-8);
     }
 
     const auto titleMetrics=desknx::ui::TileRenderer::labelLayout(
