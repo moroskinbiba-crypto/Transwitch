@@ -127,6 +127,41 @@ struct ChromeRect {
             y+height<=outer.y+outer.height;
     }
 };
+
+// Shared home-screen grid geometry. The same contract drives rendering and
+// pointer-to-cell mapping; changing it cannot silently desynchronise hitboxes.
+// Larger cover-first tiles are adapted to the existing footer and dock bands.
+struct HomeWorkspaceGridLayout {
+    static constexpr int Columns=6;
+    static constexpr int Rows=3;
+    static constexpr int Left=65;
+    static constexpr int Top=134;
+    static constexpr int CellWidth=180;
+    static constexpr int CellHeight=128;
+    static constexpr int GapX=14;
+    static constexpr int GapY=12;
+    static constexpr int PitchX=CellWidth+GapX;
+    static constexpr int PitchY=CellHeight+GapY;
+
+    static constexpr int Right() noexcept {
+        return Left+Columns*CellWidth+(Columns-1)*GapX;
+    }
+    static constexpr int Bottom() noexcept {
+        return Top+Rows*CellHeight+(Rows-1)*GapY;
+    }
+    static constexpr ChromeRect cell(int column,int row) noexcept {
+        if(column<0||column>=Columns||row<0||row>=Rows)return {};
+        return {Left+column*PitchX,Top+row*PitchY,CellWidth,CellHeight};
+    }
+    static constexpr ChromeRect tile(int column,int row,int spanWidth=1,
+                                     int spanHeight=1) noexcept {
+        if(column<0||row<0||spanWidth<=0||spanHeight<=0||
+           column+spanWidth>Columns||row+spanHeight>Rows)return {};
+        return {Left+column*PitchX,Top+row*PitchY,
+                spanWidth*CellWidth+(spanWidth-1)*GapX,
+                spanHeight*CellHeight+(spanHeight-1)*GapY};
+    }
+};
 enum class WorkspaceFooterAction { None,DecreaseTileSize,IncreaseTileSize,RemoveTile };
 struct WorkspaceFooterLayout {
     // The footer is deliberately separated from the workspace dock by 10 px.
