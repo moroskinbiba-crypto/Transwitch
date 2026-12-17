@@ -46,6 +46,17 @@ int main() {
                 assert(cell.y+cell.height<=Grid::Bottom());
             }
         }
+        using Badges=desknx::ui::HomeTileBadgeLayout;
+        const auto homebrew=Badges::homebrewBadge;
+        const auto favorite=Badges::favoriteBadge(Grid::CellWidth-2);
+        const auto viewport=desknx::ui::ChromeRect{0,0,Grid::CellWidth-2,
+                                                    Grid::CellHeight-2};
+        assert(homebrew.inside(viewport));
+        assert(favorite.inside(viewport));
+        assert(Badges::homebrewAndFavoriteFit(viewport.width));
+        assert(homebrew.x+homebrew.width<=favorite.x);
+        assert(Badges::favoriteBadgeLeading().inside(viewport));
+        assert(Badges::favoriteBadge(120).width==0);
     }
 
     // Home context controls remain clear of the dock and provide full-size
