@@ -180,6 +180,53 @@ struct HomeTileBadgeLayout {
             homebrewBadge.x+homebrewBadge.width<=favorite.x;
     }
 };
+
+// Deterministic diagonal LiveArea-inspired ribbons for SOCOMA cover fallbacks.
+// The geometry is relative to the artwork viewport, stays inset from rounded
+// corners, and is shared by the SDL painter and host geometry tests.
+struct HomeArtworkRibbon {
+    int x1{0},y1{0},x2{0},y2{0};
+    int thickness{0};
+    int alpha{0};
+    constexpr bool valid() const noexcept {
+        return x2>x1&&thickness>0&&alpha>0;
+    }
+};
+struct HomeArtworkFallbackLayout {
+    static constexpr int RibbonCount=4;
+    static constexpr ChromeRect innerBounds(int width,int height,int radius) noexcept {
+        const int inset=std::max(11,std::max(0,radius)*45/100)+1;
+        return {inset,inset,std::max(0,width-inset*2),
+                std::max(0,height-inset*2)};
+    }
+    static constexpr HomeArtworkRibbon ribbon(int width,int height,int radius,
+                                               int index) noexcept {
+        if(index<0||index>=RibbonCount)return {};
+        const auto inner=innerBounds(width,height,radius);
+        const int dx=inner.width;
+        const int dy=dx*58/100;
+        const int span=inner.height;
+        if(dx<=4||span<=4||dy<=0)return {};
+        constexpr int fractions[RibbonCount]={18,42,64,84};
+        constexpr int widths[RibbonCount]={62,16,72,12};
+        constexpr int alphas[RibbonCount]={20,34,16,28};
+        const int yStart=inner.y+span*fractions[index]/100-dy/2;
+        const int maxY=inner.y+span;
+        const int t0=yStart<inner.y
+            ?std::min(1000,(inner.y-yStart)*1000/dy):0;
+        const int t1=yStart+dy>maxY
+            ?std::max(0,std::min(1000,(maxY-yStart)*1000/dy)):1000;
+        if(t1<=t0)return {};
+        return {
+            inner.x+dx*t0/1000,
+            yStart+dy*t0/1000,
+            inner.x+dx*t1/1000,
+            yStart+dy*t1/1000,
+            std::max(2,std::max(0,radius)*widths[index]/100),
+            alphas[index]
+        };
+    }
+};
 enum class WorkspaceFooterAction { None,DecreaseTileSize,IncreaseTileSize,RemoveTile };
 struct WorkspaceFooterLayout {
     // The footer is deliberately separated from the workspace dock by 10 px.
