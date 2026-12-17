@@ -6596,7 +6596,7 @@ void drawScreen() {
             const Candidate& selected=available[static_cast<size_t>(
                 std::max(0,std::min(listIndex,static_cast<int>(available.size())-1)))];
             Tile preview{selected.kind,selected.title,selected.data,0,0,1,1,selected.color};
-            drawTileIcon(preview,mx+902,my+128,90,true);
+            drawTileIcon(preview,mx+902,my+120,90,true);
             textRole(selected.title,mx+798,my+216,
                 desknx::ui::TextRole::Body,WHITE,mx+mw-30);
             std::string detailType=typeName(selected.kind);
