@@ -4702,11 +4702,16 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         desknx::ui::ThemeComponentRole::Tile,selected,selected);
     const auto widgetStyle=gUiComponents.componentStyle(
         desknx::ui::ThemeComponentRole::Widget,selected,selected);
+    const auto& baseWidgetTokens=gUiComponents.themeTokens();
     const auto widgetChrome=gUiComponents.chromeStyle(
         desknx::ui::ThemeChromeRole::WidgetSurface,0,selected);
     const Color widgetFill=artworkTile?fill:Color{widgetChrome.fill.r,
         widgetChrome.fill.g,widgetChrome.fill.b,widgetChrome.fill.a};
-    const Color widgetEdge=selected?widgetTokens.focus:widgetStyle.idleEdge;
+    const Color widgetEdge=selected
+        ?Color{baseWidgetTokens.focus.r,baseWidgetTokens.focus.g,
+              baseWidgetTokens.focus.b,baseWidgetTokens.focus.a}
+        :Color{widgetStyle.idleEdge.r,widgetStyle.idleEdge.g,
+              widgetStyle.idleEdge.b,widgetStyle.idleEdge.a};
     if(artworkTile) {
         const int tileRadius=tileStyle.radius;
         (void)gTileRenderer.artworkFrame(r,
