@@ -167,6 +167,14 @@ int main() {
     assert(sWorkspace.drawSurface && !sWorkspace.bevel);
     assert(sWorkspace.material == SurfaceMaterial::ElevatedGlass);
 
+    const auto wGrid = windows.chromeStyle(
+        ThemeChromeRole::WorkspaceGrid, 0, false, customAccent);
+    const auto sGrid = socoma.chromeStyle(
+        ThemeChromeRole::WorkspaceGrid, 0, false, customAccent);
+    assert(wGrid.drawSurface && wGrid.fill.a == 120);
+    // SOCOMA's grid is a low-contrast alignment hint, not a cage around covers.
+    assert(sGrid.drawSurface && sGrid.fill.a <= 80);
+
     const auto wLibrary = windows.chromeStyle(
         ThemeChromeRole::LibrarySurface, 0, false, customAccent);
     const auto sLibrary = socoma.chromeStyle(
