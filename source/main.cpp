@@ -7722,10 +7722,10 @@ void drawScreen() {
                 const auto next=SettingsLayout::incrementButton(row);
                 uiButton(previous.x,previous.y,previous.width,previous.height,8,
                     desknx::ui::ButtonVariant::Chip,Color{34,46,64,255},
-                    Color{255,255,255,18},false,selected,BLUE);
+                    Color{255,255,255,18},false,selected,settingsAccent);
                 uiButton(next.x,next.y,next.width,next.height,8,
                     desknx::ui::ButtonVariant::Chip,Color{34,46,64,255},
-                    Color{255,255,255,18},false,selected,BLUE);
+                    Color{255,255,255,18},false,selected,settingsAccent);
                 const Color arrowColor=selected?settingsAccent:settingsSecondary;
                 text("<",previous.x+14,previous.y+12,2,arrowColor,
                      previous.x+previous.width-3);
@@ -7834,7 +7834,7 @@ void drawScreen() {
             layout.refreshButton.x+layout.refreshButton.width-6);
         // Storage and catalogue/cache health.
         diagnosticsCard(152,126,452,132);
-        text((languageRussian?"SD-КАРТА":"SD CARD"),176,146,2,WHITE,580);
+        text((languageRussian?"SD-КАРТА":"SD CARD"),176,146,2,diagnosticsPrimary,580);
         text(sdMounted?(storageStatsAvailable
                 ?(storageStatsFresh?"MOUNTED / READABLE":"MOUNTED / STATS STALE")
                 :"MOUNTED / SPACE UNKNOWN"):"NOT MOUNTED",
@@ -7853,7 +7853,7 @@ void drawScreen() {
         text(cacheText,176,226,1,diagnosticsAccent,580);
 
         diagnosticsCard(628,126,452,132);
-        text((languageRussian?"ЛОКАЛЬНАЯ СЕТЬ":"LOCAL NETWORK"),652,146,2,WHITE,1050);
+        text((languageRussian?"ЛОКАЛЬНАЯ СЕТЬ":"LOCAL NETWORK"),652,146,2,diagnosticsPrimary,1050);
         text(localNetworkFresh?quickNetworkStatus:
              (languageRussian?"НЕТ СВЕЖЕГО СНИМКА":"NO FRESH SNAPSHOT"),
              652,178,1,localNetworkFresh?(quickInternetConnected?okColor:warnColor):MUTED,1050);
@@ -7867,7 +7867,7 @@ void drawScreen() {
              (languageRussian?"СЕТЬ НЕДОСТУПНА":"NETWORK UNAVAILABLE"),652,226,1,diagnosticsAccent,1050);
 
         diagnosticsCard(152,278,452,132);
-        text((languageRussian?"КАТАЛОГ ПРИЛОЖЕНИЙ":"APPLICATION CATALOGUE"),176,298,2,WHITE,580);
+        text((languageRussian?"КАТАЛОГ ПРИЛОЖЕНИЙ":"APPLICATION CATALOGUE"),176,298,2,diagnosticsPrimary,580);
         char catalogueText[112]{};
         std::snprintf(catalogueText,sizeof(catalogueText),
             "%s  /  %s  /  %zu GAMES  /  %zu HOMEBREW",
@@ -7883,7 +7883,7 @@ void drawScreen() {
              176,382,1,catalogueStale?warnColor:BLUE,580);
 
         diagnosticsCard(628,278,452,160);
-        text((languageRussian?"КЭШ ИЗОБРАЖЕНИЙ / GPU":"IMAGE / GPU CACHE"),652,298,2,WHITE,1050);
+        text((languageRussian?"КЭШ ИЗОБРАЖЕНИЙ / GPU":"IMAGE / GPU CACHE"),652,298,2,diagnosticsPrimary,1050);
         char gpuText[112]{};
         std::snprintf(gpuText,sizeof(gpuText),
             "%zu / 64 TEXTURES  /  %.1f / 32 MB",
@@ -7921,7 +7921,7 @@ void drawScreen() {
         text(queueText,652,424,1,diagnosticsAccent,1050);
 
         diagnosticsCard(152,442,452,156);
-        text((languageRussian?"ФОНОВЫЕ ЗАДАЧИ":"BACKGROUND TASKS"),176,462,2,WHITE,580);
+        text((languageRussian?"ФОНОВЫЕ ЗАДАЧИ":"BACKGROUND TASKS"),176,462,2,diagnosticsPrimary,580);
         char workerText[112]{};
         std::snprintf(workerText,sizeof(workerText),
             "CATALOGUE %s  /  STORAGE %s",
@@ -7958,7 +7958,7 @@ void drawScreen() {
         text(powerText,176,590,1,diagnosticsSecondary,580);
 
         diagnosticsCard(628,442,452,156);
-        text((languageRussian?"ПРОИЗВОДИТЕЛЬНОСТЬ КАДРА":"FRAME PERFORMANCE"),652,462,2,WHITE,1050);
+        text((languageRussian?"ПРОИЗВОДИТЕЛЬНОСТЬ КАДРА":"FRAME PERFORMANCE"),652,462,2,diagnosticsPrimary,1050);
         char perfText[160]{};
         std::snprintf(perfText,sizeof(perfText),"FPS %.1f  /  FRAME %.2f MS AVG",
             runtimeFrameMetrics.fps,runtimeFrameMetrics.averageFrameMs);
