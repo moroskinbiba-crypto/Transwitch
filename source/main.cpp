@@ -4613,7 +4613,7 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
     using BadgeLayout=desknx::ui::HomeTileBadgeLayout;
     if(tile.kind==Kind::Nro) {
         const auto badge=BadgeLayout::homebrewBadge;
-        const auto badgeChrome=themeChrome(
+        const auto badgeChrome=gUiComponents.chromeStyle(
             desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
         const SDL_Rect badgeBounds{viewport.x+badge.x,viewport.y+badge.y,
                                    badge.width,badge.height};
@@ -4634,7 +4634,7 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
             ?BadgeLayout::favoriteBadgeLeading()
             :BadgeLayout::favoriteBadge(viewport.w);
         if(badge.width>0) {
-            const auto badgeChrome=themeChrome(
+            const auto badgeChrome=gUiComponents.chromeStyle(
                 desknx::ui::ThemeChromeRole::ToolsMenuIconBadge,0,false);
             const SDL_Rect badgeBounds{viewport.x+badge.x,viewport.y+badge.y,
                                        badge.width,badge.height};
