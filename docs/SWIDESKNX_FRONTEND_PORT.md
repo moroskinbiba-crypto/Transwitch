@@ -55,12 +55,13 @@ The Library is now rebalanced to follow the reference's wide cover-grid + readab
 - Modal: 1150×570 at (65,70), within the 1280×720 logical surface.
 - Left list surface: 730×420 at (85,192).
 - Three columns × three visible rows; cards are 230×132 with 10 px horizontal and 8 px vertical gaps (240/140 pitch), from (100,200). Last card ends at (810,612).
-- Right detail surface: 375×432 at (825,180), with its own preview and wider text area.
+- Right detail surface: 375×438 at (825,180), with a full-width selected-game/Homebrew cover preview and wider text area.
 - Primary Add and secondary Favorite/Edit/Rename/Cover targets are 44 px high and remain inside the detail surface. Their painting and hit-testing are driven by the same `LibraryDetailLayout` contract.
 - Keyboard grid navigation and selection-to-catalogue-index mapping are unchanged. Touch uses `rowAt`, `columnAt`, and `card()` from the same layout contract as painting.
 - The list panel ends at y=612; the existing count/status line stays beneath the cards. The header and toolbar action coordinates remain intact.
 
 The wider detail pane is not allowed to change catalogue semantics: version, title ID, occupied size, play-stat availability, launch count, last played, NRO path/size, and widget type continue to display only their existing real values. `Unknown`, not loaded, unavailable, and zero remain distinct.
+Selected Games and Homebrew use a large, full-cover preview rendered through the shared `TileRenderer`/artwork cache, with the title in the cover label strip. Widget entries keep their native system icon. The artwork preview is forced to Cover fit independently of workspace artwork preferences; this keeps the detail panel stable when the active desktop uses Contain or Stretch. Detail actions and their full 44 px hit regions remain inside the expanded panel.
 
 Regression tests now pin all nine card bounds, row/column gaps, card hit coordinates, favourite targets, and all detail action hit targets. No filesystem/network work was added to the drawing path.
 
