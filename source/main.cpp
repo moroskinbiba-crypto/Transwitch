@@ -6625,7 +6625,9 @@ void drawScreen() {
         }
         const auto libraryDetailChrome=themeChrome(
             desknx::ui::ThemeChromeRole::LibraryDetailSurface);
-        const SDL_Rect libraryDetailBounds{mx+760,my+110,375,432};
+        const auto libraryDetailPanel=desknx::ui::LibraryDetailLayout::panel;
+        const SDL_Rect libraryDetailBounds{libraryDetailPanel.x,
+            libraryDetailPanel.y,libraryDetailPanel.width,libraryDetailPanel.height};
         if(!gUiComponents.chromeSurface(
             libraryDetailBounds,libraryDetailChrome,surfaceOpacity))
             sidePanelCard(libraryDetailBounds.x,libraryDetailBounds.y,
@@ -6638,9 +6640,36 @@ void drawScreen() {
             const Candidate& selected=available[static_cast<size_t>(
                 std::max(0,std::min(listIndex,static_cast<int>(available.size())-1)))];
             Tile preview{selected.kind,selected.title,selected.data,0,0,1,1,selected.color};
-            drawTileIcon(preview,mx+902,my+120,90,true);
-            textRole(selected.title,mx+798,my+216,
-                desknx::ui::TextRole::Body,WHITE,mx+mw-30);
+            const bool artworkSelected=selected.kind==Kind::Game||
+                selected.kind==Kind::Nro;
+            if(artworkSelected) {
+                const auto previewLayout=desknx::ui::LibraryDetailLayout::artworkPreview;
+                const SDL_Rect previewBounds{previewLayout.x,previewLayout.y,
+                    previewLayout.width,previewLayout.height};
+                const auto previewStyle=gUiComponents.componentStyle(
+                    desknx::ui::ThemeComponentRole::Tile,true,true);
+                const Color previewFill{20,29,43,255};
+                const Color previewEdge{106,175,255,190};
+                const Color previewAccent=COLORS[
+                    static_cast<size_t>(selected.color)%COLORS.size()];
+                (void)gTileRenderer.artworkFrame(previewBounds,
+                    SDL_Color{previewFill.r,previewFill.g,previewFill.b,previewFill.a},
+                    SDL_Color{previewEdge.r,previewEdge.g,previewEdge.b,previewEdge.a},
+                    SDL_Color{previewAccent.r,previewAccent.g,previewAccent.b,previewAccent.a},
+                    previewStyle.focusGlow,surfaceOpacity,previewStyle.radius);
+                Workspace previewWorkspace{};
+                previewWorkspace.artworkMode=0; // detail always previews full cover art
+                previewWorkspace.labelOpacity=224;
+                previewWorkspace.accentColor=desks[
+                    static_cast<size_t>(deskIndex)].accentColor;
+                drawTileCover(preview,previewWorkspace,previewBounds,previewFill,true);
+                drawSelectionFrame(previewBounds.x,previewBounds.y,
+                    previewBounds.w,previewBounds.h,focusAccent());
+            } else {
+                drawTileIcon(preview,mx+902,my+120,90,true);
+                textRole(selected.title,mx+798,my+216,
+                    desknx::ui::TextRole::Body,WHITE,mx+mw-30);
+            }
             std::string detailType=typeName(selected.kind);
             Color detailColor=BLUE;
             if(selected.kind==Kind::Game) {
