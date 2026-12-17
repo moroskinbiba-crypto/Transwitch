@@ -32,6 +32,11 @@ int main() {
     assert(lastCard.x == 580 && lastCard.y == 480);
     assert(lastCard.x + lastCard.width == 810);
     assert(lastCard.y + lastCard.height == 612);
+    assert(LibraryCardGridLayout::card(0,0).x==100);
+    assert(LibraryCardGridLayout::card(0,1).x==340);
+    assert(LibraryCardGridLayout::card(0,2).x==580);
+    assert(LibraryCardGridLayout::card(1,0).y==340);
+    assert(LibraryCardGridLayout::card(2,0).y==480);
     assert(LibraryCardGridLayout::rowAt(200) == 0);
     assert(LibraryCardGridLayout::rowAt(331) == 0);
     assert(LibraryCardGridLayout::rowAt(332) == -1);
