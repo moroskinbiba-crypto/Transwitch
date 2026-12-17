@@ -439,6 +439,10 @@ enum class LibraryDetailAction : std::uint8_t {
 // action row. Visual button bounds stay compact; enlarged hit bounds are
 // disjoint and never make invisible controls actionable.
 struct LibraryDetailLayout {
+    // All coordinates are on the 1280x720 logical canvas. The panel and
+    // selected artwork preview are shared by both theme painters.
+    static constexpr ChromeRect panel{825,180,375,438};
+    static constexpr ChromeRect artworkPreview{845,190,335,108};
     static constexpr ChromeRect addButton{847,532,330,38};
     static constexpr ChromeRect addTarget{843,528,338,44};
     static constexpr ChromeRect favoriteButton{847,578,40,32};
