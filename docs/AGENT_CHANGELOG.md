@@ -600,3 +600,9 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Reused the complete touch/controller reset path when the Switch software keyboard, Gallery applet or Controller Support applet returns.
 - Avoided relying on SDL FOCUS_LOST delivery for synchronous libnx applet transitions.
 - Ensured a held touch that opened an applet cannot retain a stale pointer owner or double-tap candidate after the applet closes.
+
+## 2026-12-17 — Classic semantic chrome regression
+- Fixed flat Windows 98 semantic surfaces (workspace title bars and library headers) so their module-provided role colors are painted instead of being replaced by the global silver panel token.
+- Kept bevel rendering unchanged for controls and surfaces that explicitly request it; glass/SOCOMA rendering continues through the shared material path.
+- Extended the SDL pixel regression to cover both the workspace title bar and library header.
+- Reconciled the stale five-palette customization text on `main` with the current two-theme registry (Windows 98 and SOCOMA).
