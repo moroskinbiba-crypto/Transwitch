@@ -427,10 +427,10 @@ struct LibraryDetailLayout {
     static constexpr ChromeRect favoriteTarget{843,572,48,44};
     static constexpr ChromeRect editModeButton{899,578,278,32};
     static constexpr ChromeRect editModeTarget{895,572,286,44};
-    static constexpr ChromeRect renameButton{895,578,118,32};
-    static constexpr ChromeRect renameTarget{891,572,126,44};
-    static constexpr ChromeRect coverButton{1019,578,158,32};
-    static constexpr ChromeRect coverTarget{1015,572,162,44};
+    static constexpr ChromeRect renameButton{895,578,114,32};
+    static constexpr ChromeRect renameTarget{891,572,122,44};
+    static constexpr ChromeRect coverButton{1017,578,160,32};
+    static constexpr ChromeRect coverTarget{1013,572,168,44};
 
     static constexpr LibraryDetailAction actionAt(int x,int y,bool editing,
             bool hasSelection,bool selectedGame) noexcept {
