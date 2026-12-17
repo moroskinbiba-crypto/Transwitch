@@ -4706,7 +4706,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         desknx::ui::ThemeChromeRole::WidgetSurface,0,selected);
     const Color widgetFill=artworkTile?fill:Color{widgetChrome.fill.r,
         widgetChrome.fill.g,widgetChrome.fill.b,widgetChrome.fill.a};
-    const Color widgetEdge=selected?Color{92,164,255,210}:Color{255,255,255,18};
+    const Color widgetEdge=selected?widgetTokens.focus:widgetStyle.idleEdge;
     if(artworkTile) {
         const int tileRadius=tileStyle.radius;
         (void)gTileRenderer.artworkFrame(r,
@@ -4826,7 +4826,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             if(config.style==2&&!compact&&!wide) {
                 const int radius=std::min(39,std::max(23,(wide?r.h:r.w)/3));
                 const int cx=left+radius+4,cy=r.y+r.h/2;
-                color(Color{91,112,139,255});
+                color(widgetSecondary);
                 for(int tick=0;tick<60;++tick) {
                     const double angle=(static_cast<double>(tick)/60.0)*6.283185307179586-1.5707963267948966;
                     const int outer=radius-1,inner=radius-(tick%5==0?8:4);
@@ -5003,7 +5003,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     (void)widgetMetricSurface(x,y,cellW,cellH);
                     text(names[i],x+7,y+7,1,widgetSecondary,x+cellW-5);
                     text(values[i],x+7,y+cellH/2-1,1,
-                         i<2?Color{255,255,255,255}:widgetAccent,x+cellW-5);
+                         i<2?widgetPrimary:widgetAccent,x+cellW-5);
                 }
             } else {
                 if(config.style==2) {
@@ -5229,9 +5229,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int safeY=metrics.clampY(dy,8);
                     if(day==current.tm_mday)
                         roundRect(dx,safeY-2,std::max(14,cellW-3),18,5,
-                                  Color{42,91,145,255});
+                                  widgetAccent);
                     text(std::to_string(day),dx+3,safeY+2,1,
-                         day==current.tm_mday?Color{255,255,255,255}:widgetSecondary,right);
+                         day==current.tm_mday?widgetPrimary:widgetSecondary,right);
                 }
                 text(languageRussian?"ТЕКУЩАЯ ДАТА":"CURRENT DATE",
                      left,metrics.clampY(bottom-12,8),1,accent,right);
@@ -5506,7 +5506,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 case desknx::widgets::network::State::Checking:
                     statusLong=languageRussian?"ПРОВЕРКА СОЕДИНЕНИЯ":"CHECKING CONNECTION";
                     statusShort="CHECKING";
-                    statusColor=Color{255,190,90,255};
+                    statusColor=widgetWarning;
                     break;
                 case desknx::widgets::network::State::Connected:
                     statusLong=languageRussian?"ИНТЕРНЕТ ПОДКЛЮЧЁН":"INTERNET CONNECTED";
