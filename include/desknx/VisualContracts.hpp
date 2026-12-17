@@ -162,6 +162,24 @@ struct HomeWorkspaceGridLayout {
                 spanHeight*CellHeight+(spanHeight-1)*GapY};
     }
 };
+
+// Display-only corner markers for artwork tiles. Coordinates are relative to
+// the clipped artwork viewport and intentionally never become input targets.
+struct HomeTileBadgeLayout {
+    static constexpr ChromeRect homebrewBadge{8,8,90,22};
+    static constexpr ChromeRect favoriteBadge(int viewportWidth) noexcept {
+        if(viewportWidth<homebrewBadge.x+homebrewBadge.width+36)return {};
+        return {viewportWidth-36,8,28,28};
+    }
+    static constexpr ChromeRect favoriteBadgeLeading() noexcept {
+        return {8,8,28,28};
+    }
+    static constexpr bool homebrewAndFavoriteFit(int viewportWidth) noexcept {
+        const auto favorite=favoriteBadge(viewportWidth);
+        return favorite.width>0&&
+            homebrewBadge.x+homebrewBadge.width<=favorite.x;
+    }
+};
 enum class WorkspaceFooterAction { None,DecreaseTileSize,IncreaseTileSize,RemoveTile };
 struct WorkspaceFooterLayout {
     // The footer is deliberately separated from the workspace dock by 10 px.
