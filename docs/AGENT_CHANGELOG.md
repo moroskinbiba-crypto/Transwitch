@@ -606,3 +606,9 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Kept bevel rendering unchanged for controls and surfaces that explicitly request it; glass/SOCOMA rendering continues through the shared material path.
 - Extended the SDL pixel regression to cover both the workspace title bar and library header.
 - Reconciled the stale five-palette customization text on `main` with the current two-theme registry (Windows 98 and SOCOMA).
+
+## 2026-12-17 — Home workspace titlebar theme integration
+- Routed the Home workspace titlebar through the shared theme chrome painter instead of drawing a flat rectangle directly.
+- SOCOMA now receives its declared inset glass material and corner treatment; Windows 98 keeps its opaque navy role fill through the classic semantic painter.
+- Kept the existing 1280×720 bounds, title text position, focus model and input hit geometry unchanged.
+- The standalone host/NRO workflows are the validation gate for this paint-only Home slice; physical Switch review remains required for visual acceptance.
