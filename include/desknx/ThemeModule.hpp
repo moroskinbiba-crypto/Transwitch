@@ -11,7 +11,7 @@ enum class ThemeColorRole : std::uint8_t { SurfaceFill, SurfaceEdge };
 enum class ThemeAccentLinePlacement : std::uint8_t { Top, Bottom, OutsideBottom, Offset };
 enum class ThemeChromeRole : std::uint8_t {
     HeaderBand, HeaderBrand, HeaderTool, HeaderProfile, WorkspaceFrame,
-    WorkspaceTitlebar, WorkspaceGrid, EmptyCell, WidgetSurface, LibrarySurface, LibraryHeader, LibraryToolbarChip,
+    WorkspaceTitlebar, WorkspaceGrid, EmptyCell, WidgetSurface, WidgetMetricSurface, LibrarySurface, LibraryHeader, LibraryToolbarChip,
     LibraryListSurface, LibraryDetailSurface, SettingsCategory, SettingsRow,
     SettingsBackButton, DialogDestructiveAction,
     ToolsMenuCard, ToolsMenuIconBadge, ToolsMenuBackButton,
