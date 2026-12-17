@@ -7856,7 +7856,7 @@ void drawScreen() {
         text((languageRussian?"ЛОКАЛЬНАЯ СЕТЬ":"LOCAL NETWORK"),652,146,2,diagnosticsPrimary,1050);
         text(localNetworkFresh?quickNetworkStatus:
              (languageRussian?"НЕТ СВЕЖЕГО СНИМКА":"NO FRESH SNAPSHOT"),
-             652,178,1,localNetworkFresh?(quickInternetConnected?okColor:warnColor):MUTED,1050);
+             652,178,1,localNetworkFresh?(quickInternetConnected?okColor:warnColor):diagnosticsSecondary,1050);
         char networkText[96]{};
         std::snprintf(networkText,sizeof(networkText),"WI-FI %s  /  INTERNET %s",
             quickWifiAvailable?(quickWifiEnabled?"ON":"OFF"):"N/A",
@@ -7880,7 +7880,7 @@ void drawScreen() {
         text(nsText,176,356,1,diagnosticsSecondary,580);
         text(catalogueStale?"LAST GOOD SNAPSHOT RETAINED - RESCAN REQUIRED":
                              "INCREMENTAL METADATA CACHE ACTIVE",
-             176,382,1,catalogueStale?warnColor:BLUE,580);
+             176,382,1,catalogueStale?warnColor:diagnosticsAccent,580);
 
         diagnosticsCard(628,278,452,160);
         text((languageRussian?"КЭШ ИЗОБРАЖЕНИЙ / GPU":"IMAGE / GPU CACHE"),652,298,2,diagnosticsPrimary,1050);
