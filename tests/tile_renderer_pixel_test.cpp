@@ -230,6 +230,41 @@ int main() {
         }
     }
 
+    // Full-bleed fallback artwork uses one geometry-gradient draw and
+    // translucent ribbon quads. Renderer blend state must be restored.
+    clearSurface(renderer,CanvasColor);
+    const SDL_Rect fallbackViewport{200,170,180,126};
+    SDL_BlendMode blendBefore=SDL_BLENDMODE_NONE;
+    assert(SDL_GetRenderDrawBlendMode(renderer,&blendBefore)==0);
+    const SDL_Color fallbackTop{228,74,164,255};
+    const SDL_Color fallbackBottom{28,18,62,255};
+    assert(tiles.artworkGradient(fallbackViewport,fallbackTop,fallbackBottom));
+    SDL_BlendMode blendAfter=SDL_BLENDMODE_NONE;
+    assert(SDL_GetRenderDrawBlendMode(renderer,&blendAfter)==0);
+    assert(blendAfter==blendBefore);
+    SDL_RenderPresent(renderer);
+    const Pixel gradientTop=pixelAt(canvas,290,173);
+    const Pixel gradientBottom=pixelAt(canvas,290,292);
+    assert(gradientTop.r>gradientBottom.r+80);
+    assert(gradientTop.b>gradientBottom.b+40);
+
+    const int ribbonX1=12,ribbonY1=30,ribbonX2=160,ribbonY2=100;
+    assert(tiles.artworkRibbon(fallbackViewport,ribbonX1,ribbonY1,
+        ribbonX2,ribbonY2,8,SDL_Color{255,255,255,96}));
+    assert(SDL_GetRenderDrawBlendMode(renderer,&blendAfter)==0);
+    assert(blendAfter==blendBefore);
+    SDL_RenderPresent(renderer);
+    const int ribbonMidX=fallbackViewport.x+(ribbonX1+ribbonX2)/2;
+    const int ribbonMidY=fallbackViewport.y+(ribbonY1+ribbonY2)/2;
+    const Pixel ribbonPixel=pixelAt(canvas,ribbonMidX,ribbonMidY);
+    const Pixel nearbyPixel=pixelAt(canvas,ribbonMidX+9,ribbonMidY+9);
+    assert(ribbonPixel.r>nearbyPixel.r);
+    assert(ribbonPixel.g>nearbyPixel.g);
+    assert(ribbonPixel.b>nearbyPixel.b);
+
+    const Pixel fallbackOutside=pixelAt(canvas,150,150);
+    assertPixelNear(fallbackOutside,CanvasColor);
+
     // A tile may be drawn inside a clipped panel. Its own viewport must
     // be intersected with, not substituted for, the caller's clip rectangle.
     clearSurface(renderer, CanvasColor);
