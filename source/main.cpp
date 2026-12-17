@@ -4788,7 +4788,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const int barWidth=std::max(12,right-left);
             const int bounded=std::max(0,std::min(100,percent));
             const int barY=metrics.clampY(y,8);
-            roundRect(left,barY,barWidth,8,4,Color{48,62,79,255});
+            roundRect(left,barY,barWidth,8,4,widgetTrack);
             roundRect(left,barY,std::max(2,barWidth*bounded/100),8,4,
                       bounded>=80?widgetDanger:widgetSuccess);
         };
@@ -5565,7 +5565,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     {languageRussian?"ИНТЕРНЕТ":"INTERNET",statusShort,statusColor},
                     {languageRussian?"ТИП СЕТИ":"LINK TYPE",linkValue,widgetSecondary},
                     {"WI-FI",wifiValue,view.wifiAvailable
-                        ?(view.wifiEnabled?widgetSuccess:Color{185,157,122,255}):widgetSecondary},
+                        ?(view.wifiEnabled?widgetSuccess:widgetWarning):widgetSecondary},
                     {languageRussian?"СИГНАЛ":"SIGNAL",dataA?signalValue:"HIDDEN",
                         view.signalAvailable?widgetAccent:widgetSecondary},
                     {languageRussian?"АВИАРЕЖИМ":"AIRPLANE",dataB?airplaneValue:"HIDDEN",
@@ -5638,7 +5638,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const QuickCell& cell=cells[i==0?2:0]; // Wi-Fi first, then sound
                     const int y=bodyTop+5+i*29;
                     const Color stateColor=!cell.available?widgetSecondary:
-                        (cell.active?widgetSuccess:Color{185,157,122,255});
+                        (cell.active?widgetSuccess:widgetWarning);
                     (void)widgetMetricSurface(left,y,std::max(1,innerWidth),23,cell.available&&cell.active);
                     text(cell.name,left+7,y+7,1,widgetSecondary,right);
                     text(cell.value,right-55,y+7,1,stateColor,right);
@@ -5657,7 +5657,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int x=left+col*(cellW+gap),y=bodyTop+row*(cellH+gap);
                     const QuickCell& cell=cells[i];
                     const Color stateColor=!cell.available?widgetSecondary:
-                        (cell.active?widgetSuccess:Color{185,157,122,255});
+                        (cell.active?widgetSuccess:widgetWarning);
                     (void)widgetMetricSurface(x,y,cellW,cellH,cell.available&&cell.active);
                     roundRect(x+7,y+7,4,std::max(10,cellH-14),2,stateColor);
                     text(cell.name,x+15,y+5,1,widgetSecondary,x+cellW-5);
