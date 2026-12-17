@@ -8014,7 +8014,7 @@ void drawScreen() {
         const bool browsingAlbum=mediaPickerDirectory.compare(
             0,std::string(ALBUM_ROOT).size(),ALBUM_ROOT)==0;
         text(browsingAlbum?(languageRussian?"АЛЬБОМ NINTENDO":"NINTENDO ALBUM"):
-             (languageRussian?"МЕДИАТЕКА":"MEDIA LIBRARY"),266,128,1,diagnosticsSecondary,1000);
+             (languageRussian?"МЕДИАТЕКА":"MEDIA LIBRARY"),266,128,1,MUTED,1000);
         if(mediaPickerType==MediaPickerType::WorkspaceBackground) {
             const auto album=desknx::ui::MediaPickerLayout::albumButton;
             const auto albumChrome=themeChrome(
@@ -8034,7 +8034,7 @@ void drawScreen() {
         (void)gUiComponents.chromeSurface(
             SDL_Rect{back.x,back.y,back.width,back.height},
             mediaBackChrome,surfaceOpacity);
-        textRole(languageRussian?"B НАЗАД":(languageRussian?"B НАЗАД":"B BACK"),
+        textRole(languageRussian?"B НАЗАД":"B BACK",
             back.x+12,back.y+10,desknx::ui::TextRole::Body,
             Color{mediaBackChrome.primaryText.r,mediaBackChrome.primaryText.g,
                   mediaBackChrome.primaryText.b,mediaBackChrome.primaryText.a},
@@ -8047,7 +8047,7 @@ void drawScreen() {
                                    "CREATE A FOLDER HERE FOR YOUR ICON PACK")
                  :(languageRussian?"СКОПИРУЙТЕ СЮДА JPG / PNG ИЛИ TTF / OTF":
                                    "COPY JPG / PNG OR TTF / OTF FILES INTO THIS FOLDER"),
-                 286,256,1,diagnosticsSecondary,1000);
+                 286,256,1,MUTED,1000);
         }
         const int entryCount=static_cast<int>(mediaPickerEntries.size());
         mediaPickerIndex=entryCount>0?std::max(0,std::min(entryCount-1,mediaPickerIndex)):0;
@@ -8078,13 +8078,13 @@ void drawScreen() {
         text((entryCount==0?"0":std::to_string(mediaPickerIndex+1))+" / "+
              std::to_string(entryCount)+(languageRussian?"    A ОТКРЫТЬ / ВЫБРАТЬ":
                                                    "    A OPEN / APPLY"),
-             266,590,1,diagnosticsSecondary,650);
+             266,590,1,MUTED,650);
         text(mediaPickerType==MediaPickerType::WorkspaceBackground
              ?(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   A ОТКРЫТЬ/ВЫБРАТЬ   X АЛЬБОМ   B НАЗАД":
                                "UP/DOWN SELECT   A OPEN/APPLY   X ALBUM   B BACK")
              :(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   A ВЫБРАТЬ   B НАЗАД":
                                "UP/DOWN SELECT   A SELECT   B BACK"),
-             682,590,1,diagnosticsAccent,1018);
+             682,590,1,BLUE,1018);
     }
     if(gSurfaceManager.contains(SurfaceId::PowerMenu)) {
         using PowerLayout=desknx::ui::PowerMenuLayout;
@@ -8095,7 +8095,7 @@ void drawScreen() {
 
         modalCard(surface.x,surface.y,surface.width,surface.height,
             Color{18,25,37,255},Color{255,255,255,24},true);
-        textRole("POWER",454,238,desknx::ui::TextRole::Heading,diagnosticsPrimary,820);
+        textRole("POWER",454,238,desknx::ui::TextRole::Heading,WHITE,820);
         const auto powerBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         (void)gUiComponents.chromeSurface(
@@ -8129,7 +8129,7 @@ void drawScreen() {
             Color{executeChrome.primaryText.r,executeChrome.primaryText.g,
                   executeChrome.primaryText.b,executeChrome.primaryText.a},
             execute.x+execute.width-20);
-        text("SELECT AN ACTION FIRST",440,478,1,diagnosticsSecondary,820);
+        text("SELECT AN ACTION FIRST",440,478,1,MUTED,820);
     }
     if(gSurfaceManager.contains(SurfaceId::UserPicker)) {
         using UserLayout=desknx::ui::UserPickerLayout;
@@ -8137,15 +8137,15 @@ void drawScreen() {
         const auto back=UserLayout::backButton;
         modalCard(surface.x,surface.y,surface.width,surface.height,
             Color{17,24,36,255},Color{255,255,255,32});
-        textRole("SELECT PLAYER",374,142,desknx::ui::TextRole::Heading,diagnosticsPrimary,900);
+        textRole("SELECT PLAYER",374,142,desknx::ui::TextRole::Heading,WHITE,900);
         textBlock("The selected profile is used for games that request a player account.",
-             376,180,desknx::ui::TextRole::Caption,diagnosticsSecondary,914);
+             376,180,desknx::ui::TextRole::Caption,MUTED,914);
         const auto userPickerBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         (void)gUiComponents.chromeSurface(
             SDL_Rect{back.x,back.y,back.width,back.height},
             userPickerBackChrome,surfaceOpacity);
-        textRole((languageRussian?"B НАЗАД":"B BACK"),back.x+12,back.y+10,
+        textRole("B BACK",back.x+12,back.y+10,
             desknx::ui::TextRole::Body,
             Color{userPickerBackChrome.primaryText.r,
                   userPickerBackChrome.primaryText.g,
@@ -8155,7 +8155,7 @@ void drawScreen() {
         if(consoleUsers.empty()) {
             text("NO NINTENDO ACCOUNT PROFILES FOUND",382,268,2,WHITE,906);
             text("Create a user in System Settings, then reopen this menu.",
-                 382,306,1,diagnosticsSecondary,906);
+                 382,306,1,MUTED,906);
         } else {
             for(size_t i=0;i<consoleUsers.size();++i) {
                 const auto row=UserLayout::row(static_cast<int>(i));
@@ -8179,7 +8179,7 @@ void drawScreen() {
                 if(active)text("ACTIVE",row.x+446,row.y+14,1,GREEN,row.x+528);
             }
         }
-        text("UP / DOWN SELECT     A USE PROFILE     B CLOSE",374,588,1,diagnosticsAccent,914);
+        text("UP / DOWN SELECT     A USE PROFILE     B CLOSE",374,588,1,BLUE,914);
     }
 
     if(gSurfaceManager.contains(SurfaceId::SteamGridDb)) {
@@ -8200,21 +8200,21 @@ void drawScreen() {
         char sgdbIdText[48]{};
         std::snprintf(sgdbIdText,sizeof(sgdbIdText),"TITLE ID  %016llX",
             static_cast<unsigned long long>(steamGridDbCurrentTitleId));
-        text(sgdbIdText,110,133,1,diagnosticsSecondary,650);
+        text(sgdbIdText,110,133,1,MUTED,650);
         const auto sgdbClose=desknx::ui::SteamGridDbLayout::closeButton;
         const auto sgdbBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         (void)gUiComponents.chromeSurface(
             SDL_Rect{sgdbClose.x,sgdbClose.y,sgdbClose.width,sgdbClose.height},
             sgdbBackChrome,surfaceOpacity);
-        textRole(languageRussian?"B НАЗАД":(languageRussian?"B НАЗАД":"B BACK"),
+        textRole(languageRussian?"B НАЗАД":"B BACK",
             sgdbClose.x+12,sgdbClose.y+8,desknx::ui::TextRole::Body,
             Color{sgdbBackChrome.primaryText.r,sgdbBackChrome.primaryText.g,
                   sgdbBackChrome.primaryText.b,sgdbBackChrome.primaryText.a},
             sgdbClose.x+sgdbClose.width-8);
 
         if(steamGridDbPickerView==SteamGridDbPickerView::Matches) {
-            text(languageRussian?"ВЫБЕРИТЕ ПОДХОДЯЩУЮ ИГРУ":"CHOOSE THE CORRECT GAME ENTRY",112,171,1,diagnosticsAccent,850);
+            text(languageRussian?"ВЫБЕРИТЕ ПОДХОДЯЩУЮ ИГРУ":"CHOOSE THE CORRECT GAME ENTRY",112,171,1,BLUE,850);
             if(sgdb.status==desknx::steamgriddb::ServiceStatus::Searching) {
                 const auto searchStateChrome=themeChrome(
                     desknx::ui::ThemeChromeRole::LibraryDetailSurface);
@@ -8261,7 +8261,7 @@ void drawScreen() {
                                        matchChrome.accent.b,matchChrome.accent.a},1126);
                 }
             }
-            text(sgdb.message,130,590,1,diagnosticsSecondary,780);
+            text(sgdb.message,130,590,1,MUTED,780);
             const auto selectMatch=desknx::ui::SteamGridDbLayout::matchSelectButton;
             const auto selectMatchChrome=themeChrome(
                 desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
@@ -8284,7 +8284,7 @@ void drawScreen() {
                 Color{searchMatchChrome.primaryText.r,searchMatchChrome.primaryText.g,
                       searchMatchChrome.primaryText.b,searchMatchChrome.primaryText.a},
                 searchMatch.x+searchMatch.width-10);
-            text(languageRussian?"ВВЕРХ/ВНИЗ  ВЫБРАТЬ ИГРУ":"UP / DOWN  SELECT MATCH",132,635,1,diagnosticsAccent,650);
+            text(languageRussian?"ВВЕРХ/ВНИЗ  ВЫБРАТЬ ИГРУ":"UP / DOWN  SELECT MATCH",132,635,1,BLUE,650);
         } else {
             text(steamGridDbOfflineFallback
                     ?(languageRussian?"ОФЛАЙН-БИБЛИОТЕКА  /  СОХРАНЁННЫЕ ОБЛОЖКИ":"OFFLINE LIBRARY  /  CACHED ARTWORK")
@@ -8346,7 +8346,7 @@ void drawScreen() {
                         row.x+row.width-10);
                 }
                 text(languageRussian?"ВЫБЕРИТЕ ТИП ДЛЯ ИСПОЛЬЗОВАНИЯ СОХРАНЁННОГО ФАЙЛА":
-                    "SELECT A TYPE TO USE ITS SAVED IMAGE",132,512,1,diagnosticsSecondary,480);
+                    "SELECT A TYPE TO USE ITS SAVED IMAGE",132,512,1,MUTED,480);
             } else if(sgdb.status==desknx::steamgriddb::ServiceStatus::LoadingAssets) {
                 textRole(languageRussian?"ЗАГРУЗКА ОБЛОЖЕК...":"LOADING ARTWORK...",
                     138,365,desknx::ui::TextRole::Body,
@@ -8384,7 +8384,7 @@ void drawScreen() {
                               assetChrome.accent.b,assetChrome.accent.a},
                         row.x+row.width-10);
                 }
-                text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,556,1,diagnosticsSecondary,470);
+                text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,556,1,MUTED,470);
             }
             const auto sgdbPreviewChrome=themeChrome(
                 desknx::ui::ThemeChromeRole::LibraryDetailSurface);
@@ -8413,7 +8413,7 @@ void drawScreen() {
                sgdb.selectedAsset<static_cast<int>(sgdb.assets.size())) {
                 const auto& asset=sgdb.assets[static_cast<size_t>(sgdb.selectedAsset)];
                 text(std::to_string(asset.width)+" x "+std::to_string(asset.height)+
-                    "   /   SCORE "+std::to_string(asset.score),530,526,1,diagnosticsAccent,1150);
+                    "   /   SCORE "+std::to_string(asset.score),530,526,1,BLUE,1150);
             } else if(steamGridDbOfflineFallback) {
                 text(languageRussian?"СОХРАНЕНО НА SD  /  ДОСТУПНО БЕЗ ИНТЕРНЕТА":
                     "SAVED ON SD CARD  /  AVAILABLE WITHOUT INTERNET",530,526,1,GREEN,1150);
@@ -8454,7 +8454,7 @@ void drawScreen() {
                       applyChrome.primaryText.b,applyChrome.primaryText.a},
                 apply.x+apply.width-10);
             text(languageRussian?"ВЛЕВО/ВПРАВО  ТИП  /  ВВЕРХ/ВНИЗ  ИЗОБРАЖЕНИЕ":
-                "LEFT / RIGHT  ART TYPE     UP / DOWN  IMAGE",112,635,1,diagnosticsAccent,760);
+                "LEFT / RIGHT  ART TYPE     UP / DOWN  IMAGE",112,635,1,BLUE,760);
         }
     }
 
