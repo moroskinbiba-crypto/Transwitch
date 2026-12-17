@@ -83,7 +83,32 @@
 
 ---
 
-# 1. ТЕКУЩИЙ СТАТУС — ПРОВЕРЕНО 2026-12-14
+# 1. ТЕКУЩИЙ СТАТУС — ПЕРЕПРОВЕРЕНО 2026-12-17
+
+## 1.0. Актуальный Git/CI snapshot
+
+Состояние этого раздела актуально на 2026-12-17. Старые таблицы и SHA в подразделах 1.1–1.8 ниже сохранены как исторический snapshot на 2026-12-14; они не описывают текущий main.
+
+| Объект | Проверенный статус |
+|---|---|
+| `main` | `588dff060dfc3c98751690c3a488adba4b086ddc` |
+| PR #108 | merged 2026-12-17 07:06:56 UTC; merge commit `d72bbcf1e936b764618107332aebed5f4594996a` |
+| PR #109 | merged 2026-12-17 07:13:48 UTC; current main HEAD `588dff060dfc3c98751690c3a488adba4b086ddc` |
+| PR #110 | open, draft; `frontend/swidesknx-visual-port-20261217` → `main`; head `e5f23decc8f9775897c0f264a126c6cf04d4f425` |
+
+На exact main HEAD `588dff06...` завершились SUCCESS:
+- Build DeskNX: run `49998817807` (#1655);
+- Build native Nintendo Switch NRO: run `49998817847` (#841);
+- Build experimental DeskNX HOME backend: run `49998817776` (#2528).
+
+Для PR #110 на точном head `e5f23decc8f9775897c0f264a126c6cf04d4f425` запущены push- и pull_request-workflows:
+- push: `50023919499`, `50023919721`, `50023919410`;
+- pull_request: `50024008015`, `50024007888`, `50024008387`.
+На момент этой записи все шесть были in_progress; ни один результат нельзя считать SUCCESS до завершения exact-head runs.
+
+PR #108/#109 подтверждены GitHub как merged. В main ровно две зарегистрированные темы: Windows 98 (ID/index 0) и SOCOMA (ID/index 1). Пять идентификаторов ocean/aurora/graphite/nebula/ember не являются темами Transwitch и не должны возвращаться в ThemeRegistry.
+
+## 1.1. Git topology (исторический snapshot 2026-12-14)
 
 ## 1.1. Git topology
 
@@ -464,6 +489,16 @@ Host test `generation_safe_replace_test.cpp` проверяет:
 
 Здесь перечислено то, что нельзя выдавать за готовое. Статус обновляй по мере реальной реализации.
 
+## 3.0. SWIDESKNX-inspired frontend port — начат, не завершён
+
+- Draft PR #110: `frontend/swidesknx-visual-port-20261217`, base main `588dff06...`.
+- Исследован SWIDESKNX snapshot `0297427e...`. Он использует отдельный software Canvas/App слой; Transwitch остаётся на SDL2/Horizon и существующих native visual components. Переносится visual direction и screen composition, а не второй renderer/backend.
+- Первая функциональная порция увеличивает Home cells с 154×112 до 180×128, задаёт единый `HomeWorkspaceGridLayout` для paint/touch/drag, ограничивает desktop touch band фактической нижней границей сетки и делает SOCOMA grid guides менее заметными.
+- Добавлены regression assertions в `visual_geometry_test` и `theme_modules_test`; build/test на exact PR SHA ещё выполняется.
+- **Не готово:** полная визуальная миграция Home widgets/focus, Library, Settings, Tools/Quick Settings, pickers/modals, screenshot matrix 1280×720 для обеих тем и двух языков. Физический Switch acceptance не выполнялся.
+- Точный экранный маршрут и ограничения описаны в `docs/SWIDESKNX_FRONTEND_PORT.md`.
+
+
 ## 3.1. SD worker lifecycle — частично; catalogue cache publication закрыт на текущем слое
 
 **Сделано в PR #90:**
@@ -630,7 +665,9 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 
 ## P0-D. Frontend Overhaul / font reliability
 
-**Статус:** продолжается в PR #103. Home footer now uses theme-owned shell and contrast tokens; compact RU action labels avoid obvious width overruns, pending visual proof.
+**Статус на 2026-12-17:** design-system/frontend foundation from the previous chain is in main through PR #108/#109. The screen-by-screen visual port now continues in draft PR #110; current work has only completed the first Home grid slice. Its exact-head push and pull_request checks are in progress.
+
+**Статус:** была начата в PR #103. Home footer now uses theme-owned shell and contrast tokens; compact RU action labels avoid obvious width overruns, pending visual proof.
 
 1. Runtime package содержит полный `switch/DeskNX/media`, а не только DeskNX.nro; Google Fonts pinned to immutable revision; SFNT/cmap/Russian glyph validation запускается на packaging.
 2. Glyph fallback проверяет UTF-8 codepoints перед растеризацией; missing / malformed / non-BMP glyphs переходят на deterministic bitmap fallback, misses memoized. Custom font candidate допускается только после Latin/RU probe including Ё; last-known-good face не заменяется до успешной проверки.
@@ -696,6 +733,19 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 ---
 
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
+
+### 2026-12-17 — SWIDESKNX-inspired native frontend port, phase 1
+
+- **Branch / PR:** `frontend/swidesknx-visual-port-20261217`, PR #110 (open, Draft), base `main`.
+- **Base main SHA:** `588dff060dfc3c98751690c3a488adba4b086ddc`. **PR head at journal update:** `e5f23decc8f9775897c0f264a126c6cf04d4f425`.
+- **Сверка main:** PR #108 merged at `d72bbcf1e936b764618107332aebed5f4594996a`; PR #109 merged at `588dff060dfc3c98751690c3a488adba4b086ddc`. Exact-main DeskNX/NRO/HOME runs `49998817807`, `49998817847`, `49998817776` are SUCCESS.
+- **Files:** `include/desknx/VisualContracts.hpp` adds `HomeWorkspaceGridLayout`; `source/main.cpp` uses that single geometry for tile paint, grid layout, pointer selection and drag mapping; `source/themes/SOCOMA/SocomaTheme.cpp` reduces workspace grid line opacity; `tests/visual_geometry_test.cpp` and `tests/theme_modules_test.cpp` add regression assertions; `docs/SWIDESKNX_FRONTEND_PORT.md` records the clean native port strategy and full screen sequence.
+- **Behavior:** home cells change from 154×112 to 180×128 at (65,134), with 6×3 layout, 14 px X / 12 px Y gaps, right edge 1215 and bottom edge 542. Footer begins at y=548; footer and dock geometry/actions are unchanged. Invalid span geometry returns an empty rect. No launch/backend/persistence/theme ID changes.
+- **License/architecture:** the inspected SWIDESKNX snapshot has no root LICENSE file and uses a separate renderer/App architecture. This branch reimplements the visual direction using Transwitch's existing SDL2 components instead of copying its source or adding a second UI stack.
+- **Tests:** geometry and theme regression tests are added and wired into existing Build DeskNX / HOME host-test steps. On this journal update, all 3 push and 3 pull_request workflows for PR head `e5f23de...` were in progress; no success is claimed yet. Exact-head runs: `50023919499`, `50023919721`, `50023919410`, `50024008015`, `50024007888`, `50024008387`.
+- **Остаётся:** finish widget visual hierarchy/focus, Library, Settings, Tools/Quick Settings, all modal/picker states, RU/EN screenshots for both themes, and physical Switch verification. This PR remains Draft and must not be merged as a completed frontend port.
+- **Следующий шаг:** review exact-head CI and runtime screenshots, then port the Library screen against its current catalogue snapshot, card-grid contracts and SteamGridDB cache without changing catalogue or launch semantics.
+
 
 ### 2026-12-14 — Home footer: контекстные подсказки и читаемые действия
 
