@@ -4759,6 +4759,16 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             gUiComponents.widgetDivider(left,headerY+23,right-left,
                 SDL_Color{accent.r,accent.g,accent.b,accent.a},surfaceOpacity);
         };
+        auto widgetMetricSurface=[&](int x,int y,int width,int height,
+                                      bool active=false) {
+            const auto style=gUiComponents.chromeStyle(
+                desknx::ui::ThemeChromeRole::WidgetMetricSurface,0,active);
+            const SDL_Rect bounds{x,y,width,height};
+            if(!gUiComponents.chromeSurface(bounds,style,surfaceOpacity))
+                roundRect(x,y,width,height,style.radius,
+                    Color{style.fill.r,style.fill.g,style.fill.b,style.fill.a});
+            return style;
+        };
         auto progress=[&](int y,int percent) {
             const int barWidth=std::max(12,right-left);
             const int bounded=std::max(0,std::min(100,percent));
@@ -4876,8 +4886,8 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                      left,r.y+176,1,battery>=20?GREEN:RED,mid-8);
                 const int sideW=std::max(1,right-mid-8);
                 const int sideH=64;
-                roundRect(mid,r.y+38,sideW,sideH,9,Color{28,42,59,230});
-                roundRect(mid,r.y+112,sideW,sideH,9,Color{28,42,59,230});
+                (void)widgetMetricSurface(mid,r.y+38,sideW,sideH,joyconLeft.connected);
+                (void)widgetMetricSurface(mid,r.y+112,sideW,sideH,joyconRight.connected);
                 text(joyconLeft.connected?"JOY-CON L":"JOY-CON L",mid+8,r.y+47,1,MUTED,right);
                 text(joyconLeft.connected?
                     std::to_string(std::max(0,std::min(100,joyconLeft.level*25)))+"%":"N/A",
@@ -4975,7 +4985,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int col=i%columns,row=i/columns;
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
-                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                    (void)widgetMetricSurface(x,y,cellW,cellH);
                     text(names[i],x+7,y+7,1,MUTED,x+cellW-5);
                     text(values[i],x+7,y+cellH/2-1,1,
                          i<2?Color{255,255,255,255}:BLUE,x+cellW-5);
@@ -5094,8 +5104,8 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     text(freeSpaceText()+" FREE",left,r.y+42,4,WHITE,right);
                     if(dataB)progress(r.y+112,percent);
                     const int half=std::max(1,(right-left-8)/2);
-                    roundRect(left,r.y+146,half,58,8,Color{28,42,59,230});
-                    roundRect(left+half+8,r.y+146,half,58,8,Color{28,42,59,230});
+                    (void)widgetMetricSurface(left,r.y+146,half,58);
+                    (void)widgetMetricSurface(left+half+8,r.y+146,half,58);
                     text("USED",left+8,r.y+154,1,MUTED,left+half-4);
                     text(usedText,left+8,r.y+179,1,WHITE,left+half-4);
                     text("TOTAL",left+half+16,r.y+154,1,MUTED,right);
@@ -5614,7 +5624,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int y=bodyTop+5+i*29;
                     const Color stateColor=!cell.available?MUTED:
                         (cell.active?GREEN:Color{185,157,122,255});
-                    roundRect(left,y,std::max(1,innerWidth),23,7,Color{28,42,59,230});
+                    (void)widgetMetricSurface(left,y,std::max(1,innerWidth),23,cell.available&&cell.active);
                     text(cell.name,left+7,y+7,1,MUTED,right);
                     text(cell.value,right-55,y+7,1,stateColor,right);
                 }
@@ -5636,8 +5646,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const bool compactStyle=config.style==1;
                     const Color surface=config.style==2
                         ?Color{19,31,47,245}:Color{31,43,59,245};
-                    roundRect(x,y,cellW,cellH,9,
-                        compactStyle?Color{25,38,54,230}:surface);
+                    (void)widgetMetricSurface(x,y,cellW,cellH,cell.available&&cell.active);
                     roundRect(x+7,y+7,4,std::max(10,cellH-14),2,stateColor);
                     text(cell.name,x+15,y+5,1,MUTED,x+cellW-5);
                     text(cell.value,x+15,y+cellH/2,1,stateColor,x+cellW-5);
