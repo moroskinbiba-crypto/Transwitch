@@ -55,12 +55,26 @@ struct ThemeTokens {
     int spaceMd{12};
     int spaceLg{16};
     int spaceXl{24};
+    // Shared minimum physical touch target for interactive controls.
     int minimumTouchTarget{44};
     int iconSm{16};
     int iconMd{24};
     int iconLg{32};
     int focusRingWidth{2};
     std::uint8_t glowOpacity{54};
+
+    // Cached sheen colors used by translucent glass materials. Appended to
+    // preserve the stable four-field aggregate initializer used by legacy UI.
+    ColorToken surfaceHighlightStart{255,255,255,34};
+    ColorToken surfaceHighlightEnd{255,255,255,0};
+    ColorToken surfaceInnerEdge{225,245,255,18};
+    bool glassMaterials{true};
+
+    // Canvas colors are distinct from component surfaces. They let a theme
+    // define its desktop/background without screen-level palette branches.
+    ColorToken canvas{8,15,22,255};
+    ColorToken canvasGradientStart{9,19,28,255};
+    ColorToken canvasGradientEnd{8,15,22,255};
 };
 
 inline int clampToken(int value, int low, int high) noexcept {
@@ -78,7 +92,9 @@ inline ThemeTokens normalizeThemeTokens(ThemeTokens tokens) noexcept {
     tokens.spaceMd = clampToken(tokens.spaceMd, tokens.spaceSm, 48);
     tokens.spaceLg = clampToken(tokens.spaceLg, tokens.spaceMd, 56);
     tokens.spaceXl = clampToken(tokens.spaceXl, tokens.spaceLg, 64);
-    tokens.minimumTouchTarget = clampToken(tokens.minimumTouchTarget, 32, 96);
+    // Never normalize below the accessibility baseline. A too-small viewport
+    // is handled by hit-target geometry, not by weakening this design token.
+    tokens.minimumTouchTarget = clampToken(tokens.minimumTouchTarget, 44, 96);
     tokens.iconSm = clampToken(tokens.iconSm, 12, 32);
     tokens.iconMd = clampToken(tokens.iconMd, tokens.iconSm, 40);
     tokens.iconLg = clampToken(tokens.iconLg, tokens.iconMd, 48);

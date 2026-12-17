@@ -1,4 +1,5 @@
 #include <desknx/VisualGeometry.hpp>
+#include <desknx/VisualContracts.hpp>
 #include <desknx/DottedGrid.hpp>
 #include <algorithm>
 #include <cassert>
@@ -12,6 +13,32 @@ using desknx::visual::geometry::SpanRect;
 using desknx::visual::geometry::roundedFillSpans;
 
 int main() {
+    // Home context controls remain clear of the dock and provide full-size
+    // touch targets for the normal and widget-specific action sets.
+    {
+        using desknx::ui::WorkspaceFooterLayout;
+        assert(WorkspaceFooterLayout::surface.y==548);
+        assert(WorkspaceFooterLayout::surface.y+WorkspaceFooterLayout::surface.height==614);
+        assert(WorkspaceFooterLayout::statusLabel.inside(WorkspaceFooterLayout::surface));
+        assert(WorkspaceFooterLayout::globalHintLabel.inside(WorkspaceFooterLayout::surface));
+        for(int i=0;i<4;++i) {
+            const auto button=WorkspaceFooterLayout::hintButton(i);
+            assert(button.width==140&&button.height==44);
+            assert(button.y==559);
+            assert(button.x>=642&&button.x+button.width<=1230);
+        }
+        for(int i=0;i<3;++i) {
+            const auto button=WorkspaceFooterLayout::widgetActionButton(i);
+            assert(button.width==120&&button.height==44);
+            assert(button.y==559);
+            assert(button.x>=842&&button.x+button.width<=1230);
+        }
+        assert(WorkspaceFooterLayout::widgetSettingsButton.height==44);
+        assert(WorkspaceFooterLayout::tileSizeDecreaseButton.height==44);
+        assert(WorkspaceFooterLayout::tileSizeIncreaseButton.height==44);
+        assert(WorkspaceFooterLayout::removeTileButton.height==44);
+    }
+
     // The editor's dotted borders are a deterministic rect list, suitable
     // for one SDL_RenderFillRects batch per frame.
     {
@@ -24,6 +51,33 @@ int main() {
         assert(desknx::ui::forEachDottedCellRect(0,0,0,20,[](int,int,int,int){})==0);
         assert(desknx::ui::forEachDottedCellRect(0,0,20,-1,[](int,int,int,int){})==0);
     }
+
+    // Small visual controls receive a larger invisible hit target without
+    // changing their painted geometry.
+    {
+        using desknx::visual::geometry::makeHitTarget;
+        const SpanRect viewport{0, 0, 1280, 720};
+        const SpanRect visual{100, 100, 24, 28};
+        const SpanRect hit = makeHitTarget(visual, 44, 44, viewport);
+        assert(hit.w == 44 && hit.h == 44);
+        assert(hit.x <= visual.x && hit.y <= visual.y);
+        assert(hit.x + hit.w >= visual.x + visual.w);
+        assert(hit.y + hit.h >= visual.y + visual.h);
+
+        const SpanRect edgeVisual{0, 0, 18, 18};
+        const SpanRect edgeHit = makeHitTarget(edgeVisual, 44, 44, viewport);
+        assert(edgeHit.x == 0 && edgeHit.y == 0);
+        assert(edgeHit.w == 44 && edgeHit.h == 44);
+
+        const SpanRect narrowViewport{0, 0, 30, 20};
+        const SpanRect clipped = makeHitTarget(
+            SpanRect{4, 3, 10, 8}, 44, 44, narrowViewport);
+        assert(clipped.x == 0 && clipped.y == 0);
+        assert(clipped.w == 30 && clipped.h == 20);
+
+        assert(makeHitTarget(SpanRect{0, 0, 0, 10}, 44, 44, viewport).w == 0);
+    }
+
     SpanRect spans[MaxRoundedFillSpans]{};
     std::size_t count = roundedFillSpans(7, 11, 100, 40, 0, spans, MaxRoundedFillSpans);
     assert(count == 1);

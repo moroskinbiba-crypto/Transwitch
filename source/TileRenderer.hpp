@@ -34,6 +34,10 @@ public:
         components_ = nullptr;
     }
 
+    void invalidateRendererResources() noexcept {
+        releaseMask();
+    }
+
     bool artworkFrame(const SDL_Rect& bounds,
                       SDL_Color fill,
                       SDL_Color edge,
@@ -56,7 +60,9 @@ public:
         }
 
         if (components_) {
-            ok = components_->surface(bounds, fill, edge, radius, true,
+            // Square classic artwork frames avoid the three-layer shadow
+            // path; rounded SOCOMA artwork keeps its restrained elevation.
+            ok = components_->surface(bounds, fill, edge, radius, radius > 0,
                                       surfaceOpacity) && ok;
         } else if (renderer_) {
             ok = fillRounded(bounds, radius, fill) && ok;
@@ -108,7 +114,16 @@ public:
         SDL_Rect savedClip{};
         const bool savedClipEnabled = SDL_RenderIsClipEnabled(renderer_) == SDL_TRUE;
         SDL_RenderGetClipRect(renderer_, &savedClip);
-        if (SDL_RenderSetClipRect(renderer_, &viewport) != 0) return false;
+
+        // Nested artwork must never widen a clip established by its caller.
+        // SDL_RenderSetClipRect replaces the current clip, so intersect the
+        // tile viewport with the saved clip before issuing the texture copy.
+        SDL_Rect effectiveClip = viewport;
+        if (savedClipEnabled &&
+            SDL_IntersectRect(&savedClip, &viewport, &effectiveClip) != SDL_TRUE) {
+            return ok;
+        }
+        if (SDL_RenderSetClipRect(renderer_, &effectiveClip) != 0) return false;
 
         const SDL_Rect target{fit.x, fit.y, fit.w, fit.h};
         const bool copied = SDL_RenderCopy(renderer_, texture, nullptr, &target) == 0;

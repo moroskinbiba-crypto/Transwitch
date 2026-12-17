@@ -34,4 +34,28 @@ inline std::size_t roundedFillSpans(int x, int y, int width, int height, int rad
     }
     return count;
 }
+
+// Returns an expanded, viewport-clamped hit rectangle around a visual control.
+// The visual bounds remain unchanged; callers use this only for input testing.
+// Adjacent controls may still need explicit spacing to avoid overlapping targets.
+inline SpanRect makeHitTarget(const SpanRect& visual, int minWidth, int minHeight,
+                              const SpanRect& viewport) noexcept {
+    if (visual.w <= 0 || visual.h <= 0) return {};
+    int width = std::max(visual.w, std::max(1, minWidth));
+    int height = std::max(visual.h, std::max(1, minHeight));
+
+    const bool hasViewport = viewport.w > 0 && viewport.h > 0;
+    if (hasViewport) {
+        width = std::min(width, viewport.w);
+        height = std::min(height, viewport.h);
+    }
+
+    int x = visual.x - (width - visual.w) / 2;
+    int y = visual.y - (height - visual.h) / 2;
+    if (hasViewport) {
+        x = std::max(viewport.x, std::min(x, viewport.x + viewport.w - width));
+        y = std::max(viewport.y, std::min(y, viewport.y + viewport.h - height));
+    }
+    return {x, y, width, height};
+}
 } // namespace desknx::visual::geometry

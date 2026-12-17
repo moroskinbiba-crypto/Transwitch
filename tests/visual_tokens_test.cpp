@@ -44,7 +44,7 @@ int main() {
     assert(safe.spaceMd <= safe.spaceLg);
     assert(safe.spaceLg <= safe.spaceXl);
     assert(safe.spaceXl <= 64);
-    assert(safe.minimumTouchTarget == 32);
+    assert(safe.minimumTouchTarget == 44);
     assert(safe.iconSm == 12);
     assert(safe.iconSm <= safe.iconMd);
     assert(safe.iconMd <= safe.iconLg);

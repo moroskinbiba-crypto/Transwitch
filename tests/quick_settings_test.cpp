@@ -1,6 +1,7 @@
 #include <desknx/QuickSettings.hpp>
 #include <cassert>
 #include <cstdio>
+#include <limits>
 
 using namespace desknx::quicksettings;
 
@@ -147,6 +148,66 @@ void testItemKinds() {
     assert(QuickSettingsState::isMusicTransport(ItemIndex::MusicProgress));
 }
 
+
+void testNavigationRejectsInvalidEnumsAndHandlesExtremeDeltas() {
+    QuickSettingsState qs;
+    qs.selectItem(ItemIndex::Brightness);
+    qs.selectItem(ItemIndex::Count);
+    qs.selectItem(static_cast<ItemIndex>(255));
+    assert(qs.selectedItem() == ItemIndex::Brightness);
+
+    qs.moveVertical(std::numeric_limits<int>::max());
+    assert(qs.selectedItem() == ItemIndex::PowerActions);
+    qs.moveVertical(std::numeric_limits<int>::min());
+    assert(qs.selectedItem() == ItemIndex::MusicTransport);
+
+    qs.cycleMusicControl(std::numeric_limits<int>::max());
+    assert(qs.selectedMusicControl() == MusicControl::Next);
+    qs.cycleMusicControl(std::numeric_limits<int>::min());
+    assert(qs.selectedMusicControl() == MusicControl::Prev);
+
+    qs.cyclePowerAction(std::numeric_limits<int>::min());
+    assert(qs.selectedPower() == PowerAction::Reboot);
+}
+
+void testRejectsInvalidTelemetryAndSliderInputs() {
+    QuickSettingsState qs;
+    const float originalSfx = qs.sfxVolume();
+    qs.setSlider(ItemIndex::MusicTransport, 0.9f);
+    qs.adjustSlider(static_cast<ItemIndex>(255), 0.2f);
+    qs.setSlider(ItemIndex::SfxVolume, std::numeric_limits<float>::quiet_NaN());
+    qs.adjustSlider(ItemIndex::Brightness, std::numeric_limits<float>::infinity());
+    qs.setAnimProgress(std::numeric_limits<float>::quiet_NaN());
+    assert(qs.sfxVolume() == originalSfx);
+    assert(qs.brightness() == 0.5f);
+    assert(qs.animProgress() == 0.f);
+
+    MusicUiState music;
+    music.volume = std::numeric_limits<float>::quiet_NaN();
+    music.positionSeconds = -10.f;
+    music.durationSeconds = 12.f;
+    music.currentIndex = -4;
+    music.repeat = static_cast<MusicRepeatMode>(255);
+    qs.setMusicState(music);
+    assert(qs.musicState().volume == 0.f);
+    assert(qs.musicState().positionSeconds == 0.f);
+    assert(qs.musicState().currentIndex == 0);
+    assert(qs.musicState().repeat == MusicRepeatMode::Off);
+
+    music.volume = 4.f;
+    music.positionSeconds = 20.f;
+    qs.setMusicState(music);
+    assert(qs.musicState().volume == 1.f);
+    assert(qs.musicState().positionSeconds == 12.f);
+
+    qs.setBatteryStatus(150, true);
+    assert(qs.batteryPercent() == -1);
+    assert(!qs.batteryCharging());
+    qs.setBatteryStatus(100, true);
+    assert(qs.batteryPercent() == 100);
+    assert(qs.batteryCharging());
+}
+
 int main() {
     testInit();
     testShowHide();
@@ -159,6 +220,8 @@ int main() {
     testPlaylistToggle();
     testBatteryStatus();
     testItemKinds();
+    testNavigationRejectsInvalidEnumsAndHandlesExtremeDeltas();
+    testRejectsInvalidTelemetryAndSliderInputs();
     std::puts("quick_settings_test: ok");
     return 0;
 }

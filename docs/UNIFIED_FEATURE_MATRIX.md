@@ -70,7 +70,6 @@ Status key:
 | Widget configuration/editor | Partially integrated | `WidgetConfig.hpp`, `WidgetLayout.hpp`, widget editor states and tests | Audit every widget kind for real data source, loading/stale/offline/error states and edit persistence. |
 | Premium widget domain modules | Partial | Host tests and helper modules exist; not all are complete user-facing services | Keep incomplete features clearly labelled. |
 | Music / achievements / social / theme shop | Prototype/domain only | `MusicPlayer.hpp`, `AchievementPacks.hpp`, `SocialFeatures.hpp`, `ThemeShop.hpp`; `docs/FEATURES.md` disclaims production completion | Do not advertise as implemented. Separate module projects after core stability. |
-| Nextendo presence / catalog | Integrated; service-dependent | `NextendoPlayers.*`, `NextendoGameCatalog.*`, UI and diagnostics | Preserve honest online/error states. Friends list still requires consented OAuth and is not implemented. |
 
 ## System and overlay integration
 
@@ -81,14 +80,12 @@ Status key:
 | IPC validation / heartbeat | Implemented and more developed than old audit branch | `ProtocolRules.hpp`, `ProtocolParser.cpp`, `MenuLiveness.hpp`, backend state-machine tests | Keep strict size/version/command checks and bounded Busy semantics. |
 | ECS worker recovery | Implemented | `ExternalContent.cpp` uses exited-state publication, join/destroy/recreate, registration rollback and separate log | Keep ownership semantics; still needs real Atmosphère tests. |
 | NPDM capability audit | Missing as a tracked repeatable tool | Old `audit/npdm-capability-inventory` adds `scripts/audit_npdm_capabilities.py` and review doc | Candidate P1 release/security audit tool; must remain read-only and not silently widen permissions. |
-| Nextendo Tesla overlay | Implemented as separate NRO/OVL target | `overlays/NextendoOnline` and its workflow | Keep independent from launcher; overlay CI is separate. |
 | Install / uninstall / recovery scripts | Implemented with host recovery tests | `scripts/install-system.sh`, `uninstall-system.sh`, `tests/test-recovery.sh` | Add test matrix for every interruption point; physical recovery test remains required. |
 | Build manifest / firmware declaration | Partial | Toolchain refs exist in system workflow; default devkit container still `latest`; no signed build manifest for standalone package | Add pinned toolchain/container and manifest with commit, tool versions, target refs and artifact SHA-256. |
 
 ## Explicitly not in the release feature set
 
 - Donor-title / full-RAM Homebrew Application Mode.
-- Nextendo friends list / OAuth.
 - MP4 or video wallpaper.
 - Achievements, MTP, Discord, Spotify/music service and theme shop.
 - Production updater and lock screen.

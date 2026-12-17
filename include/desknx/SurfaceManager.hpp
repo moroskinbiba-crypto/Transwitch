@@ -22,9 +22,11 @@ enum class SurfaceId : std::uint8_t {
     DeleteConfirmation,
     Favorites,
     WidgetEditor,
-    Nextendo,
     SteamGridDb,
     QuickSettings,
+    ResetAppearanceConfirmation,
+    ResetWorkspaceAppearanceConfirmation,
+    Count,
 };
 
 struct SurfaceEntry {
@@ -39,7 +41,11 @@ struct SurfaceEntry {
 // keyboard/controller focus owner for that frame.
 class SurfaceManager final {
 public:
-    static constexpr std::size_t Capacity = 20;
+    // Keep storage capacity tied to the declared surface inventory. Adding a
+    // new SurfaceId therefore cannot silently make refreshSurfaceManager drop
+    // the final overlay when every parent/child layer is visible.
+    static constexpr std::size_t Capacity =
+        static_cast<std::size_t>(SurfaceId::Count);
 
     void beginFrame() noexcept {
         entries_ = {};
@@ -51,6 +57,9 @@ public:
 
     bool push(SurfaceId id, bool ownsInput, bool dimsBackground,
               std::uint8_t dimAlpha = 174) noexcept {
+        // Count is a sentinel, not a renderable surface. Also reject malformed
+        // enum values before they can consume stack capacity or become topmost.
+        if (static_cast<std::size_t>(id) >= Capacity) return false;
         for (std::size_t i = 0; i < count_; ++i) {
             if (entries_[i].id == id) {
                 entries_[i] = SurfaceEntry{id, ownsInput, dimsBackground,

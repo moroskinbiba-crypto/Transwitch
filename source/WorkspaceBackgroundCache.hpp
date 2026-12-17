@@ -48,6 +48,13 @@ public:
                 "[background-cache] worker unavailable; backgrounds stay on fallback\n");
     }
 
+    // Preserve decoded/in-flight CPU work, but drop every renderer-owned
+    // texture and allow paths that failed on the previous device to retry.
+    void invalidateRendererResources() {
+        clearTextures();
+        failedUntil_.clear();
+    }
+
     void setPriorityPath(const std::string& path) {
         if (path.empty()) {
             clearPriority();

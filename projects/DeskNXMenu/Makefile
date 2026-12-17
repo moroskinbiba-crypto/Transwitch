@@ -14,10 +14,6 @@ SDL2_LIBS       := $(shell pkg-config --static --libs SDL2 2>/dev/null)
 SDL2_IMAGE_LIBS := $(shell pkg-config --static --libs SDL2_image 2>/dev/null)
 SDL2_TTF_LIBS   := $(shell pkg-config --static --libs SDL2_ttf 2>/dev/null)
 CURL_LIBS      := $(shell pkg-config --static --libs libcurl 2>/dev/null)
-SODIUM_LIBS    := $(shell pkg-config --static --libs libsodium 2>/dev/null)
-ifeq ($(strip $(SODIUM_LIBS)),)
-SODIUM_LIBS := -lsodium
-endif
 ifeq ($(strip $(SDL2_LIBS)),)
 SDL2_LIBS := -lSDL2
 endif
@@ -33,6 +29,7 @@ include $(LIBNX)/switch_rules
 TARGET      := DeskNXMenu
 BUILD       := build
 SOURCES     := ../../source ./source
+THEME_DIRS  := ../../source/themes ../../source/themes/Windows98 ../../source/themes/SOCOMA
 INCLUDES    := ../../include ../../projects/common/include
 APP_TITLE   := DeskNX
 APP_AUTHOR  := DeskNX contributors
@@ -53,7 +50,7 @@ CFLAGS      += $(INCLUDE)
 CXXFLAGS    := $(CFLAGS) -std=gnu++17 -fno-rtti -fno-exceptions
 ASFLAGS     := -g $(ARCH)
 LDFLAGS     = -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections
-LIBS        := $(SDL2_IMAGE_LIBS) $(SDL2_TTF_LIBS) $(SDL2_LIBS) $(CURL_LIBS) $(SODIUM_LIBS) -lnx
+LIBS        := $(SDL2_IMAGE_LIBS) $(SDL2_TTF_LIBS) $(SDL2_LIBS) $(CURL_LIBS) -lnx
 LIBDIRS     := $(PORTLIBS) $(LIBNX)
 
 ifneq ($(BUILD),$(notdir $(CURDIR)))
@@ -61,15 +58,17 @@ export OUTPUT := $(CURDIR)/$(TARGET)
 export TOPDIR := $(CURDIR)
 export APP_JSON := $(CURDIR)/DeskNXMenu.json
 export OUTDIR := $(CURDIR)/../../SdOut/switch/DeskNX/bin/Menu
-export VPATH := $(foreach dir,$(SOURCES),$(abspath $(CURDIR)/$(dir)))
+export VPATH := $(foreach dir,$(SOURCES),$(abspath $(CURDIR)/$(dir))) \
+                $(foreach dir,$(THEME_DIRS),$(abspath $(CURDIR)/$(dir)))
 export DEPSDIR := $(CURDIR)/$(BUILD)
 MENU_CPPFILES := $(filter-out main.cpp,$(notdir $(wildcard ./source/*.cpp)))
 COMMON_CPPFILES := $(notdir $(wildcard ../../source/*.cpp))
+THEME_CPPFILES := $(foreach dir,$(THEME_DIRS),$(notdir $(wildcard $(dir)/*.cpp)))
 # source/main.cpp is the full HOME UI: it owns MenuReady, heartbeat, IPC,
 # catalogue, input, workspace persistence and game/NRO launch requests.
 # The smaller projects/DeskNXMenu/source/main.cpp is a prototype and must not
 # be linked as a second entry point or used instead of the system UI.
-CPPFILES := $(COMMON_CPPFILES) $(MENU_CPPFILES)
+CPPFILES := $(COMMON_CPPFILES) $(THEME_CPPFILES) $(MENU_CPPFILES)
 CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 SFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
 ifeq ($(strip $(CPPFILES)),)

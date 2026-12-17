@@ -10,6 +10,7 @@
 #include <switch.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <cerrno>
 #include <cstdarg>
@@ -33,13 +34,25 @@ using desknx::model::Candidate;
 using desknx::model::Kind;
 constexpr size_t MaxItems = static_cast<size_t>(desknx::model::MaxItems);
 constexpr size_t GameReserve = 32;
-constexpr size_t WidgetReserve = 7;
+constexpr size_t WidgetReserve = 12;
 constexpr const char* CacheDir = "sdmc:/switch/DeskNX/cache";
 constexpr const char* IconsDir = "sdmc:/switch/DeskNX/cache/icons";
 constexpr const char* CacheFile = "sdmc:/switch/DeskNX/cache/catalogue.tsv";
 constexpr const char* CacheTemp = "sdmc:/switch/DeskNX/cache/catalogue.tmp";
 constexpr size_t MaxNroAssetBytes = 2 * 1024 * 1024;
-
+struct CacheCommitContext { CommitFileCallback commitFile{nullptr}; void* callbackContext{nullptr}; std::uint64_t storageGeneration{0}; std::uint64_t scanSequence{0}; };
+std::atomic<std::uint64_t> gCacheScanSequence{0};
+std::string cacheTemporaryPath(const char* base,const CacheCommitContext& context) {
+ return std::string(base)+".g"+std::to_string(context.storageGeneration)+".scan"+std::to_string(context.scanSequence);
+}
+bool publishCacheFile(const CacheCommitContext& context,const std::string& temporaryPath,
+ const char* destinationPath,const char* backupPath,bool keepBackupOnSuccess) {
+ if(!context.commitFile){std::remove(temporaryPath.c_str());return false;}
+ const bool published=context.commitFile(context.storageGeneration,temporaryPath.c_str(),
+ destinationPath,backupPath,keepBackupOnSuccess,context.callbackContext);
+ if(!published)std::remove(temporaryPath.c_str());
+ return published;
+}
 struct GameRecord { u64 id; u64 last_updated; u32 viewFlags; bool updateStatusAvailable; };
 struct NroFile { std::string path; u64 size; u64 mtime; };
 struct Signatures {
@@ -73,25 +86,23 @@ void EnsureCacheDirectories() {
 }
 
 void LogDiagnostic(const char* format, ...) {
-    EnsureCacheDirectories();
     char message[1024]{};
     va_list args;
     va_start(args, format);
     std::vsnprintf(message, sizeof(message), format, args);
     va_end(args);
+    // Diagnostics owns the bounded writer and its SD-unavailable latch.
     desknx::diag::Write("catalogue", "trace", "%s", message);
+}
 
-    // Keep the original focused log for backwards compatibility.
-    constexpr const char* LogFile = "sdmc:/switch/DeskNX/catalogue.log";
-    struct stat st{};
-    if (stat(LogFile, &st) == 0 && st.st_size > 128 * 1024) {
-        std::remove("sdmc:/switch/DeskNX/catalogue.log.old");
-        std::rename(LogFile, "sdmc:/switch/DeskNX/catalogue.log.old");
-    }
-    FILE* file = std::fopen(LogFile, "a");
-    if (!file) return;
-    std::fprintf(file, "[%lld] %s\n", static_cast<long long>(std::time(nullptr)), message);
-    std::fclose(file);
+bool cacheReadCancelled(CancelCallback cancel, void* context) {
+    return cancel && cancel(context);
+}
+
+bool cacheReadCheckpoint(CancelCallback cancel, void* context,
+                         std::size_t entriesVisited) {
+    return (entriesVisited % desknx::nro_scan::CancellationCheckStride) == 0 &&
+        cacheReadCancelled(cancel, context);
 }
 std::string fileTitle(const std::string& path) {
     const size_t slash = path.find_last_of('/');
@@ -139,10 +150,9 @@ std::vector<GameRecord> ReadGameRecords(bool nsReady, std::uint32_t& errorCode) 
         return records;
     }
 
-    // Enumerate only installed application records. Transwitch no longer
-    // asks NS for ApplicationViews/NeedsUpdate metadata: online compatibility
-    // and update recommendations come exclusively from the signed Nextendo
-    // game catalogue, not eShop-derived presentation flags.
+    // Enumerate installed application records only. Installed NACP DisplayVersion
+    // is local metadata; DeskNX does not claim remote version compatibility or
+    // synthesize update recommendations from unrelated service flags.
     std::vector<NsApplicationRecord> installed;
     LogDiagnostic("ns_list begin");
     const Result listRc = desknx::slaunch::EnumerateInstalled(installed);
@@ -256,9 +266,12 @@ using NroMetadataCache = std::unordered_map<std::string, NroMetadata>;
 constexpr const char* NroMetadataFile = "sdmc:/switch/DeskNX/cache/nro-metadata.tsv";
 constexpr const char* NroMetadataTemp = "sdmc:/switch/DeskNX/cache/nro-metadata.tmp";
 
-NroMetadataCache ReadNroMetadataCache(bool* validOut = nullptr) {
+NroMetadataCache ReadNroMetadataCache(bool* validOut = nullptr,
+                                      CancelCallback cancel = nullptr,
+                                      void* cancelContext = nullptr) {
     if(validOut)*validOut=false;
     NroMetadataCache cache;
+    if(cacheReadCancelled(cancel,cancelContext))return cache;
     struct stat st{};
     constexpr size_t MaxBytes = 768 * 1024;
     if (stat(NroMetadataFile, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -270,6 +283,7 @@ NroMetadataCache ReadNroMetadataCache(bool* validOut = nullptr) {
     if (!std::getline(input, line) || line != "DESKNXNR1") return {};
     size_t count = 0;
     while (std::getline(input, line)) {
+        if(cacheReadCheckpoint(cancel,cancelContext,count))return {};
         if (line.size() > 2200 || ++count > MaxItems) return {};
         const auto fields = desknx::model::splitTabs(line);
         if (fields.size() != 4 || fields[0].empty() || fields[0].size() > 1024 ||
@@ -289,9 +303,10 @@ NroMetadataCache ReadNroMetadataCache(bool* validOut = nullptr) {
     return cache;
 }
 
-bool WriteNroMetadataCache(const NroMetadataCache& cache) {
+bool WriteNroMetadataCache(const NroMetadataCache& cache,const CacheCommitContext& commit) {
     EnsureCacheDirectories();
-    std::ofstream output(NroMetadataTemp, std::ios::binary | std::ios::trunc);
+    const std::string temporaryPath=cacheTemporaryPath(NroMetadataTemp,commit);
+    std::ofstream output(temporaryPath,std::ios::binary|std::ios::trunc);
     if (!output) return false;
     output << "DESKNXNR1\n";
     size_t written = 0;
@@ -307,25 +322,20 @@ bool WriteNroMetadataCache(const NroMetadataCache& cache) {
     const bool good = output.good();
     output.close();
     if (!good) {
-        std::remove(NroMetadataTemp);
-        return false;
+        std::remove(temporaryPath.c_str());return false;
     }
-    const auto status = desknx::safeio::replaceFilePreservingOnFailure(
-        NroMetadataTemp, NroMetadataFile,
-        "sdmc:/switch/DeskNX/cache/nro-metadata.bak", true);
-    if (status != desknx::safeio::ReplaceStatus::Success) {
-        std::remove(NroMetadataTemp);
-        return false;
-    }
-    return true;
+    return publishCacheFile(commit,temporaryPath,NroMetadataFile,
+        "sdmc:/switch/DeskNX/cache/nro-metadata.bak",true);
 }
 
 using GameTimestampCache = std::unordered_map<u64, u64>;
 constexpr const char* GameTimestampFile = "sdmc:/switch/DeskNX/cache/game-timestamps.tsv";
 constexpr const char* GameTimestampTemp = "sdmc:/switch/DeskNX/cache/game-timestamps.tmp";
 
-GameTimestampCache ReadGameTimestampCache() {
+GameTimestampCache ReadGameTimestampCache(CancelCallback cancel = nullptr,
+                                           void* cancelContext = nullptr) {
     GameTimestampCache cache;
+    if(cacheReadCancelled(cancel,cancelContext))return cache;
     struct stat st{};
     constexpr size_t MaxBytes = 128 * 1024;
     if (stat(GameTimestampFile, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -337,6 +347,7 @@ GameTimestampCache ReadGameTimestampCache() {
     if (!std::getline(input, line) || line != "DESKNXGT1") return {};
     size_t count = 0;
     while (std::getline(input, line)) {
+        if(cacheReadCheckpoint(cancel,cancelContext,count))return {};
         if (line.size() > 64 || ++count > 4096) return {};
         const auto fields = desknx::model::splitTabs(line);
         if (fields.size() != 2 || !isHexTitleId(fields[0])) continue;
@@ -349,9 +360,10 @@ GameTimestampCache ReadGameTimestampCache() {
     return cache;
 }
 
-bool WriteGameTimestampCache(const GameTimestampCache& cache) {
+bool WriteGameTimestampCache(const GameTimestampCache& cache,const CacheCommitContext& commit) {
     EnsureCacheDirectories();
-    std::ofstream output(GameTimestampTemp, std::ios::binary | std::ios::trunc);
+    const std::string temporaryPath=cacheTemporaryPath(GameTimestampTemp,commit);
+    std::ofstream output(temporaryPath,std::ios::binary|std::ios::trunc);
     if (!output) return false;
     output << "DESKNXGT1\n";
     for (const auto& entry : cache) {
@@ -364,17 +376,10 @@ bool WriteGameTimestampCache(const GameTimestampCache& cache) {
     const bool good = output.good();
     output.close();
     if (!good) {
-        std::remove(GameTimestampTemp);
-        return false;
+        std::remove(temporaryPath.c_str());return false;
     }
-    const auto status = desknx::safeio::replaceFilePreservingOnFailure(
-        GameTimestampTemp, GameTimestampFile,
-        "sdmc:/switch/DeskNX/cache/game-timestamps.bak", true);
-    if (status != desknx::safeio::ReplaceStatus::Success) {
-        std::remove(GameTimestampTemp);
-        return false;
-    }
-    return true;
+    return publishCacheFile(commit,temporaryPath,GameTimestampFile,
+        "sdmc:/switch/DeskNX/cache/game-timestamps.bak",true);
 }
 
 struct DirectoryStamp {
@@ -396,9 +401,11 @@ DirectoryStamp directoryStampFromStat(const struct stat& st) {
 bool sameDirectoryStamp(const DirectoryStamp& a,const DirectoryStamp& b) {
     return a.mtime==b.mtime&&a.ctime==b.ctime&&a.size==b.size;
 }
-DirectoryStampCache ReadNroDirectoryStampCache(bool* validOut=nullptr) {
+DirectoryStampCache ReadNroDirectoryStampCache(bool* validOut=nullptr,
+    CancelCallback cancel=nullptr,void* cancelContext=nullptr) {
     if(validOut)*validOut=false;
     DirectoryStampCache cache;
+    if(cacheReadCancelled(cancel,cancelContext))return cache;
     struct stat st{};
     constexpr size_t MaxBytes=6u*1024u*1024u;
     if(stat(NroDirectoryCacheFile,&st)!=0||!S_ISREG(st.st_mode)||
@@ -410,6 +417,7 @@ DirectoryStampCache ReadNroDirectoryStampCache(bool* validOut=nullptr) {
     if(!std::getline(input,line)||line!="DESKNXDIR2")return {};
     size_t count=0;
     while(std::getline(input,line)) {
+        if(cacheReadCheckpoint(cancel,cancelContext,count))return {};
         if(line.size()>1200||++count>MaxCachedDirectories)return {};
         const auto fields=desknx::model::splitTabs(line);
         if(fields.size()!=4||fields[0].empty()||fields[0].size()>1024)return {};
@@ -428,12 +436,12 @@ DirectoryStampCache ReadNroDirectoryStampCache(bool* validOut=nullptr) {
     if(validOut)*validOut=true;
     return cache;
 }
-bool WriteNroDirectoryStampCache(const DirectoryStampCache& cache) {
+bool WriteNroDirectoryStampCache(const DirectoryStampCache& cache,const CacheCommitContext& commit) {
     if(cache.empty()||cache.size()>MaxCachedDirectories)return false;
-    for(const auto& entry:cache)
-        if(entry.first.empty()||entry.first.size()>512)return false;
+    for(const auto& entry:cache)if(entry.first.empty()||entry.first.size()>512)return false;
     EnsureCacheDirectories();
-    std::ofstream output(NroDirectoryCacheTemp,std::ios::binary|std::ios::trunc);
+    const std::string temporaryPath=cacheTemporaryPath(NroDirectoryCacheTemp,commit);
+    std::ofstream output(temporaryPath,std::ios::binary|std::ios::trunc);
     if(!output)return false;
     output<<"DESKNXDIR2\n";
     for(const auto& entry:cache) {
@@ -443,15 +451,9 @@ bool WriteNroDirectoryStampCache(const DirectoryStampCache& cache) {
     output.flush();
     const bool good=output.good();
     output.close();
-    if(!good){std::remove(NroDirectoryCacheTemp);return false;}
-    const auto status=desknx::safeio::replaceFilePreservingOnFailure(
-        NroDirectoryCacheTemp,NroDirectoryCacheFile,
+    if(!good){std::remove(temporaryPath.c_str());return false;}
+    return publishCacheFile(commit,temporaryPath,NroDirectoryCacheFile,
         "sdmc:/switch/DeskNX/cache/nro-directories.bak",true);
-    if(status!=desknx::safeio::ReplaceStatus::Success) {
-        std::remove(NroDirectoryCacheTemp);
-        return false;
-    }
-    return true;
 }
 bool SameNroDirectoryStampCache(const DirectoryStampCache& a,
                                 const DirectoryStampCache& b) {
@@ -467,7 +469,7 @@ struct NroDirectoryTiming { std::string path; std::uint64_t elapsedMs{0}; size_t
 struct NroDirectoryScanStats {
     size_t reusedDirectories{0},enumeratedDirectories{0},directoriesVisited{0},entriesVisited{0};
     size_t statChecks{0},fallbackStatChecks{0},nroStatChecks{0},dTypeClassifiedEntries{0},directoryStatChecks{0};
-    bool complete{true},truncated{false};
+    bool complete{true},truncated{false},cancelled{false};
     std::vector<NroDirectoryTiming> slowestDirectories;
 };
 class NroDirectoryTimer final {
@@ -498,10 +500,23 @@ private:
 };
 constexpr size_t MaxNroInventoryFiles=desknx::nro_scan::MaxFiles;
 
+bool CheckNroScanCancellation(NroDirectoryScanStats& stats,
+    desknx::catalog::CancelCallback cancel,void* context) {
+    if(stats.cancelled)return true;
+    if(cancel&&cancel(context)) {
+        stats.cancelled=true;
+        stats.complete=false;
+        return true;
+    }
+    return false;
+}
+
 void CollectNrosIncremental(const std::string& root,int depth,
     std::vector<NroFile>& out,const DirectoryStampCache& oldDirectories,
     const NroMetadataCache& oldNros,DirectoryStampCache& freshDirectories,
-    bool allowCache,NroDirectoryScanStats& stats) {
+    bool allowCache,NroDirectoryScanStats& stats,
+    desknx::catalog::CancelCallback cancel,void* cancelContext) {
+    if(CheckNroScanCancellation(stats,cancel,cancelContext))return;
     if(depth>desknx::nro_scan::MaxDepth) {
         stats.complete=false;stats.truncated=true;return;
     }
@@ -524,7 +539,10 @@ void CollectNrosIncremental(const std::string& root,int depth,
     std::vector<std::pair<std::string,DirectoryStamp>> cachedSubdirectories;
     std::vector<NroFile> cachedFiles;
     if(reusable) {
+        size_t checkedDirectories=0;
         for(const auto& entry:oldDirectories) {
+            if((checkedDirectories++%desknx::nro_scan::CancellationCheckStride)==0 &&
+               CheckNroScanCancellation(stats,cancel,cancelContext))return;
             if(entry.first.compare(0,prefix.size(),prefix)!=0)continue;
             struct stat childStat{};
             ++stats.statChecks;++stats.directoryStatChecks;
@@ -538,7 +556,10 @@ void CollectNrosIncremental(const std::string& root,int depth,
         }
     }
     if(reusable) {
+        size_t checkedFiles=0;
         for(const auto& entry:oldNros) {
+            if((checkedFiles++%desknx::nro_scan::CancellationCheckStride)==0 &&
+               CheckNroScanCancellation(stats,cancel,cancelContext))return;
             if(entry.first.compare(0,prefix.size(),prefix)!=0)continue;
             struct stat fileStat{};
             ++stats.statChecks;++stats.nroStatChecks;
@@ -552,6 +573,7 @@ void CollectNrosIncremental(const std::string& root,int depth,
         }
     }
     if(reusable) {
+        if(CheckNroScanCancellation(stats,cancel,cancelContext))return;
         if(stats.directoriesVisited+cachedSubdirectories.size()>
            desknx::nro_scan::MaxDirectories) {
             stats.complete=false;stats.truncated=true;return;
@@ -589,6 +611,8 @@ void CollectNrosIncremental(const std::string& root,int depth,
             stats.complete=false;stats.truncated=true;break;
         }
         ++stats.entriesVisited;
+        if((stats.entriesVisited%desknx::nro_scan::CancellationCheckStride)==0 &&
+           CheckNroScanCancellation(stats,cancel,cancelContext))break;
         const std::string name=entry->d_name;
         if(name=="."||name==".."||(!name.empty()&&name[0]=='.'))continue;
         if(depth==0&&name=="DeskNX")continue;
@@ -609,8 +633,9 @@ void CollectNrosIncremental(const std::string& root,int depth,
         if(type==EntryType::Directory) {
             if(depth<desknx::nro_scan::MaxDepth)
                 CollectNrosIncremental(path,depth+1,out,oldDirectories,
-                    oldNros,freshDirectories,allowCache,stats);
+                    oldNros,freshDirectories,allowCache,stats,cancel,cancelContext);
             else {stats.complete=false;stats.truncated=true;}
+            if(stats.cancelled)break;
         } else if(type==EntryType::Regular&&desknx::nro_scan::hasNroExtension(name)&&name!="DeskNX.nro") {
             if(!haveStat) {
                 ++stats.statChecks;++stats.nroStatChecks;
@@ -653,7 +678,11 @@ bool EnsureBuiltinWidgets(std::vector<Candidate>& items) {
         {Kind::Recent, "Recent launch widget", 3, 1, 6},
         {Kind::Storage, "SD storage widget", 3, 1, 3},
         {Kind::Calendar, "Calendar widget", 3, 1, 4},
+        {Kind::Favorites, "Favorites widget", 2, 1, 8},
+        {Kind::GameLibrary, "Game Library widget", 2, 2, 9},
         {Kind::QuickSettings, "Quick settings", 2, 2, 10},
+        {Kind::NetworkStatus, "Network status", 2, 1, 11},
+        {Kind::ControllerStatus, "Controller status", 2, 1, 2},
     };
     bool changed = false;
     for (const auto& spec : widgets) {
@@ -668,7 +697,9 @@ bool EnsureBuiltinWidgets(std::vector<Candidate>& items) {
     return changed;
 }
 
-bool ReadCache(const Signatures& sig, ScanResult& result, bool allowStale = false) {
+bool ReadCache(const Signatures& sig, ScanResult& result, bool allowStale = false,
+               CancelCallback cancel = nullptr,void* cancelContext = nullptr) {
+    if(cacheReadCancelled(cancel,cancelContext))return false;
     // The cache is stored on removable media and can be truncated or edited.
     // Bound the file before getline() so a corrupt single line cannot exhaust
     // the small heap available to the Switch applet.
@@ -696,7 +727,9 @@ bool ReadCache(const Signatures& sig, ScanResult& result, bool allowStale = fals
     }
 
     std::vector<Candidate> items;
+    std::size_t linesRead=0;
     while (std::getline(input, line)) {
+        if(cacheReadCheckpoint(cancel,cancelContext,linesRead++))return false;
         if (line.size() > MaxCacheLineBytes || items.size() >= MaxItems) return false;
         const auto fields = desknx::model::splitTabs(line);
         if ((fields.size() != 8 && fields.size() != 12) || fields[0] != "C" ||
@@ -843,38 +876,32 @@ bool IsUsableCachedImage(const std::string& path) {
     }
     return false;
 }
-bool SaveBytes(const std::string& path, const unsigned char* data, size_t length) {
-    if (!data || length == 0) return false;
+bool SaveBytes(const std::string& path,const unsigned char* data,size_t length,const CacheCommitContext& commit) {
+    if(!data||length==0)return false;
     EnsureCacheDirectories();
-    const std::string temp = path + ".tmp";
-    std::ofstream output(temp, std::ios::binary | std::ios::trunc);
+    const std::string temp=cacheTemporaryPath((path+".tmp").c_str(),commit);
+    std::ofstream output(temp,std::ios::binary|std::ios::trunc);
     if (!output) return false;
     output.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(length));
     output.flush();
     const bool good = output.good();
     output.close();
-    if (!good) { std::remove(temp.c_str()); return false; }
-    const std::string backup = path + ".bak";
-    const auto replaceStatus = desknx::safeio::replaceFilePreservingOnFailure(
-        temp.c_str(), path.c_str(), backup.c_str());
-    if (replaceStatus != desknx::safeio::ReplaceStatus::Success) {
-        std::remove(temp.c_str());
-        return false;
-    }
-    return true;
+    if(!good){std::remove(temp.c_str());return false;}
+    const std::string backup=path+".bak";
+    return publishCacheFile(commit,temp,path.c_str(),backup.c_str(),false);
 }
-bool CacheIconImage(const std::string& path, const u8* data, size_t length, bool replace = false) {
-    if (!replace && IsRegularFile(path)) return true;
-    const size_t actual = imageSize(data, length);
-    return actual != 0 && SaveBytes(path, data, actual);
+bool CacheIconImage(const std::string& path,const u8* data,size_t length,
+                    const CacheCommitContext& commit,bool replace=false) {
+    if(!replace&&IsUsableCachedImage(path))return true;
+    const size_t actual=imageSize(data,length);
+    return actual!=0&&SaveBytes(path,data,actual,commit);
 }
 
-void CacheNroIconAndMetadata(const NroFile& nro, Candidate& candidate,
-                               bool forceRefresh = false,
-                               bool readMetadata = true) {
-    const std::string iconPath = desknx::model::iconCachePath(Kind::Nro, nro.path);
-    const bool iconValid = IsUsableCachedImage(iconPath);
-    if (!iconValid && IsRegularFile(iconPath)) std::remove(iconPath.c_str());
+void CacheNroIconAndMetadata(const NroFile& nro,Candidate& candidate,
+                               const CacheCommitContext& commit,
+                               bool forceRefresh=false,bool readMetadata=true) {
+    const std::string iconPath=desknx::model::iconCachePath(Kind::Nro,nro.path);
+    const bool iconValid=IsUsableCachedImage(iconPath);
     const bool needIcon = forceRefresh || !iconValid;
     if (!needIcon && !readMetadata) return;
     std::ifstream file(nro.path, std::ios::binary);
@@ -902,7 +929,7 @@ void CacheNroIconAndMetadata(const NroFile& nro, Candidate& candidate,
         file.clear();
         file.seekg(static_cast<std::streamoff>(assetPos + asset.icon.offset), std::ios::beg);
         file.read(reinterpret_cast<char*>(image.data()), static_cast<std::streamsize>(image.size()));
-        if (file) CacheIconImage(iconPath, image.data(), image.size(), forceRefresh);
+        if(file)CacheIconImage(iconPath,image.data(),image.size(),commit,forceRefresh);
     }
     if (readMetadata && sectionValid(asset.nacp) &&
         asset.nacp.size >= sizeof(NacpStruct)) {
@@ -922,14 +949,13 @@ bool HasCachedGameIcon(u64 id) {
     const std::string path = desknx::model::iconCachePath(Kind::Game, hex);
     if (path.empty()) return false;
     if (IsUsableCachedImage(path)) return true;
-    if (IsRegularFile(path)) {
-        std::remove(path.c_str());
-        LogDiagnostic("icon_cache invalid_image title_id=%s removed=1", hex);
-    }
+    // Do not unlink corrupt cache files while a scan may have become stale.
+    // The generation-guarded SaveBytes path replaces them when valid data exists.
     return false;
 }
 
-bool CacheGameIcon(u64 id, const NsApplicationControlData& data, u64 controlSize) {
+bool CacheGameIcon(u64 id,const NsApplicationControlData& data,u64 controlSize,
+                   const CacheCommitContext& commit) {
     // NS returns NACP followed by a JPEG or PNG icon. Keep the actual payload
     // length; the fixed control-data struct has unused bytes after the image.
     if (controlSize <= sizeof(NacpStruct)) return false;
@@ -939,15 +965,17 @@ bool CacheGameIcon(u64 id, const NsApplicationControlData& data, u64 controlSize
     std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(id));
     const std::string path = desknx::model::iconCachePath(Kind::Game, hex);
     return !path.empty() &&
-        CacheIconImage(path, data.icon, static_cast<size_t>(iconBytes), true);
+        CacheIconImage(path,data.icon,static_cast<size_t>(iconBytes),commit,true);
 }
 
 using GameNameCache = std::unordered_map<u64, std::string>;
 constexpr const char* GameNameCacheFile = "sdmc:/switch/DeskNX/cache/game-names.tsv";
 constexpr const char* GameNameCacheTemp = "sdmc:/switch/DeskNX/cache/game-names.tmp";
 
-GameNameCache ReadGameNameCache() {
+GameNameCache ReadGameNameCache(CancelCallback cancel = nullptr,
+                                 void* cancelContext = nullptr) {
     GameNameCache names;
+    if(cacheReadCancelled(cancel,cancelContext))return names;
     struct stat st{};
     constexpr size_t MaxNameCacheBytes = 512 * 1024;
     if (stat(GameNameCacheFile, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -958,6 +986,7 @@ GameNameCache ReadGameNameCache() {
     std::string line;
     size_t lines = 0;
     while (std::getline(input, line)) {
+        if(cacheReadCheckpoint(cancel,cancelContext,lines))return {};
         if (line.size() > 640 || ++lines > 4096) return {};
         const auto fields = desknx::model::splitTabs(line);
         if (fields.size() != 2 || !isHexTitleId(fields[0]) ||
@@ -972,9 +1001,10 @@ GameNameCache ReadGameNameCache() {
     return names;
 }
 
-bool WriteGameNameCache(const GameNameCache& names) {
+bool WriteGameNameCache(const GameNameCache& names,const CacheCommitContext& commit) {
     EnsureCacheDirectories();
-    std::ofstream output(GameNameCacheTemp, std::ios::binary | std::ios::trunc);
+    const std::string temporaryPath=cacheTemporaryPath(GameNameCacheTemp,commit);
+    std::ofstream output(temporaryPath,std::ios::binary|std::ios::trunc);
     if (!output) return false;
     for (const auto& entry : names) {
         char id[32]{};
@@ -986,21 +1016,15 @@ bool WriteGameNameCache(const GameNameCache& names) {
     const bool good = output.good();
     output.close();
     if (!good) {
-        std::remove(GameNameCacheTemp);
-        return false;
+        std::remove(temporaryPath.c_str());return false;
     }
-    const auto status = desknx::safeio::replaceFilePreservingOnFailure(
-        GameNameCacheTemp, GameNameCacheFile,
-        "sdmc:/switch/DeskNX/cache/game-names.bak");
-    if (status != desknx::safeio::ReplaceStatus::Success) {
-        std::remove(GameNameCacheTemp);
-        return false;
-    }
-    return true;
+    return publishCacheFile(commit,temporaryPath,GameNameCacheFile,
+        "sdmc:/switch/DeskNX/cache/game-names.bak",false);
 }
-bool WriteCache(const Signatures& sig, const ScanResult& result) {
+bool WriteCache(const Signatures& sig,const ScanResult& result,const CacheCommitContext& commit) {
     EnsureCacheDirectories();
-    std::ofstream output(CacheTemp, std::ios::binary | std::ios::trunc);
+    const std::string temporaryPath=cacheTemporaryPath(CacheTemp,commit);
+    std::ofstream output(temporaryPath,std::ios::binary|std::ios::trunc);
     if (!output) return false;
     char gameHash[32]{}, sdHash[32]{};
     std::snprintf(gameHash, sizeof(gameHash), "%016llX", static_cast<unsigned long long>(sig.gameHash));
@@ -1020,14 +1044,9 @@ bool WriteCache(const Signatures& sig, const ScanResult& result) {
     output.flush();
     const bool good = output.good();
     output.close();
-    if (!good) { std::remove(CacheTemp); return false; }
-    const auto replaceStatus = desknx::safeio::replaceFilePreservingOnFailure(
-        CacheTemp, CacheFile, "sdmc:/switch/DeskNX/cache/catalogue.bak");
-    if (replaceStatus != desknx::safeio::ReplaceStatus::Success) {
-        std::remove(CacheTemp);
-        return false;
-    }
-    return true;
+    if(!good){std::remove(temporaryPath.c_str());return false;}
+    return publishCacheFile(commit,temporaryPath,CacheFile,
+        "sdmc:/switch/DeskNX/cache/catalogue.bak",false);
 }
 } // namespace
 
@@ -1073,12 +1092,27 @@ void ShutdownServices() {
     if (gAccountServiceReady) { accountExit(); gAccountServiceReady = false; }
 }
 
-ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
+ScanResult Scan(ProgressCallback progress,void* context,bool forceRefresh,
+                CancelCallback cancel,void* cancelContext,
+                CommitFileCallback commitFile,void* commitContext,
+                std::uint64_t storageGeneration) {
     ScanResult result;
+    std::uint64_t scanSequence=gCacheScanSequence.fetch_add(1,std::memory_order_relaxed)+1;
+    if(scanSequence==0)scanSequence=gCacheScanSequence.fetch_add(1,std::memory_order_relaxed)+1;
+    const CacheCommitContext cacheCommit{commitFile,commitContext,storageGeneration,scanSequence};
     auto report = [&](bool complete) {
         result.complete = complete;
         if (progress) progress(result, context);
     };
+    const auto cancellationRequested=[&]() {
+        return cancel&&cancel(cancelContext);
+    };
+    const auto cancelledResult=[&]() {
+        result.cancelled=true;
+        result.complete=false;
+        return result;
+    };
+    if(cancellationRequested())return cancelledResult();
     EnsureCacheDirectories();
     const std::time_t scanStarted = std::time(nullptr);
     // NS/account are initialized once on the main thread after setting the
@@ -1094,7 +1128,8 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     // paths immediately available while the live refresh continues in the
     // background. Stale NRO paths are filtered by ReadCache's allowStale mode.
     ScanResult warmCache;
-    const bool warmCacheAvailable = ReadCache(Signatures{}, warmCache, true);
+    const bool warmCacheAvailable = ReadCache(Signatures{}, warmCache, true, cancel, cancelContext);
+    if(cancellationRequested())return cancelledResult();
     if (warmCacheAvailable) {
         result.items = std::move(warmCache.items);
         result.fromCache = true;
@@ -1111,6 +1146,7 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     }
 
     const std::vector<GameRecord> games = ReadGameRecords(nsReady, result.nsErrorCode);
+    if(cancellationRequested())return cancelledResult();
     if (result.nsErrorCode != 0) result.nsAvailable = false;
     LogDiagnostic("games_collected count=%zu ns_available=%d ns_error=0x%08X",
                   games.size(), result.nsAvailable ? 1 : 0,
@@ -1138,8 +1174,10 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     // Publish the installed IDs immediately. Metadata/icon extraction below can
     // perform up to 90 Horizon IPC calls; the library and widget picker should
     // not remain empty while those calls (or the SD NRO walk) are in progress.
-    GameNameCache nameCache = ReadGameNameCache();
-    const GameTimestampCache gameTimestampCache = ReadGameTimestampCache();
+    GameNameCache nameCache = ReadGameNameCache(cancel,cancelContext);
+    if(cancellationRequested())return cancelledResult();
+    const GameTimestampCache gameTimestampCache = ReadGameTimestampCache(cancel,cancelContext);
+    if(cancellationRequested())return cancelledResult();
     auto usableCachedName = [](const std::string& name) {
         return !name.empty() && !desknx::model::isTitleId(name) &&
             !(name.compare(0, 5, "Game ") == 0 &&
@@ -1209,9 +1247,9 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
 
     bool nroMetadataCacheValid=false,directoryCacheValid=false;
     const NroMetadataCache nroMetadataCache=
-        ReadNroMetadataCache(&nroMetadataCacheValid);
+        ReadNroMetadataCache(&nroMetadataCacheValid,cancel,cancelContext);
     const DirectoryStampCache directoryStampCache=
-        ReadNroDirectoryStampCache(&directoryCacheValid);
+        ReadNroDirectoryStampCache(&directoryCacheValid,cancel,cancelContext);
     const bool inventoryCacheUsable=!forceRefresh&&warmCacheAvailable&&
         nroMetadataCacheValid&&directoryCacheValid&&
         nroMetadataCache.size()==result.nroCount;
@@ -1220,7 +1258,9 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     DirectoryStampCache freshDirectoryStamps;
     NroDirectoryScanStats directoryScanStats;
     CollectNrosIncremental("sdmc:/switch",0,nros,directoryStampCache,
-        nroMetadataCache,freshDirectoryStamps,inventoryCacheUsable,directoryScanStats);
+        nroMetadataCache,freshDirectoryStamps,inventoryCacheUsable,directoryScanStats,
+        cancel,cancelContext);
+    if(directoryScanStats.cancelled||cancellationRequested())return cancelledResult();
     const auto scanMs=static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now()-nroScanStarted).count());
     LogDiagnostic("nro_scan_elapsed seconds=%llu elapsed_ms=%llu",
@@ -1261,7 +1301,10 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     // If NS is unavailable, keep the last known-good game list visible rather
     // than replacing it with an empty catalogue. The UI reports the NS error,
     // and stale entries remain launch-attemptable until the service recovers.
-    if ((!nsReady || result.nsErrorCode != 0) && ReadCache(sig, result, true)) {
+    const bool staleCacheAvailable=
+        (!nsReady || result.nsErrorCode != 0) && ReadCache(sig,result,true,cancel,cancelContext);
+    if(cancellationRequested())return cancelledResult();
+    if (staleCacheAvailable) {
         result.gameCount = static_cast<size_t>(std::count_if(result.items.begin(), result.items.end(),
             [](const Candidate& item) { return item.kind == Kind::Game; }));
         result.nroCount = static_cast<size_t>(std::count_if(result.items.begin(), result.items.end(),
@@ -1296,7 +1339,8 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     // metadata during a normal scan.
     const bool catalogueCacheHit =
         !forceRefresh && nsReady && result.nsErrorCode == 0 &&
-        ReadCache(sig, result);
+        ReadCache(sig, result, false, cancel, cancelContext);
+    if(cancellationRequested())return cancelledResult();
     // Keep valid game metadata from a cache hit even when the NRO directory
     // manifest needs repair; the game signature is independent of that manifest.
     std::unordered_map<std::string, Candidate> cachedGameMetadata;
@@ -1310,7 +1354,7 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
         if (directoryScanStats.complete && !directoryScanStats.truncated &&
             (!directoryCacheValid ||
              !SameNroDirectoryStampCache(directoryStampCache,freshDirectoryStamps))) {
-            const bool saved=WriteNroDirectoryStampCache(freshDirectoryStamps);
+            const bool saved=WriteNroDirectoryStampCache(freshDirectoryStamps,cacheCommit);
             LogDiagnostic("nro_directory_cache_write ok=%d entries=%zu",
                 saved?1:0,freshDirectoryStamps.size());
         }
@@ -1334,6 +1378,7 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     // Keep a stable game-index prefix so each metadata result updates its
     // already-published row rather than hiding all games until the scan ends.
     for (size_t i = 0; i < games.size() && i < gameLimit; ++i) {
+        if(cancellationRequested())return cancelledResult();
         char id[17]{};
         std::snprintf(id, sizeof(id), "%016llX",
                       static_cast<unsigned long long>(games[i].id));
@@ -1359,6 +1404,7 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     std::uint32_t firstControlDataError = 0;
     size_t colorIndex = 0;
     for (size_t i = 0; i < games.size() && i < gameLimit; ++i) {
+        if(cancellationRequested())return cancelledResult();
         if (i >= gameLimit) { result.truncated = true; break; }
         const u64 id = games[i].id;
         char hex[32]{};
@@ -1414,6 +1460,7 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
             u64 actual = 0;
             if (nsReady)
                 metadataRc = desknx::slaunch::ReadControlData(id, control, actual);
+            if(cancellationRequested())return cancelledResult();
             metadataRead=true;
             if (nsReady && R_SUCCEEDED(metadataRc)) {
                 ++controlDataOk;
@@ -1426,7 +1473,8 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
                 }
                 displayVersion = GetApplicationDisplayVersion(control.nacp);
                 if (forceRefresh || !iconCached || !timestampUnchanged) {
-                    if (CacheGameIcon(id, control, actual)) {
+                    if(cancellationRequested())return cancelledResult();
+                    if (CacheGameIcon(id,control,actual,cacheCommit)) {
                         ++cachedGameIcons;
                         iconAvailable=true;
                     } else {
@@ -1497,9 +1545,10 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     LogDiagnostic("game_artwork resolved_names=%zu unresolved_names=%zu icons_written=%zu icon_failures=%zu first_unresolved=%s",
                   resolvedGameNames, unresolvedGameNames, cachedGameIcons,
                   failedGameIcons, firstUnresolvedTitleId[0] ? firstUnresolvedTitleId : "none");
+    if(cancellationRequested())return cancelledResult();
     if (nsReady && result.nsErrorCode == 0 &&
         (fetchedControlData || freshNameCache.size() != nameCache.size())) {
-        const bool namesSaved = WriteGameNameCache(freshNameCache);
+        const bool namesSaved = WriteGameNameCache(freshNameCache,cacheCommit);
         LogDiagnostic("name_cache_write ok=%d entries=%zu", namesSaved ? 1 : 0,
                       freshNameCache.size());
     }
@@ -1514,8 +1563,9 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
             }
         }
     }
+    if(cancellationRequested())return cancelledResult();
     if (nsReady && result.nsErrorCode == 0 && timestampCacheChanged) {
-        const bool timestampsSaved = WriteGameTimestampCache(freshGameTimestampCache);
+        const bool timestampsSaved = WriteGameTimestampCache(freshGameTimestampCache,cacheCommit);
         LogDiagnostic("game_timestamp_cache_write ok=%d entries=%zu",
                       timestampsSaved ? 1 : 0, freshGameTimestampCache.size());
     }
@@ -1527,6 +1577,7 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     bool nroMetadataComplete =
         directoryScanStats.complete && !directoryScanStats.truncated;
     for (const auto& nro : nros) {
+        if(cancellationRequested())return cancelledResult();
         if (result.items.size() >= MaxItems - WidgetReserve) {
             result.truncated = true;
             nroMetadataComplete = false;
@@ -1543,11 +1594,16 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
             item.title = cached->second.title;
             const std::string iconPath =
                 desknx::model::iconCachePath(Kind::Nro, nro.path);
-            if (!IsUsableCachedImage(iconPath))
-                CacheNroIconAndMetadata(nro, item, false, false);
+            if (!IsUsableCachedImage(iconPath)) {
+                if(cancellationRequested())return cancelledResult();
+                CacheNroIconAndMetadata(nro,item,cacheCommit,false,false);
+                if(cancellationRequested())return cancelledResult();
+            }
             ++nroMetadataReused;
         } else {
-            CacheNroIconAndMetadata(nro, item, forceRefresh || !unchanged, true);
+            if(cancellationRequested())return cancelledResult();
+            CacheNroIconAndMetadata(nro,item,cacheCommit,forceRefresh||!unchanged,true);
+            if(cancellationRequested())return cancelledResult();
             ++nroMetadataRefreshed;
         }
         refreshedNroMetadata.emplace(nro.path,
@@ -1569,9 +1625,10 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
             }
         }
     }
+    if(cancellationRequested())return cancelledResult();
     const bool nroCacheSaved = nroMetadataComplete
         ? ((!nroMetadataCacheValid || nroMetadataChanged)
-            ? WriteNroMetadataCache(refreshedNroMetadata) : true)
+            ? WriteNroMetadataCache(refreshedNroMetadata,cacheCommit) : true)
         : false;
     LogDiagnostic("nro_metadata_cache reused=%zu refreshed=%zu changed=%d complete=%d saved=%d entries=%zu",
         nroMetadataReused, nroMetadataRefreshed, nroMetadataChanged ? 1 : 0,
@@ -1580,10 +1637,11 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     // Publish directory signatures only after the matching metadata manifest
     // is known complete. A truncated catalogue must never pair a full
     // directory tree with a partial NRO manifest.
+    if(cancellationRequested())return cancelledResult();
     if (nroMetadataComplete && nroCacheSaved &&
         (!directoryCacheValid ||
          !SameNroDirectoryStampCache(directoryStampCache,freshDirectoryStamps))) {
-        const bool saved=WriteNroDirectoryStampCache(freshDirectoryStamps);
+        const bool saved=WriteNroDirectoryStampCache(freshDirectoryStamps,cacheCommit);
         LogDiagnostic("nro_directory_cache_write ok=%d entries=%zu",
             saved?1:0,freshDirectoryStamps.size());
     }
@@ -1594,8 +1652,9 @@ ScanResult Scan(ProgressCallback progress, void* context, bool forceRefresh) {
     const bool scanComplete=directoryScanStats.complete &&
         !directoryScanStats.truncated && !result.truncated;
     // Do not persist a partial SD inventory as the new last-known-good cache.
+    if(cancellationRequested())return cancelledResult();
     if (nsReady && result.nsErrorCode == 0 && scanComplete)
-        WriteCache(sig, result);
+        WriteCache(sig,result,cacheCommit);
     LogDiagnostic("scan_done games=%zu nros=%zu items=%zu truncated=%d ns_error=0x%08X elapsed=%llds",
                   result.gameCount, result.nroCount, result.items.size(),
                   result.truncated ? 1 : 0,

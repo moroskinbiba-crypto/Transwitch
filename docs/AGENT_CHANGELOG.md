@@ -1,3 +1,5 @@
+> **HISTORICAL SNAPSHOT (2026-11-15):** This changelog records past repository states. It is not the active development log. Nextendo/overlay entries describe a retired integration and must not be reimplemented. Current truth: `docs/DEVELOPMENT_PROGRESS.md`, `docs/RELEASE_CONSOLIDATION_PLAN.md`, and the active product/widget specs.
+
 # DeskNX / Transwitch — журнал работ агента
 
 > Это точка продолжения для следующих чатов. Перед новыми изменениями прочитать этот журнал и проверить актуальный main. Добавлять записи ниже, не перезаписывая историю. Успешная компиляция не является доказательством работы на физической консоли.
@@ -427,3 +429,180 @@ All branch names and PR metadata were inventoried. Feature-bearing divergent ref
 - Fixed the stale active-marker backup case: once a full layout is durably committed, a failed marker write now invalidates both marker copies so an old `.bak` cannot override the active index stored in the authoritative layout.
 - CI on code commit `6c55adb8ee1fc62d8161decfb1c597169fbb038e`: Build DeskNX run 45055914697, native NRO run 45055914638 and Nextendo Overlay run 45055914649 all succeeded. The experimental HOME backend run 45055914686 had passed host tests and libnx preparation; Atmosphère/libstratosphere compilation was still in progress when this changelog was updated.
 - Physical Switch validation remains NOT RUN: simulate power loss/SD removal and verify suspend/resume, launch/return and marker/layout recovery on a test console.
+
+
+## UX Stage 3 — Launcher Settings touch parity — 3 December 2026
+
+- Added one shared `LauncherSettingsLayout` geometry contract for visible rows, row hit lookup, value-label bounds and previous/next controls.
+- Added painted previous/next buttons for adjustable settings: theme, accent, icon style, SOCOMA surface opacity, selection style and motion mode. Theme-owned header/dock rows remain read-only; Windows 98 does not expose a surface-opacity carousel.
+- Touch arrows use separate 44×44 hit targets and 36×36 visual controls. The targets are kept inside the existing 19-row list column and do not overlap one another or adjacent rows.
+- Controller Left/Right and touch previous/next now call the same `adjustAppSettingsRow` path. Tapping the body of an adjustable row preserves the existing forward-cycle shortcut.
+- Added host geometry tests and CI steps to both native DeskNX and experimental HOME backend workflows.
+- This is an incremental settings interaction stage. The remaining dialogs, library filters, media picker, widget editor and context menus still need a full shared-geometry / input-parity audit.
+- No changes were made to `main`; branch: `ux-stage-3-settings-touch-parity`, based on the Windows 98/SOCOMA visual branch.
+
+
+## UX Stage 4 — Library and Widget Editor touch parity — 3 December 2026
+
+- Added `LibraryToolbarLayout` as the single source of truth for seven toolbar controls. Painted controls are now 44 px high in both themes; the theme-specific Y coordinate is used by touch dispatch, removing the SOCOMA lower-edge dead zone and Windows 98 hard-coded hit mismatch.
+- Added shared 3×3 library-card geometry used by card rendering and touch lookup. Favorite-star activation now uses a 44×44 target inside the artwork card.
+- Added `WidgetEditorLayout` for row, close, +/- paint and hit bounds. Minus/plus controls retain their compact appearance but have separate 44×44 touch targets; row gaps no longer activate a row accidentally.
+- Added geometry regression tests and registered them in the standalone and experimental HOME CI workflows.
+- No changes to application launch, catalogue model, widget configuration format or controller bindings. Hardware touch validation is still required.
+- Branch: `ux-stage-4-library-widget-touch-parity`, based on UX Stage 3 branch; no changes to `main`.
+
+
+## UX Stage 5 — Tools and modal list parity — 3 December 2026
+
+- Expanded Tools into a 4×2 grid of eight existing destinations, adding direct Favorites and Runtime Diagnostics access without inventing new backend features.
+- Added shared `ToolsMenuLayout` and `ModalListLayout` contracts and host coverage for card positions, action mapping, row hitboxes, empty gaps, visible-index mapping and scrolling.
+- Fixed the Favorites touch offset bug: taps after scrolling previously addressed the unscrolled list index. Recent now uses the same explicit viewport/offset model.
+- Increased Recent and Favorites row targets from 39 px to 44 px. Both surfaces now share a nine-row viewport; touch swipe updates the same selected item as D-pad navigation.
+- Made Favorites empty state reachable from Tools and added a clear Open Library action. Touch star removal commits on finger-up, so a swipe starting on the remove control does not trigger an unintended removal.
+- Localized the updated Tools, Recent and Favorites text in Russian and English.
+- No changes to launch semantics, installed content, history format, favorites persistence format, workspace model, system backend or render-loop I/O.
+- Branch: `ux-stage-5-tools-modal-lists`, based on UX Stage 4. No changes to `main`. CI and physical Switch verification are pending.
+
+
+## UX Stage 6 — Categorized Settings — 3 December 2026
+
+- Replaced the flat 19-row Settings screen with Appearance, Workspaces, Library & Artwork and System categories while preserving every existing setting ID and action.
+- Added a one-to-one category mapping contract and tests covering all 19 existing settings, the in-memory current-workspace personalization shortcut, category counts, tab and row hit regions, scrolling and carousel availability by theme.
+- Added the active workspace name to the Workspaces category and a direct route to the current workspace's existing personalization screen, without removing Workspace Management. Back/Done returns to the same Settings category and selection.
+- Added category switching with controller L/R, row navigation with D-pad, value changes with Left/Right, and the same row actions on touch.
+- Added finger-owned Settings swipe scrolling and deferred row activation until finger-up to avoid launching pickers when a gesture begins as a scroll.
+- Kept Settings as the parent behind Media Picker and Runtime Diagnostics; the existing Library and Workspace Management routes still replace it because their established paint ordering puts those surfaces beneath the Settings renderer.
+- Added a separate Reset Appearance confirmation dialog with Cancel as safe initial focus and a clear statement of what is preserved.
+- A custom font currently being loaded is not cleared mid-flight; the user gets an explicit status telling them to repeat the font reset after loading completes.
+- No changes to settings serialization, theme count, workspace persistence, installed content, launch routing, IPC or system backend.
+- Branch: `ux-stage-6-settings-categories`, based on UX Stage 5. No changes to `main`; CI and hardware validation pending.
+
+
+## 2026-12-07 — UX Stage 7 workspace navigation
+- Unified workspace menu action routing and painted/touch/controller geometry.
+- Added an eight-row scrollable workspace picker with finger-owned tap/swipe behavior.
+- Added directional workspace appearance controls and a scoped reset confirmation.
+- Made workspace deletion default to Cancel and require explicit Delete focus.
+- Added RU/EN copy and host tests for geometry and modal ownership.
+
+
+## 2026-12-07 — UX Stage 8 modal pickers
+- Standardized Media Picker, Nextendo and SteamGridDB rows and buttons around shared hit geometry.
+- Added eight-row Media Picker/Nextendo viewports and six-row SteamGridDB asset viewport.
+- Made Media Picker touch taps commit on release; added one-finger scroll ownership to all touched lists.
+- Localized key picker and artwork UI strings in Russian and English.
+- Added host geometry coverage and CI steps for the three modal surfaces.
+
+
+## 2026-12-07 — Stage 9, increment 1: input ownership arbitration
+
+- Audited production controller/touch routing around the Stage 8 modal surfaces.
+- Fixed a confirmed SteamGridDB gap: an active picker finger now blocks controller dispatch.
+- Added stale-capture cleanup when SteamGridDB is no longer the top input surface.
+- Added SDL-independent input-ownership policy tests to native and experimental HOME CI.
+- Kept the work isolated from `main`; no persistence or launch behavior changed.
+
+
+## 2026-12-07 — Stage 9, increment 2: modal geometry and stale capture audit
+
+- Extended stale touch-capture cleanup to Library gestures that lose top-surface ownership before finger-up.
+- Added shared paint/touch contracts for Power Menu, Runtime Diagnostics, User Picker and Quick Settings.
+- Brought previously undersized modal Back/Execute controls up to the 44 px minimum.
+- Restricted Quick Settings brightness changes to an enlarged target around the actual slider instead of mapping the entire row to a brightness value.
+- Added layout regression tests to both native and experimental HOME CI workflows.
+
+
+## 2026-12-07 — Stage 9, increment 3: lifecycle-bound touch capture
+
+- Extended stale-capture cleanup to Settings and every shared modal-list owner (Recent, Favorites, Workspace Picker, Media Picker and Nextendo).
+- Capture cleanup now resolves the owning surface from the gesture mode and cancels the gesture when that exact surface is no longer topmost.
+- Added a reusable SDL-independent stale-capture predicate and host tests.
+- This prevents a lost pointer-release event or modal transition from permanently suppressing controller input.
+
+
+## 2026-12-07 — Stage 9, increment 4: surface inventory safety
+
+- Made the SurfaceManager's fixed-capacity array derive from the declared SurfaceId count.
+- Added a Count sentinel and rejected sentinel/malformed IDs before they can enter the stack or take input ownership.
+- Strengthened the stack test to guard the declared inventory and invalid IDs.
+- Corrected the Power Menu geometry regression to test actual rectangle separation rather than only non-containment.
+
+
+## 2026-12-07 — Stage 9, increment 5: focus/background lifecycle
+
+- Added safe cleanup for pointer captures on SDL window focus loss and app background transitions.
+- If a touch-driven tile drag was already applied in memory, its current valid location is saved instead of silently rolled back.
+- Other gesture captures and double-tap candidates are cleared to prevent stale actions after resume.
+- Reset held-stick repeat timing so resuming with a held direction cannot cause an immediate burst of navigation.
+
+
+## 2026-12-07 — Stage 9, increment 6: parent/child navigation regression
+
+- Expanded SurfaceManager tests for Settings → Media Picker, Settings → Diagnostics and Workspace Settings → Media Picker.
+- Added an explicit desktop → SteamGridDB → desktop dismissal case.
+- Wired the shared surface-stack test into the experimental HOME workflow as well as the existing native workflow.
+
+
+## 2026-12-07 — Stage 9, increment 7: primary launcher hit-target unification
+
+- Replaced legacy empty-desktop hit rectangles with shared geometry and removed an obsolete overlapping fallback that could respond outside the visible buttons.
+- Centralized header tool, overflow and profile touch targets with the matching drawn bounds.
+- Centralized Library selected-item Add/Favorite/Edit/Name/Cover targets and restricted actions to controls that are actually visible for the selected item/mode.
+- Replaced raw dock-drag tab arithmetic with a theme-aware shared drag target.
+- Added a host geometry regression suite to both native and experimental HOME CI workflows.
+
+
+## 2026-12-07 — Stage 9, increment 8: compile regression correction
+
+- The first CI compile exposed an incorrect enum qualifier in the new header hit-target policy.
+- Corrected the Controller Support action to use the declared LauncherHeaderAction enum.
+- Re-ran the VisualContracts geometry check through the updated CI revision.
+
+
+## 2026-12-07 — Stage 9, increment 9: exclusive multi-touch arbitration
+
+- Extended the central touch policy to validate every incoming finger event against all active captures.
+- Included workspace tile drags and Library card gestures, which previously had no secondary-finger guard.
+- Kept the independent list, Settings and SteamGridDB state machines, but removed their duplicated partial guards in favor of one event gate.
+- Added tests for no capture, single capture, shared owner IDs and conflicting active captures.
+
+
+## 2026-12-07 — Stage 9, increment 10: global pointer ownership
+
+- Added one global finger owner for every UI tap, including immediate controls that do not create a screen-local gesture.
+- Secondary fingers are ignored until the owning finger releases.
+- Focus/background cleanup now releases the global pointer owner as well as local gesture state.
+- Gesture-specific capture checks remain as a second line of defense for stateful gestures.
+
+
+## 2026-12-07 — Stage 9, increment 11: restore dock render-count alias
+
+- The native target build caught one remaining draw-loop reference to the shared workspace-tab count after removing the old duplicated toolbar constants.
+- Kept the single source of truth in WorkspaceDockLayout and restored only the small local render-loop alias that consumes it.
+
+
+## 2026-12-07 — Stage 9, increment 12: controller lock follows global pointer
+
+- Included the global pointer owner in controller input arbitration.
+- Prevented controller input from racing immediate one-tap actions that do not create a local surface gesture tracker.
+- Added a dedicated host assertion for the global-pointer-only state.
+
+
+## 2026-12-07 — Stage 9, increment 13: tested pointer-capture state machine
+
+- Replaced the global active/id pair with an SDL-independent ExclusivePointerCapture state machine.
+- Encoded claim, same-finger continuation, foreign-finger rejection, matching release and focus-loss cancellation in one reusable type.
+- Added deterministic state-transition tests.
+
+
+## 2026-12-07 — Stage 9, increment 14: synchronous applet interruption
+
+- Reused the complete touch/controller reset path when the Switch software keyboard, Gallery applet or Controller Support applet returns.
+- Avoided relying on SDL FOCUS_LOST delivery for synchronous libnx applet transitions.
+- Ensured a held touch that opened an applet cannot retain a stale pointer owner or double-tap candidate after the applet closes.
+
+## 2026-12-17 — Classic semantic chrome regression
+- Fixed flat Windows 98 semantic surfaces (workspace title bars and library headers) so their module-provided role colors are painted instead of being replaced by the global silver panel token.
+- Kept bevel rendering unchanged for controls and surfaces that explicitly request it; glass/SOCOMA rendering continues through the shared material path.
+- Extended the SDL pixel regression to cover both the workspace title bar and library header.
+- Reconciled the stale five-palette customization text on `main` with the current two-theme registry (Windows 98 and SOCOMA).

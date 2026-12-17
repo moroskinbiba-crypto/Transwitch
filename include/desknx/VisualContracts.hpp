@@ -1,4 +1,5 @@
 #pragma once
+#include "TypographyTokens.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -8,26 +9,6 @@
 #include <vector>
 
 namespace desknx::ui {
-
-enum class TextRole : std::uint8_t { Display, Heading, Subheading, Body, Caption, Metadata };
-struct TypographyStyle { int fontScale; int lineHeight; int maxLines; };
-
-// Keep the legacy pixel scale during semantic migration. New role-specific
-// sizing can be tuned later without changing screen coordinates or cache keys.
-constexpr TypographyStyle TypographyFor(TextRole role) noexcept {
-    switch(role) {
-        case TextRole::Display: return {5,50,2};
-        case TextRole::Heading: return {3,32,1};
-        case TextRole::Subheading: return {2,24,2};
-        case TextRole::Body: return {1,16,3};
-        case TextRole::Caption: return {1,14,2};
-        case TextRole::Metadata: return {1,12,1};
-    }
-    return {1,16,3};
-}
-constexpr int TypographyFontPixelSize(TextRole role) noexcept {
-    return 10+(TypographyFor(role).fontScale-1)*8;
-}
 
 inline std::size_t Utf8CodepointLength(const std::string& value,std::size_t offset) noexcept {
     if(offset>=value.size())return 0;
@@ -148,13 +129,24 @@ struct ChromeRect {
 };
 enum class WorkspaceFooterAction { None,DecreaseTileSize,IncreaseTileSize,RemoveTile };
 struct WorkspaceFooterLayout {
-    static constexpr ChromeRect surface{28,558,1224,56};
-    static constexpr ChromeRect statusIndicator{48,576,7,7};
-    static constexpr ChromeRect statusLabel{68,575,552,18};
-    static constexpr ChromeRect widgetSettingsButton{642,571,190,28};
-    static constexpr ChromeRect tileSizeDecreaseButton{650,571,165,28};
-    static constexpr ChromeRect tileSizeIncreaseButton{826,571,165,28};
-    static constexpr ChromeRect removeTileButton{1002,571,228,28};
+    // The footer is deliberately separated from the workspace dock by 10 px.
+    // Every visible footer action now has a >=44 px touch target.
+    static constexpr ChromeRect surface{28,548,1224,66};
+    static constexpr ChromeRect statusIndicator{48,578,7,7};
+    static constexpr ChromeRect statusLabel{68,568,552,18};
+    static constexpr ChromeRect globalHintLabel{68,590,552,14};
+    static constexpr ChromeRect widgetSettingsButton{642,559,190,44};
+    static constexpr ChromeRect tileSizeDecreaseButton{650,559,165,44};
+    static constexpr ChromeRect tileSizeIncreaseButton{826,559,165,44};
+    static constexpr ChromeRect removeTileButton{1002,559,228,44};
+    static constexpr ChromeRect hintButton(int index) noexcept {
+        const int slot=index<0?0:(index>3?3:index);
+        return {642+slot*148,559,140,44};
+    }
+    static constexpr ChromeRect widgetActionButton(int index) noexcept {
+        const int slot=index<0?0:(index>2?2:index);
+        return {842+slot*128,559,120,44};
+    }
     static constexpr WorkspaceFooterAction actionAt(int x,int y) noexcept {
         if(tileSizeDecreaseButton.contains(x,y))return WorkspaceFooterAction::DecreaseTileSize;
         if(tileSizeIncreaseButton.contains(x,y))return WorkspaceFooterAction::IncreaseTileSize;
@@ -162,6 +154,487 @@ struct WorkspaceFooterLayout {
         return WorkspaceFooterAction::None;
     }
 };
+
+// Shared geometry for the scrollable launcher-settings list. The visual
+// arrows are smaller than their 44x44 hit targets, and all hit targets fit
+// inside the existing row column without overlapping one another.
+struct LauncherSettingsLayout {
+    static constexpr int RowCount = 19;
+    static constexpr int VisibleRows = 8;
+    static constexpr int FirstRowY = 170;
+    static constexpr int RowStep = 47;
+    static constexpr int RowHeight = 42;
+    static constexpr int FirstRowX = 242;
+    static constexpr int RowWidth = 796;
+    static constexpr int ValueTextRight = 936;
+
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if (visibleRow < 0 || visibleRow >= VisibleRows) return {};
+        return {FirstRowX, FirstRowY + visibleRow * RowStep, RowWidth, RowHeight};
+    }
+    static constexpr ChromeRect decrementTarget(int visibleRow) noexcept {
+        if (visibleRow < 0 || visibleRow >= VisibleRows) return {};
+        return {942, FirstRowY + visibleRow * RowStep, 44, 44};
+    }
+    static constexpr ChromeRect incrementTarget(int visibleRow) noexcept {
+        if (visibleRow < 0 || visibleRow >= VisibleRows) return {};
+        return {990, FirstRowY + visibleRow * RowStep, 44, 44};
+    }
+    static constexpr ChromeRect decrementButton(int visibleRow) noexcept {
+        if (visibleRow < 0 || visibleRow >= VisibleRows) return {};
+        return {946, FirstRowY + visibleRow * RowStep + 3, 36, 36};
+    }
+    static constexpr ChromeRect incrementButton(int visibleRow) noexcept {
+        if (visibleRow < 0 || visibleRow >= VisibleRows) return {};
+        return {994, FirstRowY + visibleRow * RowStep + 3, 36, 36};
+    }
+    static constexpr int visibleRowAt(int x, int y) noexcept {
+        if (x < FirstRowX || x >= FirstRowX + RowWidth ||
+            y < FirstRowY || y >= FirstRowY + VisibleRows * RowStep) return -1;
+        const int rowIndex = (y - FirstRowY) / RowStep;
+        return rowIndex >= 0 && rowIndex < VisibleRows ? rowIndex : -1;
+    }
+    static constexpr int indexAt(int x, int y, int offset) noexcept {
+        const int visible = visibleRowAt(x, y);
+        if (visible < 0 || offset < 0) return -1;
+        const int index = offset + visible;
+        return index < RowCount ? index : -1;
+    }
+    static constexpr bool hasCarousel(int index, int themeIndex) noexcept {
+        return index == 3 || index == 4 || index == 12 ||
+               index == 17 || index == 18 || (index == 16 && themeIndex == 1);
+    }
+};
+
+
+enum class SettingsCategory : std::uint8_t {
+    Appearance, Workspace, LibraryArtwork, System
+};
+
+struct SettingsCategoryLayout {
+    static constexpr int CategoryCount=4;
+    static constexpr int VisibleRows=8;
+    static constexpr int FirstRowX=424;
+    static constexpr int FirstRowY=176;
+    static constexpr int RowStep=48;
+    static constexpr int RowHeight=44;
+    static constexpr int RowWidth=616;
+    static constexpr int ValueTextRight=920;
+    static constexpr ChromeRect backButton{936,60,104,48};
+
+    static constexpr ChromeRect categoryTab(int category) noexcept {
+        if(category<0||category>=CategoryCount)return {};
+        return {232,176+category*88,168,72};
+    }
+    static constexpr int categoryAt(int x,int y) noexcept {
+        for(int category=0;category<CategoryCount;++category)
+            if(categoryTab(category).contains(x,y))return category;
+        return -1;
+    }
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {FirstRowX,FirstRowY+visibleRow*RowStep,RowWidth,RowHeight};
+    }
+    static constexpr ChromeRect decrementTarget(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {930,FirstRowY+visibleRow*RowStep,44,44};
+    }
+    static constexpr ChromeRect incrementTarget(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {978,FirstRowY+visibleRow*RowStep,44,44};
+    }
+    static constexpr ChromeRect decrementButton(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {934,FirstRowY+visibleRow*RowStep+4,36,36};
+    }
+    static constexpr ChromeRect incrementButton(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {982,FirstRowY+visibleRow*RowStep+4,36,36};
+    }
+    static constexpr int visibleRowAt(int x,int y) noexcept {
+        if(x<FirstRowX||x>=FirstRowX+RowWidth||
+           y<FirstRowY||y>=FirstRowY+VisibleRows*RowStep)return -1;
+        const int rowIndex=(y-FirstRowY)/RowStep;
+        return rowIndex>=0&&rowIndex<VisibleRows&&
+            y<FirstRowY+rowIndex*RowStep+RowHeight?rowIndex:-1;
+    }
+    static constexpr int itemCount(int category) noexcept {
+        switch(static_cast<SettingsCategory>(category)) {
+            case SettingsCategory::Appearance:return 11;
+            case SettingsCategory::Workspace:return 4;
+            case SettingsCategory::LibraryArtwork:return 2;
+            case SettingsCategory::System:return 3;
+        }
+        return 0;
+    }
+    static constexpr int settingIndex(int category,int localIndex) noexcept {
+        if(localIndex<0||localIndex>=itemCount(category))return -1;
+        switch(static_cast<SettingsCategory>(category)) {
+            case SettingsCategory::Appearance:
+                switch(localIndex) {
+                    case 0:return 0; case 1:return 1; case 2:return 2;
+                    case 3:return 3; case 4:return 4; case 5:return 12;
+                    case 6:return 14; case 7:return 15; case 8:return 16;
+                    case 9:return 17; case 10:return 18;
+                    default:return -1;
+                }
+            case SettingsCategory::Workspace:
+                switch(localIndex) {
+                    case 0:return 19; // Lead with context and a direct route to active workspace settings.
+                    case 1:return 6; case 2:return 7; case 3:return 8;
+                    default:return -1;
+                }
+            case SettingsCategory::LibraryArtwork:
+                switch(localIndex) {
+                    case 0:return 5; case 1:return 9;
+                    default:return -1;
+                }
+            case SettingsCategory::System:
+                switch(localIndex) {
+                    case 0:return 11; case 1:return 13; case 2:return 10;
+                    default:return -1;
+                }
+        }
+        return -1;
+    }
+    static constexpr int localIndex(int category,int setting) noexcept {
+        for(int local=0;local<itemCount(category);++local)
+            if(settingIndex(category,local)==setting)return local;
+        return -1;
+    }
+    static constexpr int itemIndexAt(int x,int y,int category,int offset) noexcept {
+        const int rowIndex=visibleRowAt(x,y);
+        if(rowIndex<0||offset<0)return -1;
+        const int local=offset+rowIndex;
+        return local<itemCount(category)?local:-1;
+    }
+    static constexpr int visibleCount(int category,int offset) noexcept {
+        const int count=itemCount(category);
+        if(count<=0||offset<0||offset>=count)return 0;
+        const int remaining=count-offset;
+        return remaining<VisibleRows?remaining:VisibleRows;
+    }
+    static constexpr int offsetForSelection(int selected,int offset,int category) noexcept {
+        const int count=itemCount(category);
+        if(count<=VisibleRows||count<=0)return 0;
+        const int maximumOffset=count-VisibleRows;
+        int result=offset<0?0:(offset>maximumOffset?maximumOffset:offset);
+        if(selected<result)result=selected;
+        else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
+        return result<0?0:(result>maximumOffset?maximumOffset:result);
+    }
+    static constexpr bool hasCarousel(int setting,int themeIndex) noexcept {
+        return setting==3||setting==4||setting==12||setting==17||setting==18||
+               (setting==16&&themeIndex==1);
+    }
+};
+
+struct ResetAppearanceConfirmationLayout {
+    static constexpr ChromeRect surface{318,205,644,310};
+    static constexpr ChromeRect confirmButton{354,426,258,48};
+    static constexpr ChromeRect cancelButton{632,426,294,48};
+};
+
+enum class LibraryToolbarAction : std::uint8_t {
+    None, Search, Sort, Filter, ClearSearch, Rescan, Close, Add
+};
+
+// Geometry shared by the library toolbar renderer and touch dispatcher.
+// The visual chips are now full-height 44 px controls: no invisible hitbox
+// overlaps the title above or the status line below.
+struct LibraryToolbarLayout {
+    static constexpr int ButtonHeight = 44;
+    static constexpr int ButtonCount = 7;
+
+    static constexpr ChromeRect button(int index,int themeIndex) noexcept {
+        const int y = themeIndex == 1 ? 134 : 122;
+        switch(index) {
+            case 0: return {138,y,96,ButtonHeight};
+            case 1: return {242,y,82,ButtonHeight};
+            case 2: return {332,y,112,ButtonHeight};
+            case 3: return {452,y,82,ButtonHeight};
+            case 4: return {542,y,126,ButtonHeight};
+            case 5: return {676,y,72,ButtonHeight};
+            case 6: return {756,y,72,ButtonHeight};
+            default: return {};
+        }
+    }
+
+    static constexpr LibraryToolbarAction actionAt(int x,int y,int themeIndex) noexcept {
+        for(int i=0;i<ButtonCount;++i) {
+            if(!button(i,themeIndex).contains(x,y))continue;
+            switch(i) {
+                case 0:return LibraryToolbarAction::Search;
+                case 1:return LibraryToolbarAction::Sort;
+                case 2:return LibraryToolbarAction::Filter;
+                case 3:return LibraryToolbarAction::ClearSearch;
+                case 4:return LibraryToolbarAction::Rescan;
+                case 5:return LibraryToolbarAction::Close;
+                case 6:return LibraryToolbarAction::Add;
+                default:break;
+            }
+        }
+        return LibraryToolbarAction::None;
+    }
+};
+
+enum class LibraryDetailAction : std::uint8_t {
+    None, AddToWorkspace, ToggleFavorite, ToggleEditMode, RenameGame, ChangeCover
+};
+
+// The selected-item panel has a primary Add action and a secondary game-only
+// action row. Visual button bounds stay compact; enlarged hit bounds are
+// disjoint and never make invisible controls actionable.
+struct LibraryDetailLayout {
+    static constexpr ChromeRect addButton{902,532,228,38};
+    static constexpr ChromeRect addTarget{900,528,250,44};
+    static constexpr ChromeRect favoriteButton{902,578,40,32};
+    static constexpr ChromeRect favoriteTarget{900,572,44,44};
+    static constexpr ChromeRect editModeButton{954,578,174,32};
+    static constexpr ChromeRect editModeTarget{950,572,182,44};
+    static constexpr ChromeRect renameButton{948,578,76,32};
+    static constexpr ChromeRect renameTarget{944,572,82,44};
+    static constexpr ChromeRect coverButton{1030,578,98,32};
+    static constexpr ChromeRect coverTarget{1028,572,104,44};
+
+    static constexpr LibraryDetailAction actionAt(int x,int y,bool editing,
+            bool hasSelection,bool selectedGame) noexcept {
+        if(!hasSelection)return LibraryDetailAction::None;
+        if(addTarget.contains(x,y))return LibraryDetailAction::AddToWorkspace;
+        if(!selectedGame)return LibraryDetailAction::None;
+        if(favoriteTarget.contains(x,y))return LibraryDetailAction::ToggleFavorite;
+        if(editing) {
+            if(renameTarget.contains(x,y))return LibraryDetailAction::RenameGame;
+            if(coverTarget.contains(x,y))return LibraryDetailAction::ChangeCover;
+        } else if(editModeTarget.contains(x,y)) {
+            return LibraryDetailAction::ToggleEditMode;
+        }
+        return LibraryDetailAction::None;
+    }
+};
+
+// The 3x3 artwork grid has a 10 px visual gap between cards. These bounds
+// are used by both painting and touch lookup so the visible card and the
+// selected application cannot drift apart after layout changes.
+struct LibraryCardGridLayout {
+    static constexpr int FirstX = 138;
+    static constexpr int FirstY = 200;
+    static constexpr int CardWidth = 232;
+    static constexpr int CardHeight = 120;
+    static constexpr int ColumnStep = 242;
+    static constexpr int RowStep = 130;
+    static constexpr int Rows = 3;
+    static constexpr int Columns = 3;
+
+    static constexpr ChromeRect card(int row,int column) noexcept {
+        if(row<0||row>=Rows||column<0||column>=Columns)return {};
+        return {FirstX+column*ColumnStep,FirstY+row*RowStep,
+                CardWidth,CardHeight};
+    }
+    static constexpr int rowAt(int y) noexcept {
+        for(int row=0;row<Rows;++row) {
+            const int top=FirstY+row*RowStep;
+            if(y>=top&&y<top+CardHeight)return row;
+        }
+        return -1;
+    }
+    static constexpr int columnAt(int x) noexcept {
+        for(int column=0;column<Columns;++column) {
+            const int left=FirstX+column*ColumnStep;
+            if(x>=left&&x<left+CardWidth)return column;
+        }
+        return -1;
+    }
+    static constexpr ChromeRect favoriteTarget(int row,int column) noexcept {
+        const auto bounds=card(row,column);
+        if(bounds.width==0)return {};
+        return {bounds.x+bounds.width-44,bounds.y,44,44};
+    }
+};
+
+struct WidgetEditorLayout {
+    static constexpr int FirstRowY = 188;
+    static constexpr int RowStep = 52;
+    static constexpr int RowHeight = 44;
+    static constexpr int RowX = 294;
+    static constexpr int RowWidth = 692;
+
+    static constexpr ChromeRect closeButton() noexcept {
+        return {900,108,88,34};
+    }
+    static constexpr ChromeRect closeTarget() noexcept {
+        return {900,103,88,44};
+    }
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0)return {};
+        return {RowX,FirstRowY+index*RowStep,RowWidth,RowHeight};
+    }
+    static constexpr ChromeRect decrementButton(int index) noexcept {
+        if(index<0)return {};
+        return {896,FirstRowY+index*RowStep+6,38,32};
+    }
+    static constexpr ChromeRect incrementButton(int index) noexcept {
+        if(index<0)return {};
+        return {940,FirstRowY+index*RowStep+6,38,32};
+    }
+    static constexpr ChromeRect decrementTarget(int index) noexcept {
+        if(index<0)return {};
+        return {893,FirstRowY+index*RowStep,44,44};
+    }
+    static constexpr ChromeRect incrementTarget(int index) noexcept {
+        if(index<0)return {};
+        return {937,FirstRowY+index*RowStep,44,44};
+    }
+    static constexpr int rowAt(int y,int rowCount) noexcept {
+        if(rowCount<=0)return -1;
+        for(int index=0;index<rowCount;++index) {
+            const auto bounds=row(index);
+            if(y>=bounds.y&&y<bounds.y+bounds.height)return index;
+        }
+        return -1;
+    }
+};
+
+enum class ToolMenuAction : std::uint8_t {
+    None, Library, Recent, Power, Arrange, Widgets, QuickSettings, Favorites, Diagnostics, Back
+};
+
+// The Tools menu is a 4x2 grid. Card paint and touch hit areas are identical.
+struct ToolsMenuLayout {
+    static constexpr int CardCount=8;
+    static constexpr ChromeRect backButton{1050,130,96,44};
+    static constexpr ChromeRect card(int index) noexcept {
+        if(index<0||index>=CardCount)return {};
+        return {136+(index%4)*256,218+(index/4)*164,244,136};
+    }
+    static constexpr int indexForAction(ToolMenuAction action) noexcept {
+        const int value=static_cast<int>(action);
+        return value>=static_cast<int>(ToolMenuAction::Library)&&
+               value<=static_cast<int>(ToolMenuAction::Diagnostics)?value-1:-1;
+    }
+    static constexpr ToolMenuAction actionForIndex(int index) noexcept {
+        return index>=0&&index<CardCount
+            ?static_cast<ToolMenuAction>(index+1):ToolMenuAction::None;
+    }
+    static constexpr ToolMenuAction actionAt(int x,int y) noexcept {
+        if(backButton.contains(x,y))return ToolMenuAction::Back;
+        for(int index=0;index<CardCount;++index)
+            if(card(index).contains(x,y))return actionForIndex(index);
+        return ToolMenuAction::None;
+    }
+};
+
+// Power Menu uses one shared geometry source for paint and touch. All
+// interactive targets are at least 44 px high.
+struct PowerMenuLayout {
+    static constexpr ChromeRect surface{410,210,460,300};
+    static constexpr ChromeRect backButton{780,232,52,44};
+    static constexpr ChromeRect executeButton{590,430,248,44};
+    static constexpr int RowCount=3;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0||index>=RowCount)return {};
+        return {442,289+index*44,396,44};
+    }
+    static constexpr int rowAt(int x,int y) noexcept {
+        for(int index=0;index<RowCount;++index)
+            if(row(index).contains(x,y))return index;
+        return -1;
+    }
+};
+
+// Runtime Diagnostics exposes only Back and Refresh as touch actions. Keep
+// their larger hit targets separate and inside the same modal surface.
+struct DiagnosticsLayout {
+    static constexpr ChromeRect surface{120,48,1040,624};
+    static constexpr ChromeRect backButton{1000,68,144,48};
+    static constexpr ChromeRect refreshButton{840,68,160,48};
+};
+
+// User Picker rows are 46 px high; painted rows may be inset, but the complete
+// row remains the touch target so the inter-row breathing room is not lost.
+struct UserPickerLayout {
+    static constexpr ChromeRect surface{330,116,620,508};
+    static constexpr ChromeRect backButton{844,132,76,44};
+    static constexpr int FirstRowY=214;
+    static constexpr int RowStep=46;
+    static constexpr int RowHeight=46;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0)return {};
+        return {370,FirstRowY+index*RowStep,540,RowHeight};
+    }
+    static constexpr int indexAt(int x,int y,int count) noexcept {
+        if(count<=0)return -1;
+        for(int index=0;index<count;++index)
+            if(row(index).contains(x,y))return index;
+        return -1;
+    }
+};
+
+// Quick Settings has five rows. Brightness adjustment is restricted to the
+// slider's enlarged target instead of treating every point in the row as a
+// slider value.
+struct QuickSettingsLayout {
+    static constexpr ChromeRect surface{292,72,696,576};
+    static constexpr ChromeRect backButton{878,90,84,44};
+    static constexpr int RowCount=5;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0||index>=RowCount)return {};
+        return {326,194+index*68,628,58};
+    }
+    static constexpr int rowAt(int x,int y) noexcept {
+        for(int index=0;index<RowCount;++index)
+            if(row(index).contains(x,y))return index;
+        return -1;
+    }
+    static constexpr ChromeRect brightnessTrack{770,486,150,12};
+    static constexpr ChromeRect brightnessTarget{754,473,184,44};
+};
+
+// Recent and Favorites share one list contract. A painted row is also its
+// full 44 px touch target; the Favorites remove target is nested inside it.
+struct ModalListLayout {
+    static constexpr int FirstRowY=178;
+    static constexpr int RowHeight=44;
+    static constexpr int RowStep=44;
+    static constexpr int VisibleRows=9;
+    static constexpr ChromeRect list{278,FirstRowY,724,VisibleRows*RowStep};
+    static constexpr ChromeRect backButton{838,106,78,44};
+    static constexpr ChromeRect primaryButton{924,106,88,44};
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {list.x,FirstRowY+visibleRow*RowStep,list.width,RowHeight};
+    }
+    static constexpr ChromeRect favoriteRemoveTarget(int visibleRow) noexcept {
+        const auto bounds=row(visibleRow);
+        if(bounds.width==0)return {};
+        return {bounds.x+bounds.width-44,bounds.y,44,44};
+    }
+    static constexpr int visibleRowAt(int x,int y) noexcept {
+        if(!list.contains(x,y))return -1;
+        const int index=(y-FirstRowY)/RowStep;
+        return index>=0&&index<VisibleRows?index:-1;
+    }
+    static constexpr int itemIndexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int rowIndex=visibleRowAt(x,y);
+        if(rowIndex<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+rowIndex;
+        return index<itemCount?index:-1;
+    }
+    static constexpr int visibleCount(int itemCount,int offset) noexcept {
+        if(itemCount<=0||offset<0||offset>=itemCount)return 0;
+        const int remaining=itemCount-offset;
+        return remaining<VisibleRows?remaining:VisibleRows;
+    }
+    static constexpr int offsetForSelection(int selected,int offset,int itemCount) noexcept {
+        if(itemCount<=VisibleRows||itemCount<=0)return 0;
+        const int maximumOffset=itemCount-VisibleRows;
+        int result=offset<0?0:(offset>maximumOffset?maximumOffset:offset);
+        if(selected<result)result=selected;
+        else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
+        return result<0?0:(result>maximumOffset?maximumOffset:result);
+    }
+};
+
 enum class WorkspaceDockAction { None,SelectWorkspace,AddWorkspace,OpenWorkspaceMenu,OpenWorkspacePicker,ToggleEditMode };
 
 struct ConfirmationDialogLayout {
@@ -186,6 +659,62 @@ inline constexpr ConfirmationDialogLayout WorkspaceDeleteConfirmationLayout{
     405,346,
     466,399,
     706,399
+};
+
+enum class LauncherHeaderAction : std::uint8_t {
+    None, Gallery, Settings, ControllerSupport, Tools, UserProfile
+};
+
+// Drawn bounds and enlarged touch bounds for the persistent header share one
+// source. The unused header rail still consumes taps so they cannot fall
+// through and activate an underlying workspace tile.
+struct LauncherHeaderLayout {
+    static constexpr int ToolCount=3;
+    static constexpr ChromeRect touchBand{0,16,1280,66};
+    static constexpr ChromeRect toolButton(int index) noexcept {
+        if(index<0||index>=ToolCount)return {};
+        return {64+index*108,24,100,48};
+    }
+    static constexpr ChromeRect toolTarget(int index) noexcept {
+        if(index<0||index>=ToolCount)return {};
+        return {64+index*108,16,100,66};
+    }
+    static constexpr ChromeRect overflowButton{392,24,44,48};
+    static constexpr ChromeRect overflowTarget{392,16,44,66};
+    static constexpr ChromeRect userProfileButton{448,24,374,48};
+    static constexpr ChromeRect userProfileTarget{448,16,374,66};
+    static constexpr ChromeRect clockIndicator{832,24,370,48};
+
+    static constexpr LauncherHeaderAction actionAt(int x,int y) noexcept {
+        if(!touchBand.contains(x,y))return LauncherHeaderAction::None;
+        for(int i=0;i<ToolCount;++i) {
+            if(!toolTarget(i).contains(x,y))continue;
+            switch(i) {
+                case 0:return LauncherHeaderAction::Gallery;
+                case 1:return LauncherHeaderAction::Settings;
+                case 2:return LauncherHeaderAction::ControllerSupport;
+                default:break;
+            }
+        }
+        if(overflowTarget.contains(x,y))return LauncherHeaderAction::Tools;
+        if(userProfileTarget.contains(x,y))return LauncherHeaderAction::UserProfile;
+        return LauncherHeaderAction::None;
+    }
+};
+
+enum class EmptyDesktopAction : std::uint8_t { None, AddApps, CreateWorkspace };
+struct EmptyDesktopLayout {
+    static constexpr ChromeRect surface{350,248,580,204};
+    static constexpr ChromeRect iconBadge{386,276,50,50};
+    static constexpr int titleX=456,titleY=276,titleRight=890;
+    static constexpr int descriptionX=456,descriptionY=319,descriptionRight=890;
+    static constexpr ChromeRect addAppsButton{386,376,206,48};
+    static constexpr ChromeRect createWorkspaceButton{604,376,284,48};
+    static constexpr EmptyDesktopAction actionAt(int x,int y) noexcept {
+        if(addAppsButton.contains(x,y))return EmptyDesktopAction::AddApps;
+        if(createWorkspaceButton.contains(x,y))return EmptyDesktopAction::CreateWorkspace;
+        return EmptyDesktopAction::None;
+    }
 };
 
 struct WorkspaceDockLayout {
@@ -216,6 +745,19 @@ struct WorkspaceDockLayout {
         }
         return -1;
     }
+    static constexpr ChromeRect dragTabTarget(int slot,int style) noexcept {
+        const auto bounds=tab(slot,style);
+        if(bounds.width<=0||bounds.height<=0)return {};
+        return {bounds.x,dragBand.y,bounds.width,dragBand.height};
+    }
+    static constexpr int dragTabSlotAt(int x,int y,int style,int first,int count) noexcept {
+        if(!dragBand.contains(x,y))return -1;
+        for(int slot=0;slot<VisibleTabCount;++slot) {
+            if(first+slot>=count)break;
+            if(dragTabTarget(slot,style).contains(x,y))return slot;
+        }
+        return -1;
+    }
     static constexpr WorkspaceDockAction actionAt(int x,int y,int style,int first,int count,
                                                    int maximum=MaximumWorkspaceCount) noexcept {
         if(tabSlotAt(x,y,style,first,count)>=0)return WorkspaceDockAction::SelectWorkspace;
@@ -226,6 +768,174 @@ struct WorkspaceDockLayout {
         return WorkspaceDockAction::None;
     }
 };
+
+// Workspace menu actions share one semantic map and one 44 px row geometry.
+enum class WorkspaceMenuAction : std::uint8_t {
+    None=0, OpenWorkspace, MoveSelectedTile, CustomizeWorkspace,
+    RenameWorkspace, DeleteWorkspace, Cancel
+};
+struct WorkspaceMenuLayout {
+    static constexpr int ActionCount=6,FirstRowY=238,RowStep=46,RowHeight=44;
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0||index>=ActionCount)return {};
+        return {390,FirstRowY+index*RowStep,500,RowHeight};
+    }
+    static constexpr WorkspaceMenuAction actionAt(int x,int y) noexcept {
+        for(int i=0;i<ActionCount;++i)
+            if(row(i).contains(x,y))return static_cast<WorkspaceMenuAction>(i+1);
+        return WorkspaceMenuAction::None;
+    }
+    static constexpr int indexOf(WorkspaceMenuAction action) noexcept {
+        const int value=static_cast<int>(action);
+        return value>=1&&value<=ActionCount?value-1:-1;
+    }
+};
+struct WorkspacePickerLayout {
+    static constexpr int VisibleRows=8,FirstRowY=168,RowStep=48,RowHeight=44,RowX=360,RowWidth=560;
+    static constexpr ChromeRect cancelButton{744,590,176,44};
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {RowX,FirstRowY+visibleRow*RowStep,RowWidth,RowHeight};
+    }
+    static constexpr int visibleRowAt(int x,int y) noexcept {
+        for(int i=0;i<VisibleRows;++i)if(row(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr int indexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int visible=visibleRowAt(x,y);
+        if(visible<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+visible;
+        return index<itemCount?index:-1;
+    }
+    static constexpr int offsetForSelection(int selected,int offset,int itemCount) noexcept {
+        if(itemCount<=VisibleRows||itemCount<=0)return 0;
+        const int maximum=itemCount-VisibleRows;
+        int result=offset<0?0:(offset>maximum?maximum:offset);
+        if(selected<result)result=selected;
+        else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
+        return result<0?0:(result>maximum?maximum:result);
+    }
+    static constexpr int visibleCount(int offset,int itemCount) noexcept {
+        if(offset<0||itemCount<=offset)return 0;
+        const int remaining=itemCount-offset;
+        return remaining<VisibleRows?remaining:VisibleRows;
+    }
+};
+struct WorkspaceAppearanceLayout {
+    static constexpr int RowCount=7,FirstRowX=340,FirstRowY=216,RowStep=48,RowHeight=44,RowWidth=600;
+    static constexpr ChromeRect closeButton{842,132,92,44};
+    static constexpr ChromeRect row(int index) noexcept {
+        if(index<0||index>=RowCount)return {};
+        return {FirstRowX,FirstRowY+index*RowStep,RowWidth,RowHeight};
+    }
+    static constexpr int rowAt(int x,int y) noexcept {
+        for(int i=0;i<RowCount;++i)if(row(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr ChromeRect decrementTarget(int index) noexcept {
+        if(index<1||index>4)return {};
+        return {832,FirstRowY+index*RowStep,44,44};
+    }
+    static constexpr ChromeRect incrementTarget(int index) noexcept {
+        if(index<1||index>4)return {};
+        return {880,FirstRowY+index*RowStep,44,44};
+    }
+    static constexpr ChromeRect decrementButton(int index) noexcept {
+        if(index<1||index>4)return {};
+        return {836,FirstRowY+index*RowStep+4,36,36};
+    }
+    static constexpr ChromeRect incrementButton(int index) noexcept {
+        if(index<1||index>4)return {};
+        return {884,FirstRowY+index*RowStep+4,36,36};
+    }
+};
+inline constexpr int WorkspaceDeleteConfirmationInitialFocus=1; // Cancel
+struct WorkspaceAppearanceResetConfirmationLayout {
+    static constexpr ChromeRect surface{360,242,560,240};
+    static constexpr ChromeRect resetButton{405,382,210,48};
+    static constexpr ChromeRect cancelButton{635,382,240,48};
+    static constexpr int initialFocus=1; // Cancel
+};
+struct MediaPickerLayout {
+    static constexpr int VisibleRows=8,FirstRowY=166,RowStep=48,RowHeight=44;
+    static constexpr ChromeRect backButton{930,82,92,44};
+    static constexpr ChromeRect albumButton{782,82,132,44};
+    static constexpr ChromeRect row(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=VisibleRows)return {};
+        return {260,FirstRowY+visibleRow*RowStep,760,RowHeight};
+    }
+    static constexpr int visibleRowAt(int x,int y) noexcept {
+        for(int i=0;i<VisibleRows;++i)if(row(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr int indexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int rowIndex=visibleRowAt(x,y);
+        if(rowIndex<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+rowIndex;
+        return index<itemCount?index:-1;
+    }
+    static constexpr int offsetForSelection(int selected,int offset,int itemCount) noexcept {
+        if(itemCount<=VisibleRows||itemCount<=0)return 0;
+        const int maximum=itemCount-VisibleRows;
+        int result=offset<0?0:(offset>maximum?maximum:offset);
+        if(selected<result)result=selected;
+        else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
+        return result<0?0:(result>maximum?maximum:result);
+    }
+    static constexpr int visibleCount(int offset,int itemCount) noexcept {
+        if(offset<0||itemCount<=offset)return 0;
+        const int remaining=itemCount-offset;
+        return remaining<VisibleRows?remaining:VisibleRows;
+    }
+};
+
+struct SteamGridDbLayout {
+    static constexpr int MatchVisibleRows=8,MatchFirstY=198,MatchRowStep=47,MatchRowHeight=44;
+    static constexpr int AssetVisibleRows=6,AssetFirstY=274,AssetRowStep=46,AssetRowHeight=44;
+    static constexpr ChromeRect closeButton{1082,58,94,46};
+    static constexpr ChromeRect matchSelectButton{842,574,160,46};
+    static constexpr ChromeRect matchSearchButton{1016,574,136,46};
+    static constexpr ChromeRect restoreButton{108,574,236,46};
+    static constexpr ChromeRect titleSearchButton{358,574,178,46};
+    static constexpr ChromeRect applyButton{854,574,318,46};
+    static constexpr ChromeRect matchRow(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=MatchVisibleRows)return {};
+        return {126,MatchFirstY+visibleRow*MatchRowStep,1028,MatchRowHeight};
+    }
+    static constexpr int matchRowAt(int x,int y) noexcept {
+        for(int i=0;i<MatchVisibleRows;++i)if(matchRow(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr int matchIndexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int rowIndex=matchRowAt(x,y);
+        if(rowIndex<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+rowIndex;
+        return index<itemCount?index:-1;
+    }
+    static constexpr ChromeRect artworkTab(int index) noexcept {
+        if(index<0||index>=4)return {};
+        return {116+index*258,184,238,44};
+    }
+    static constexpr ChromeRect assetRow(int visibleRow) noexcept {
+        if(visibleRow<0||visibleRow>=AssetVisibleRows)return {};
+        return {124,AssetFirstY+visibleRow*AssetRowStep,350,AssetRowHeight};
+    }
+    static constexpr int assetRowAt(int x,int y) noexcept {
+        for(int i=0;i<AssetVisibleRows;++i)if(assetRow(i).contains(x,y))return i;
+        return -1;
+    }
+    static constexpr int assetIndexAt(int x,int y,int offset,int itemCount) noexcept {
+        const int rowIndex=assetRowAt(x,y);
+        if(rowIndex<0||offset<0||itemCount<=0)return -1;
+        const int index=offset+rowIndex;
+        return index<itemCount?index:-1;
+    }
+    static constexpr ChromeRect cachedTypeRow(int index) noexcept {
+        if(index<0||index>=4)return {};
+        return {126,290+index*48,340,44};
+    }
+};
+
 
 enum class MotionMode : std::uint8_t { Full, Reduced, LowPerformance };
 enum class MotionCurve : std::uint8_t { Linear, EaseOutCubic, EaseInOutCubic };

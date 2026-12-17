@@ -30,9 +30,9 @@ int main() {
     source.tiles.push_back(Tile{
         Kind::System, "Settings", "settings", 3, 2, 1, 1, 0
     });
-    source.tiles.push_back(Tile{
-        Kind::Nextendo, "Nextendo", "", 2, 1, 1, 1, 0
-    });
+    Tile retiredWidget{Kind::Unsupported, "Retired widget", "legacy-nextendo", 2, 1, 1, 1, 0};
+    retiredWidget.unknownTypeCode = "X";
+    source.tiles.push_back(retiredWidget);
     source.tiles.push_back(Tile{
         Kind::Favorites, "Favorites", "", 3, 1, 1, 1, 8
     });
@@ -72,9 +72,25 @@ int main() {
     assert(view.entries[2].kind == EntryKind::ClockWidget);
     assert(view.entries[3].kind == EntryKind::RecentWidget);
     assert(view.entries[4].kind == EntryKind::SystemShortcut);
-    assert(view.entries[5].kind == EntryKind::NextendoWidget);
+    assert(view.entries[5].kind == EntryKind::Unsupported);
+    assert(view.entries[5].unknownTypeCode == "X");
     assert(view.entries[6].kind == EntryKind::FavoritesWidget);
     assert(view.entries[7].kind == EntryKind::GameLibraryWidget);
+
+    Workspace newWidgets{"New widgets", {}};
+    newWidgets.tiles.push_back(Tile{
+        Kind::NetworkStatus, "Network status", "network-status", 0, 0, 2, 1, 0
+    });
+    newWidgets.tiles.push_back(Tile{
+        Kind::ControllerStatus, "Controller status", "controller-status", 2, 0, 2, 1, 0
+    });
+    assert(projectWorkspace(newWidgets, view, &error));
+    assert(error == ProjectionError::None);
+    assert(view.entries.size() == 2);
+    assert(view.entries[0].kind == EntryKind::NetworkStatusWidget);
+    assert(view.entries[1].kind == EntryKind::ControllerStatusWidget);
+    assert(view.entries[0].columns == 2 && view.entries[0].rows == 1);
+    assert(view.entries[1].columns == 2 && view.entries[1].rows == 1);
 
     Workspace quickWorkspace{"Quick settings", {}};
     quickWorkspace.tiles.push_back(Tile{

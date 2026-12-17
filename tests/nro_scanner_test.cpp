@@ -24,6 +24,13 @@ bool hasPath(const std::vector<desknx::nro_scan::File>& files,
     });
 }
 
+struct CancellationProbe { unsigned checks{0}; unsigned cancelOn{2}; };
+bool cancelAtCheckpoint(void* context) {
+    auto* probe=static_cast<CancellationProbe*>(context);
+    return ++probe->checks >= probe->cancelOn;
+}
+
+
 int main() {
     char templatePath[] = "/tmp/desknx-nro-scan-XXXXXX";
     char* directory = mkdtemp(templatePath);
@@ -55,6 +62,20 @@ int main() {
     assert(hasPath(files, root / "apps" / "emulators" / "retro.nro"));
     assert(!hasPath(files, root / "DeskNX" / "internal.nro"));
     assert(!hasPath(files, root / ".hidden" / "hidden.nro"));
+
+    // A long directory walk must observe cancellation at a bounded interval
+    // and close its DIR handle without claiming a complete inventory.
+    const fs::path cancelRoot=root/"cancelable";
+    fs::create_directories(cancelRoot);
+    for(std::size_t i=0;i<256;++i)
+        writeFile(cancelRoot/("cancel-"+std::to_string(i)+".txt"));
+    CancellationProbe cancelProbe{};
+    report=desknx::nro_scan::Collect(cancelRoot.string(),files,
+        cancelAtCheckpoint,&cancelProbe);
+    assert(report.rootOpened && report.cancelled && !report.complete);
+    assert(cancelProbe.checks==2);
+    assert(report.entriesVisited>=desknx::nro_scan::CancellationCheckStride);
+    assert(report.entriesVisited<256);
 
     // A valid folder tree deeper than the scan limit is reported as partial,
     // never as a complete empty catalogue that could overwrite the old cache.

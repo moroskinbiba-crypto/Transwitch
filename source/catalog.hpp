@@ -12,6 +12,7 @@ struct ScanResult {
     bool truncated{false};
     bool fromCache{false};
     bool complete{false};
+    bool cancelled{false};
     bool nsAvailable{false};
     std::uint32_t nsErrorCode{0};
     std::size_t gameCount{0};
@@ -19,6 +20,10 @@ struct ScanResult {
 };
 
 using ProgressCallback = void (*)(const ScanResult& snapshot, void* context);
+using CancelCallback = bool (*)(void* context);
+using CommitFileCallback = bool (*)(std::uint64_t expectedGeneration,
+    const char* temporaryPath,const char* destinationPath,const char* backupPath,
+    bool keepBackupOnSuccess,void* context);
 // Initialize the system firmware version and NS/account services once during
 // process startup, before any catalogue worker thread is created.
 bool InitializeServices(std::uint32_t& nsErrorCode);
@@ -26,6 +31,10 @@ bool InitializeServices(std::uint32_t& nsErrorCode);
 bool RefreshNsService(std::uint32_t& nsErrorCode);
 void ShutdownServices();
 ScanResult Scan(ProgressCallback progress = nullptr, void* context = nullptr,
-                bool forceRefresh = false);
+                bool forceRefresh = false,CancelCallback cancel = nullptr,
+                void* cancelContext = nullptr,
+                CommitFileCallback commitFile = nullptr,
+                void* commitContext = nullptr,
+                std::uint64_t storageGeneration = 0);
 
 } // namespace desknx::catalog

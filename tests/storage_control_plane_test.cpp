@@ -14,8 +14,13 @@ int main() {
     control.setMounted(true);
     assert(control.mounted());
     assert(control.mountGeneration() == 1);
+    assert(control.matchesGeneration(1));
+    assert(!control.matchesGeneration(0));
+    assert(control.beginCommitForGeneration(99,0).status ==
+           CommitBeginStatus::StaleGeneration);
+    assert(!control.commitInFlight());
 
-    const auto first = control.beginCommit(100);
+    const auto first = control.beginCommitForGeneration(100,1);
     assert(first.status == CommitBeginStatus::Acquired);
     assert(first.lease.valid);
     assert(control.commitInFlight());
@@ -69,10 +74,41 @@ int main() {
            CommitFinishStatus::StaleLease);
     control.setMounted(true);
     assert(control.mountGeneration() == 3);
-    const auto fresh = control.beginCommit(500);
+    assert(!control.matchesGeneration(1));
+    assert(control.matchesGeneration(3));
+    assert(control.beginCommitForGeneration(500,1).status ==
+           CommitBeginStatus::StaleGeneration);
+    const auto fresh = control.beginCommitForGeneration(500,3);
     assert(fresh.status == CommitBeginStatus::Acquired);
     assert(control.finishCommit(fresh.lease, true, 501) ==
            CommitFinishStatus::Accepted);
+
+    // A single SD probe failure is transient. A later successful probe resets
+    // the counter; two consecutive failures latch the mount unavailable.
+    ControlPlane probe;
+    probe.setMounted(true);
+    assert(probe.mountGeneration() == 1);
+    assert(!probe.observeMountProbe(false));
+    assert(probe.mounted());
+    assert(probe.consecutiveProbeFailures() == 1);
+    assert(!probe.observeMountProbe(true));
+    assert(probe.mounted());
+    assert(probe.consecutiveProbeFailures() == 0);
+    assert(!probe.observeMountProbe(false));
+    assert(probe.consecutiveProbeFailures() == 1);
+    assert(probe.observeMountProbe(false));
+    assert(!probe.mounted());
+    assert(probe.mountGeneration() == 2);
+    assert(probe.consecutiveProbeFailures() == 0);
+    // A later successful statvfs result cannot silently re-enable SD access.
+    assert(!probe.observeMountProbe(true));
+    assert(!probe.mounted());
+    assert(probe.mountGeneration() == 2);
+    // Re-enabling requires an explicit coordinated mount transition.
+    probe.setMounted(true);
+    assert(probe.mounted());
+    assert(probe.mountGeneration() == 3);
+    assert(probe.consecutiveProbeFailures() == 0);
 
     // Wrap-safe deadlines also apply when the clock rolls over uint32_t.
     ControlPlane wrap;

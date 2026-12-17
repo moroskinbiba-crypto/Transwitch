@@ -13,6 +13,7 @@
 // The render thread reads only const accessors.
 
 #include <cstdint>
+#include <cmath>
 #include <string>
 
 namespace desknx::quicksettings {
@@ -93,22 +94,24 @@ public:
     bool isActive()       const { return m_active || m_animating; }
     bool isFullyVisible() const { return m_active && !m_animating; }
     float animProgress()  const { return m_animProgress; }
-    void setAnimProgress(float p) { m_animProgress = p; }
+    void setAnimProgress(float p) {
+        if (std::isfinite(p)) m_animProgress = clamp01(p);
+    }
 
     // ---- Navigation ------------------------------------------------------
 
     ItemIndex selectedItem() const { return m_selectedItem; }
 
     void moveVertical(int dir) {
-        int idx = static_cast<int>(m_selectedItem);
-        idx += dir;
-        if (idx < 0) idx = 0;
-        if (idx >= kItemCount) idx = kItemCount - 1;
+        const long long next =
+            static_cast<long long>(m_selectedItem) + static_cast<long long>(dir);
+        const int idx = next < 0 ? 0 :
+            (next >= kItemCount ? kItemCount - 1 : static_cast<int>(next));
         m_selectedItem = static_cast<ItemIndex>(idx);
     }
 
     void selectItem(ItemIndex item) {
-        if (static_cast<int>(item) >= 0 && static_cast<int>(item) < kItemCount)
+        if (item < ItemIndex::Count)
             m_selectedItem = item;
     }
 
@@ -117,11 +120,10 @@ public:
     MusicControl selectedMusicControl() const { return m_selectedMusicControl; }
 
     void cycleMusicControl(int dir) {
-        int idx = static_cast<int>(m_selectedMusicControl);
-        idx += dir;
-        // wrap around
-        while (idx < 0) idx += kMusicControlCount;
-        idx %= kMusicControlCount;
+        // Reduce the delta before adding it. This keeps INT_MIN/INT_MAX safe.
+        int idx = (static_cast<int>(m_selectedMusicControl) +
+                   (dir % kMusicControlCount)) % kMusicControlCount;
+        if (idx < 0) idx += kMusicControlCount;
         m_selectedMusicControl = static_cast<MusicControl>(idx);
     }
 
@@ -130,10 +132,10 @@ public:
     PowerAction selectedPower() const { return m_selectedPower; }
 
     void cyclePowerAction(int dir) {
-        int idx = static_cast<int>(m_selectedPower);
-        idx += dir;
-        while (idx < 0) idx += kPowerActionCount;
-        idx %= kPowerActionCount;
+        // Reduce the delta before adding it. This keeps INT_MIN/INT_MAX safe.
+        int idx = (static_cast<int>(m_selectedPower) +
+                   (dir % kPowerActionCount)) % kPowerActionCount;
+        if (idx < 0) idx += kPowerActionCount;
         m_selectedPower = static_cast<PowerAction>(idx);
     }
 
@@ -142,16 +144,14 @@ public:
     // All sliders are 0..1 internally (HomeNX uses 0..1 for brightness and
     // 0..0.6 for volume, but the UI normalises to 0..1 for drawing).
     void adjustSlider(ItemIndex item, float delta) {
+        if (!isSlider(item) || !std::isfinite(delta)) return;
         float& target = sliderRef(item);
-        target += delta;
-        if (target < 0.f) target = 0.f;
-        if (target > 1.f) target = 1.f;
+        target = clamp01(target + delta);
     }
 
     void setSlider(ItemIndex item, float value) {
-        if (value < 0.f) value = 0.f;
-        if (value > 1.f) value = 1.f;
-        sliderRef(item) = value;
+        if (!isSlider(item) || !std::isfinite(value)) return;
+        sliderRef(item) = clamp01(value);
     }
 
     float brightness() const { return m_brightness; }
@@ -169,7 +169,22 @@ public:
     // ---- Music state (fed by the audio device) ---------------------------
 
     const MusicUiState& musicState() const { return m_music; }
-    void setMusicState(const MusicUiState& state) { m_music = state; }
+    void setMusicState(const MusicUiState& state) {
+        m_music = state;
+        if (!std::isfinite(m_music.volume)) m_music.volume = 0.f;
+        m_music.volume = clamp01(m_music.volume);
+        if (!std::isfinite(m_music.positionSeconds) || m_music.positionSeconds < 0.f)
+            m_music.positionSeconds = 0.f;
+        if (!std::isfinite(m_music.durationSeconds) || m_music.durationSeconds < 0.f)
+            m_music.durationSeconds = 0.f;
+        if (m_music.durationSeconds > 0.f &&
+            m_music.positionSeconds > m_music.durationSeconds)
+            m_music.positionSeconds = m_music.durationSeconds;
+        if (m_music.currentIndex < 0) m_music.currentIndex = 0;
+        if (static_cast<unsigned>(m_music.repeat) >
+            static_cast<unsigned>(MusicRepeatMode::One))
+            m_music.repeat = MusicRepeatMode::Off;
+    }
 
     // ---- Playlist overlay ------------------------------------------------
 
@@ -180,8 +195,8 @@ public:
     // ---- Battery / status (fed by hardware polling) ----------------------
 
     void setBatteryStatus(int percent, bool charging) {
-        m_batteryPercent = percent;
-        m_batteryCharging = charging;
+        m_batteryPercent = (percent < 0 || percent > 100) ? -1 : percent;
+        m_batteryCharging = m_batteryPercent >= 0 && charging;
     }
     int  batteryPercent()  const { return m_batteryPercent; }
     bool batteryCharging() const { return m_batteryCharging; }
@@ -204,6 +219,10 @@ public:
     }
 
 private:
+    static float clamp01(float value) {
+        return value < 0.f ? 0.f : (value > 1.f ? 1.f : value);
+    }
+
     float& sliderRef(ItemIndex item) {
         if (item == ItemIndex::Brightness) return m_brightness;
         if (item == ItemIndex::BgmVolume)  return m_bgmVolume;

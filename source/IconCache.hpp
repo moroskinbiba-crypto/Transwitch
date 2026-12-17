@@ -124,10 +124,23 @@ public:
             imageDimensionsWithinLimit(path);
     }
 
+    using StorageContextProvider =
+        desknx::steamgriddb::CacheStorageContext (*)();
+    void setSteamGridDbStorageContextProvider(StorageContextProvider provider) {
+        steamGridStorageContextProvider_=provider;
+    }
+
     void setRenderer(SDL_Renderer* renderer) {
         renderer_ = renderer;
         if (renderer_ && !ensureWorker())
             std::fprintf(stderr, "[icon-cache] worker unavailable; icons will use placeholders\n");
+    }
+
+    // SDL textures are tied to the renderer device; queued image data is not.
+    // invalidate() also advances worker generations so pre-reset decode results
+    // cannot be promoted into the newly-created renderer cache.
+    void invalidateRendererResources() {
+        invalidate();
     }
 
     // Called once at the beginning of a frame. At most one completed image is
@@ -379,6 +392,7 @@ private:
         std::string key;
         std::string customDirectory;
         std::string gameOverrideDirectory;
+        desknx::steamgriddb::CacheStorageContext steamGridStorage{};
         std::uint64_t generation{0};
         std::uint64_t keyGeneration{0};
         std::uint64_t prefetchGeneration{0};
@@ -549,6 +563,9 @@ private:
         request.key = key;
         request.customDirectory = customIconPackDir_;
         request.gameOverrideDirectory = gameIconOverridesDir_;
+        if(tile.kind==desknx::model::Kind::Game&&
+           desknx::model::isTitleId(tile.data)&&steamGridStorageContextProvider_)
+            request.steamGridStorage=steamGridStorageContextProvider_();
         request.priority = priority;
         request.prefetched = prefetched;
 
@@ -558,6 +575,9 @@ private:
         const auto queued = std::find_if(requests_.begin(), requests_.end(),
             [&](const Request& item) { return item.key == key; });
         if (queued != requests_.end()) {
+            // Refresh the mount capability even when the duplicate only
+            // promotes an existing request; stale-generation reads fail closed.
+            queued->steamGridStorage=request.steamGridStorage;
             if (priority > queued->priority || (!prefetched && queued->prefetched)) {
                 Request promoted = std::move(*queued);
                 requests_.erase(queued);
@@ -624,12 +644,14 @@ private:
             request.customDirectory,std::string{});
 
         std::string steamGridPath;
-        if(request.kind==desknx::model::Kind::Game&&desknx::model::isTitleId(request.data)){
+        if(request.steamGridStorage.valid()&&request.kind==desknx::model::Kind::Game&&
+           desknx::model::isTitleId(request.data)&&request.steamGridStorage.current()) {
             char* end=nullptr;
             const unsigned long long id=std::strtoull(request.data.c_str(),&end,16);
-            if(end==request.data.c_str()+request.data.size()&&id){
+            if(end==request.data.c_str()+request.data.size()&&id) {
                 desknx::steamgriddb::SteamGridDbCache cache;
-                steamGridPath=cache.selectedPath(static_cast<std::uint64_t>(id));
+                steamGridPath=cache.selectedPath(static_cast<std::uint64_t>(id),
+                    request.steamGridStorage);
             }
         }
 
@@ -639,19 +661,18 @@ private:
             if(stat(path.c_str(),&st)!=0||!S_ISREG(st.st_mode))return false;
             if(st.st_size<=0||static_cast<std::uint64_t>(st.st_size)>MaxCompressedIconBytes||
                !imageDimensionsWithinLimit(path)){
-                if(!custom)std::remove(path.c_str());
                 return false;
             }
             SDL_RWops* stream=SDL_RWFromFile(path.c_str(),"rb");
             SDL_Surface* source=stream?IMG_Load_RW(stream,1):nullptr;
-            if(!source){if(!custom)std::remove(path.c_str());return false;}
+            if(!source)return false;
             const bool dimensionsOk=source->w>0&&source->h>0&&
                 source->w<=MaxIconDimension&&source->h<=MaxIconDimension&&
                 static_cast<std::uint64_t>(source->w)*static_cast<std::uint64_t>(source->h)<=MaxDecodedPixels;
-            if(!dimensionsOk){SDL_FreeSurface(source);if(!custom)std::remove(path.c_str());return false;}
+            if(!dimensionsOk){SDL_FreeSurface(source);return false;}
             SDL_Surface* rgba=SDL_ConvertSurfaceFormat(source,SDL_PIXELFORMAT_RGBA32,0);
             SDL_FreeSurface(source);
-            if(!rgba){if(!custom)std::remove(path.c_str());return false;}
+            if(!rgba)return false;
 
             // Large SteamGridDB posters do not need to become multi-megabyte
             // GPU textures for 154px grid cells. Downsample on the decoder
@@ -671,7 +692,6 @@ private:
                 if(!scaled||SDL_BlitScaled(rgba,nullptr,scaled,nullptr)!=0) {
                     if(scaled)SDL_FreeSurface(scaled);
                     SDL_FreeSurface(rgba);
-                    if(!custom)std::remove(path.c_str());
                     return false;
                 }
                 SDL_FreeSurface(rgba);
@@ -694,9 +714,16 @@ private:
         // The explicitly selected SteamGridDB artwork is authoritative.
         // If it is missing/corrupt, fall back to a legacy per-game override,
         // then the shared icon pack and the original system icon.
-        // SteamGridDB files are cache-owned, so a corrupt download is removed
-        // once rather than being retried on every frame.
-        if(tryLoad(steamGridPath,false))return result;
+        // This decoder has read authority, not cache-delete authority. A
+        // failed/corrupt image falls through to the next source; cleanup belongs
+        // to the generation-aware cache owner, never to this worker.
+        if(!steamGridPath.empty()) {
+            // Hold the artwork read lease across stat/open/decode so a clear,
+            // replacement, or prune cannot race the selected cover file.
+            auto artworkReadLock=desknx::steamgriddb::SteamGridDbCache::tryLockArtworkRead();
+            if(artworkReadLock.owns_lock()&&request.steamGridStorage.current()&&
+               tryLoad(steamGridPath,false))return result;
+        }
         if(tryLoad(gameOverridePath,true))return result;
         if(tryLoad(customPath,true))return result;
         (void)tryLoad(defaultPath,false);
@@ -1122,6 +1149,7 @@ private:
 
     std::string customIconPackDir_;
     std::string gameIconOverridesDir_;
+    StorageContextProvider steamGridStorageContextProvider_{nullptr};
     std::unordered_map<std::string, Uint32> failedUntil_;
     // The cooldown is read/written only on the render thread.
     std::unordered_map<std::string, Uint32> requestRetryAt_;

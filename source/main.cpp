@@ -21,6 +21,7 @@
 #include "../include/desknx/WorkspaceStorage.hpp"
 #include "../include/desknx/ThemeVisualPolicy.hpp"
 #include "../include/desknx/StorageControlPlane.hpp"
+#include "../include/desknx/GenerationSafeReplace.hpp"
 #include "../include/desknx/StorageMigrations.hpp"
 #include "../include/desknx/SettingsFile.hpp"
 #include "../include/desknx/LaunchHistory.hpp"
@@ -28,8 +29,6 @@
 #include "slaunch_applications.hpp"
 #include "../include/desknx/Diagnostics.hpp"
 #include "../include/desknx/Localization.hpp"
-#include "../include/desknx/NextendoPlayers.hpp"
-#include "../include/desknx/NextendoGameCatalog.hpp"
 #include "../include/desknx/WidgetLayout.hpp"
 #include "../include/desknx/WidgetSensors.hpp"
 #include "catalog_view.hpp"
@@ -45,6 +44,9 @@
 #include "WorkspaceBackgroundCache.hpp"
 #include "SteamGridDbService.hpp"
 #include "desknx/WidgetConfig.hpp"
+#include <desknx/StorageStats.hpp>
+#include <desknx/NetworkStatus.hpp>
+#include <desknx/ControllerStatus.hpp>
 #include "SvgIconCache.hpp"
 #include "VisualEngine.hpp"
 #include "UiComponents.hpp"
@@ -53,8 +55,10 @@
 #include "../include/desknx/UiMotion.hpp"
 #include "../include/desknx/ModalLayer.hpp"
 #include "../include/desknx/SurfaceManager.hpp"
+#include "../include/desknx/InputOwnership.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <iterator>
 #include <array>
 #include <cctype>
@@ -67,6 +71,7 @@
 #include <ctime>
 #include <dirent.h>
 #include <fstream>
+#include <filesystem>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
@@ -82,12 +87,7 @@ namespace {
 using namespace desknx::model;
 constexpr int SW = 1280, SH = 720, COLS = Columns, ROWS = Rows;
 constexpr int CW = 154, CH = 112, GX = 14, GY = 14, LEFT = 141, TOP = 150;
-constexpr int DeskTabX=desknx::ui::WorkspaceDockLayout::TabX;
-constexpr int DeskTabWidth=desknx::ui::WorkspaceDockLayout::TabWidth;
-constexpr int DeskTabStep=desknx::ui::WorkspaceDockLayout::TabStep;
 constexpr int VisibleDeskTabs=desknx::ui::WorkspaceDockLayout::VisibleTabCount;
-constexpr int ToolbarStartX=64, ToolbarButtonWidth=100, ToolbarButtonStep=108, ToolbarButtonCount=3;
-constexpr int toolbarButtonX(int index) { return ToolbarStartX + index*ToolbarButtonStep; }
 constexpr int MAX_ITEMS = MaxItems, MAX_DESKS = MaxDesks;
 // NsApplicationView flag bits follow SLaunch's documented mapping.
 constexpr u32 NsViewFlagIsGameCard = BIT(6);
@@ -110,9 +110,6 @@ constexpr const char* CALENDAR_NOTES_BAK = "sdmc:/switch/DeskNX/calendar-notes.b
 constexpr const char* FAVORITES_FILE = "sdmc:/switch/DeskNX/favorites.tsv";
 constexpr const char* FAVORITES_TMP = "sdmc:/switch/DeskNX/favorites.tmp";
 constexpr const char* FAVORITES_BAK = "sdmc:/switch/DeskNX/favorites.bak";
-constexpr const char* NEXTENDO_CATALOG_FILE = "sdmc:/switch/DeskNX/nextendo-game-catalog.json";
-constexpr const char* NEXTENDO_CATALOG_TMP = "sdmc:/switch/DeskNX/nextendo-game-catalog.tmp";
-constexpr const char* NEXTENDO_CATALOG_BAK = "sdmc:/switch/DeskNX/nextendo-game-catalog.bak";
 constexpr const char* SETTINGS_FILE = "sdmc:/switch/DeskNX/settings.ini";
 constexpr const char* SETTINGS_TMP = "sdmc:/switch/DeskNX/settings.tmp";
 constexpr const char* SETTINGS_BAK = "sdmc:/switch/DeskNX/settings.bak";
@@ -124,7 +121,7 @@ constexpr const char* ALBUM_ROOT = "sdmc:/Nintendo/Album";
 
 struct Color { Uint8 r, g, b, a; };
 Color BG{10,14,22,255};
-constexpr Color WHITE{246,248,252,255};
+Color WHITE{246,248,252,255};
 Color MUTED{145,158,180,255}, BLUE{83,157,255,255};
 Color GREEN{52,211,153,255}, RED{255,99,112,255};
 Color THEME_TOP{16,27,44,255}, THEME_BOTTOM{9,17,31,255};
@@ -133,22 +130,21 @@ std::array<Color,12> COLORS{{
     {218,105,133,255},{79,169,206,255},{147,171,94,255},{113,130,158,255},
     {242,85,65,255},{45,212,191,255},{236,72,153,255},{250,204,21,255}
 }};
-int themeIndex=0; // 0 = v0.1, 1 = SOCOMA; accent colours are independent.
+int themeIndex=0; // 0 = Windows 98, 1 = SOCOMA; accent colours are independent.
 int accentColorIndex=-1; // -1 = follow selected theme, 0..11 = explicit palette colour.
 bool languageRussian=true;
 int iconStyle=0; // 0 clean SVG, 1 soft SVG, 2 SVG badge
 int headerStyle=0; // 0 glass bar, 1 tactical rail, 2 minimal floating
 int dockStyle=0;   // 0 glass dock, 1 segmented rail, 2 floating dock
 int surfaceOpacity=255; // 0..255; scales all soft surfaces and widget cards
-int selectionStyle=0;   // 0 outline, 1 accent rail, 2 pulse, 3 corner brackets
-bool motionEffects=false; // optional low-cost screen fade and selection pulse
+int selectionStyle=0;   // 0 outline, 1 accent rail, 2 halo, 3 corner brackets
+bool motionEffects=false; // optional one-shot screen fade on screen changes
 Uint32 uiTransitionStart=0;
 std::uint32_t lastUiScreenState=UINT32_MAX;
 std::string wallpaperPath, fontPath, iconPackPath, steamGridDbApiKey;
-std::string nextendoClientId;
 bool launcherSettingsSavePending=false;
 Uint32 launcherSettingsSaveDue=0;
-struct LauncherSettingsSaveJob { std::string contents; };
+struct LauncherSettingsSaveJob { std::string contents; std::uint64_t storageGeneration{0}; };
 enum class LauncherSettingsSaveStatus { Success, SdUnavailable, OpenFailed, WriteFailed, TempCommitFailed, PublishFailed, FinalCommitFailed };
 SDL_Thread* launcherSettingsSaveThread=nullptr;
 std::unique_ptr<LauncherSettingsSaveJob> activeLauncherSettingsSaveJob;
@@ -181,27 +177,21 @@ SDL_mutex* ipcMutex = nullptr;
 SDL_mutex* storageCommitMutex = nullptr;
 desknx::storage::ControlPlane gStorageControlPlane;
 SDL_Thread* catalogueThread = nullptr;
-SDL_Thread* nextendoThread = nullptr;
-SDL_mutex* nextendoMutex = nullptr;
-SDL_atomic_t nextendoStop{};
-SDL_atomic_t nextendoConfiguredRefreshMs{};
-SDL_atomic_t nextendoNetworkReady{};
-SDL_atomic_t nextendoConsecutiveFailures{};
-SDL_atomic_t nextendoLastSuccessTick{};
-SDL_atomic_t nextendoCatalogRefreshRequested{};
-desknx::nextendo::PresenceFeed nextendoFeed;
-desknx::nextendo::GameCatalog nextendoGameCatalog;
-bool nextendoCatalogAvailable=false;
-std::string nextendoCatalogStatus="NOT CONFIGURED";
-desknx::nextendo::PopularGames nextendoPopularCache{};
-struct CatalogueScanRequest { bool forceRefresh; bool reinitializeNs; };
-const CatalogueScanRequest catalogueRefreshRequest{true, true};
+SDL_atomic_t catalogueStop{};
+struct CatalogueScanRequest {
+    bool forceRefresh{false};
+    bool reinitializeNs{false};
+    std::uint64_t storageGeneration{0};
+};
+CatalogueScanRequest catalogueRefreshRequest{true, true, 0};
+CatalogueScanRequest catalogueInitialRequest{false, false, 0};
 #ifdef DESKNX_SYSTEM_APPLET
 SDL_Thread* heartbeatThread = nullptr;
 SDL_atomic_t heartbeatRunning{};
 SDL_atomic_t heartbeatError{};
 #endif
 bool catalogueReady = false, catalogueScanComplete = false, catalogueTruncated = false;
+bool catalogueSnapshotStale = false;
 bool catalogueNsAvailable = false;
 Uint32 catalogueNsError = 0;
 size_t catalogueGameCount = 0, catalogueNroCount = 0;
@@ -237,6 +227,7 @@ struct LayoutSaveJob {
     bool rewritePrimary{false};
     bool markerOnly{false};
     bool previousMarkerKnown{false};
+    std::uint64_t storageGeneration{0};
 };
 struct LayoutSaveOutcome {
     bool success{false};
@@ -276,6 +267,7 @@ struct AuxiliaryFileSaveJob {
 };
 struct AuxiliarySaveBatch {
     std::array<AuxiliaryFileSaveJob,AuxiliarySaveSlotCount> jobs{};
+    std::uint64_t storageGeneration{0};
     std::array<bool,AuxiliarySaveSlotCount> present{};
 };
 struct AuxiliarySaveOutcome {
@@ -292,6 +284,7 @@ AuxiliarySaveOutcome auxiliarySaveOutcome{};
 
 bool enqueueLayoutSave(bool markerOnly=false);
 void pumpAuxiliarySaves(bool waitForCompletion=false);
+desknx::steamgriddb::CacheStorageContext steamGridDbStorageContext();
 void drainAuxiliarySaves();
 void pumpAsyncLayoutSaver(bool waitForCompletion=false);
 void drainAsyncLayoutSaver();
@@ -324,22 +317,48 @@ desknx::steamgriddb::SteamGridDbService gSteamGridDbService;
 enum class SteamGridDbPickerView { Matches, Assets };
 bool steamGridDbPickerOpen=false, steamGridDbOfflineFallback=false, steamGridDbApplyPending=false, steamGridDbStartupPruned=false;
 bool steamGridDbPreviewAppliedNotified=false;
+std::uint64_t steamGridDbCacheMutationHandledRevision=0;
+std::uint64_t steamGridDbCacheSnapshotHandledRevision=0;
+bool steamGridDbCacheInspectRequested=false;
+bool steamGridDbCacheInspectUsesSelectedKind=true;
+bool steamGridDbRestorePending=false;
+desknx::steamgriddb::SteamGridDbCache::TitleSnapshot steamGridDbCacheSnapshot;
 bool steamGridDbTouchTracking=false, steamGridDbTouchDragged=false;
+SDL_FingerID steamGridDbTouchFingerId=0;
 int steamGridDbTouchStartX=0, steamGridDbTouchStartY=0;
 int steamGridDbMatchIndex=0, steamGridDbMatchOffset=0;
 int steamGridDbKindIndex=1, steamGridDbAssetOffset=0;
 std::string steamGridDbPreviewLoadedPath;
 SDL_Texture* steamGridDbPreviewTexture=nullptr;
 uint64_t steamGridDbPreviewRevision=UINT64_MAX;
+std::uint64_t steamGridDbPreviewStorageGeneration=0;
 SteamGridDbPickerView steamGridDbPickerView=SteamGridDbPickerView::Matches;
 VectorIconCache gVectorIconCache;
 using HistoryEntry = desknx::launch_history::Entry;
 std::vector<HistoryEntry> recentLaunches;
 std::map<std::string,std::string> calendarNotes;
 std::vector<std::string> favoriteTitleIds;
+std::uint64_t favoritesRevision=0;
 std::vector<Tile> favoritesView;
+// Widget collections are rebuilt only when their source revisions change.
+std::vector<Tile> widgetFavoritesCache;
+std::vector<Tile> widgetGameLibraryRecentCache;
+std::vector<Tile> widgetGameLibraryAlphabeticalCache;
+std::uint64_t widgetCollectionCatalogueRevision=UINT64_MAX;
+std::uint64_t widgetCollectionFavoritesRevision=UINT64_MAX;
+std::uint64_t widgetCollectionRecentRevision=UINT64_MAX;
 bool favoritesOpen=false, recentGamesOnly=false, gameLibraryMode=false;
 int favoritesIndex=0, favoritesOffset=0;
+enum class ModalListTouchMode : std::uint8_t { None, Recent, Favorites, RemoveFavorite, WorkspacePicker, MediaPicker };
+enum class SettingsTouchMode : std::uint8_t { None, Row, Decrease, Increase };
+bool settingsTouchTracking=false,settingsTouchMoved=false;
+SDL_FingerID settingsTouchFingerId=0;
+int settingsTouchStartX=0,settingsTouchStartY=0,settingsTouchStartLocal=0,settingsTouchSetting=-1;
+SettingsTouchMode settingsTouchMode=SettingsTouchMode::None;
+bool modalListTouchTracking=false,modalListTouchMoved=false;
+SDL_FingerID modalListTouchFingerId=0;
+int modalListTouchStartX=0,modalListTouchStartY=0,modalListTouchStartIndex=0;
+ModalListTouchMode modalListTouchMode=ModalListTouchMode::None;
 bool widgetEditorOpen=false;
 int widgetEditorRow=0;
 Kind widgetEditorKind=Kind::Clock;
@@ -371,15 +390,20 @@ JoyconBatteryState joyconLeft{},joyconRight{};
 bool joyconBatteryAvailable=false;
 std::string atmosphereVersion;
 bool atmosphereVersionAvailable=false,atmosphereVersionChecked=false;
+Uint32 nextAtmosphereVersionRetryTick=0;
 uint64_t sdFreeBytes=0, sdTotalBytes=0;
 uint64_t processRamUsed=0,processRamTotal=0;
 size_t installedGameCount=0,installedHomebrewCount=0;
-bool storageStatsAvailable=false,processRamStatsAvailable=false;
+bool storageStatsAvailable=false,storageStatsFresh=false,processRamStatsAvailable=false;
 Uint32 lastStorageUpdate=0;
 SDL_Thread* storageStatsThread=nullptr;
 SDL_mutex* storageStatsMutex=nullptr;
 SDL_atomic_t storageStatsStop{};
 uint64_t backgroundSdFreeBytes=0,backgroundSdTotalBytes=0;
+Uint64 backgroundStorageUpdatedAt=0,backgroundStorageMountGeneration=0;
+// The ControlPlane itself stays behind storageCommitMutex. Render code reads
+// this atomic generation mirror without blocking behind fsdevCommitDevice.
+std::atomic<std::uint64_t> storageMountGenerationSnapshot{0};
 bool backgroundStorageStatsAvailable=false;
 
 bool systemPcbTemperatureAvailable=false, systemSocTemperatureAvailable=false;
@@ -396,15 +420,24 @@ std::string widgetPickerPreviousQuery;
 SDL_FingerID catalogueTouchFingerId=0;
 bool catalogueTouchActive=false, catalogueTouchMoved=false;
 bool touchPressActive=false;
+// A normal-mode tile tap selects; a deliberate second tap opens it.
+int lastHomeTapX=-1,lastHomeTapY=-1,lastHomeTapDesk=-1;
+Uint32 lastHomeTapTick=0;
 SDL_FingerID touchPressFingerId=0;
+// A finger-down on any UI control owns the pointer until its matching release,
+// including immediate one-tap actions that do not start a screen-local gesture.
+desknx::input::ExclusivePointerCapture<SDL_FingerID> gUiPointerCapture;
 int touchPressStartX=0, touchPressStartY=0;
 int touchDragOffsetX=0, touchDragOffsetY=0;
 int catalogueTouchStartY=0, catalogueTouchRow=0, lastCatalogueTap=-1;
 Uint32 lastCatalogueTapTick=0;
-bool editing=false, dragging=false, listOpen=false, recentOpen=false, systemMenu=false, appSettingsMenu=false, diagnosticsOpen=false, workspaceMenu=false, workspaceSettingsMenu=false, workspacePicker=false, workspacePickerMoveTile=false, deletePrompt=false, running=true;
-int recentIndex=0, systemMenuIndex=0, appSettingsIndex=0, appSettingsOffset=0, workspaceMenuIndex=0, workspaceSettingsIndex=0, workspacePickerIndex=0, lastWorkspaceTabTap=-1;
-bool nextendoOpen=false;
-int nextendoSelected=0;
+bool editing=false, dragging=false, listOpen=false, recentOpen=false, systemMenu=false, appSettingsMenu=false, diagnosticsOpen=false, workspaceMenu=false, workspaceSettingsMenu=false, workspacePicker=false, workspacePickerMoveTile=false, deletePrompt=false, workspaceAppearanceResetPrompt=false, running=true;
+int recentIndex=0, recentOffset=0, systemMenuIndex=0, appSettingsIndex=0, appSettingsOffset=0, appSettingsCategory=0, workspaceMenuIndex=0, workspaceSettingsIndex=0, workspacePickerIndex=0, workspacePickerOffset=0, workspaceDeleteFocus=desknx::ui::WorkspaceDeleteConfirmationInitialFocus, workspaceAppearanceResetFocus=desknx::ui::WorkspaceAppearanceResetConfirmationLayout::initialFocus, lastWorkspaceTabTap=-1;
+bool resetAppearancePrompt=false;
+int resetAppearanceFocus=1;
+bool workspaceSettingsReturnToLauncher=false;
+// Focus loss invalidates held-stick repeat state on the next controller poll.
+bool gInputFocusResetPending=false;
 bool quickSettingsOpen=false;
 int quickSettingsIndex=0;
 bool quickSettingsSnapshotLoaded=false;
@@ -412,7 +445,13 @@ bool quickSettingsSnapshotLoading=false;
 Uint32 quickSettingsSnapshotTick=0;
 bool quickAirplaneMode=false,quickWifiEnabled=false,quickBluetoothEnabled=false,quickSoundMuted=false;
 bool quickAirplaneAvailable=false,quickWifiAvailable=false,quickBluetoothAvailable=false,
-     quickSoundAvailable=false,quickBrightnessAvailable=false,quickInternetConnected=false;
+     quickSoundAvailable=false,quickBrightnessAvailable=false,
+     quickInternetAvailable=false,quickInternetConnected=false;
+NifmInternetConnectionType quickConnectionType=NifmInternetConnectionType_WiFi;
+desknx::widgets::network::ConnectionState quickInternetConnectionState=
+    desknx::widgets::network::ConnectionState::Unknown;
+desknx::widgets::controllers::Snapshot controllerStatusSnapshot{};
+Uint64 quickSettingsDataUpdatedAt=0;
 float quickBrightness=0.5f;
 unsigned quickWifiStrength=0;
 AudioTarget quickAudioTarget=AudioTarget_Speaker;
@@ -444,6 +483,8 @@ bool workspaceSwitchPending=false;
 void markWorkspaceSwitchBegin() {
     workspaceSwitchStartedAt=SDL_GetPerformanceCounter();
     workspaceSwitchPending=true;
+    lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
+    lastHomeTapTick=0;
 }
 Uint32 lastDiagnosticsRefresh=0;
 std::uint64_t diagnosticsCacheBytes=0;
@@ -455,7 +496,8 @@ Uint32 lastWorkspaceTabTapTick=0;
 // locally through the applet power APIs, which are available to NROs too.
 bool powerMenu=false;
 s32 powerIndex=0;
-bool sdMounted=false, touchDragging=false;
+std::atomic<bool> sdMounted{false};
+bool touchDragging=false;
 std::string statusText="Y ADD   X EDIT   L3 TOOLS", lastLaunched="Nothing launched yet";
 Uint32 statusUntil=0;
 #ifdef DESKNX_SYSTEM_APPLET
@@ -476,6 +518,7 @@ void setStatus(const std::string& s, Uint32 duration=2500) {
 void pumpSystemTelemetrySnapshot() {
     const SystemTelemetry::Snapshot snap=gSystemTelemetry.snapshot();
     if(snap.batteryUpdatedAt!=0) {
+        controllerStatusSnapshot=snap.controllerStatus;
         battery=snap.battery;
         batteryChargerType=snap.chargerType;
         joyconLeft=JoyconBatteryState{snap.left.connected,snap.left.level,snap.left.charging};
@@ -509,19 +552,33 @@ void pumpSystemTelemetrySnapshot() {
         quickBluetoothAvailable=snap.bluetoothAvailable;
         quickSoundAvailable=snap.soundAvailable;
         quickBrightnessAvailable=snap.brightnessAvailable;
+        quickInternetAvailable=snap.internetAvailable;
         quickInternetConnected=snap.internetConnected;
+        quickConnectionType=snap.connectionType;
+        quickInternetConnectionState=!snap.internetAvailable
+            ?desknx::widgets::network::ConnectionState::Unknown
+            :(snap.internetConnected
+                ?desknx::widgets::network::ConnectionState::Connected
+                :desknx::widgets::network::ConnectionState::Checking);
+        quickSettingsDataUpdatedAt=SDL_GetTicks64();
         quickWifiStrength=snap.wifiStrength;
         quickAudioTarget=snap.audioTarget;
         quickBrightness=snap.brightness;
         if(quickAirplaneAvailable&&quickAirplaneMode)
             quickNetworkStatus=languageRussian?"АВИАРЕЖИМ ВКЛЮЧЁН":"AIRPLANE MODE ON";
-        else if(quickInternetConnected)
+        else if(quickInternetAvailable&&quickInternetConnected)
             quickNetworkStatus=snap.connectionType==NifmInternetConnectionType_Ethernet
                 ?(languageRussian?"ПРОВОДНАЯ СЕТЬ ПОДКЛЮЧЕНА":"ETHERNET CONNECTED")
                 :(languageRussian?"WI-FI ПОДКЛЮЧЁН  /  СИГНАЛ ":"WI-FI CONNECTED  /  SIGNAL ")+
                     std::to_string(quickWifiStrength)+"/3";
+        else if(quickInternetAvailable&&quickInternetConnectionState==
+                desknx::widgets::network::ConnectionState::Checking)
+            quickNetworkStatus=languageRussian?"ПРОВЕРКА СОЕДИНЕНИЯ...":"CHECKING CONNECTION...";
+        else if(quickInternetAvailable)
+            quickNetworkStatus=languageRussian?"НЕТ ДОСТУПА К ИНТЕРНЕТУ":"NO INTERNET CONNECTION";
         else if(quickWifiAvailable&&quickWifiEnabled)
-            quickNetworkStatus=languageRussian?"WI-FI ВКЛЮЧЁН  /  НЕТ ИНТЕРНЕТА":"WI-FI ENABLED  /  NO INTERNET";
+            quickNetworkStatus=languageRussian?"WI-FI ВКЛЮЧЁН  /  СТАТУС ИНТЕРНЕТА НЕИЗВЕСТЕН":
+                "WI-FI ENABLED  /  INTERNET STATUS UNKNOWN";
         else if(quickWifiAvailable)
             quickNetworkStatus=languageRussian?"WI-FI ВЫКЛЮЧЕН":"WI-FI DISABLED";
         else
@@ -601,33 +658,52 @@ void toggleQuickSetting(int index) {
         setStatus("APPLYING SYSTEM SETTING...",1200);
 }
 
-bool commitSdCard(const char* operation) {
-    if(!sdMounted || !gStorageControlPlane.mounted())return false;
-    // Without the platform mutex, the control plane cannot safely coordinate
-    // commit leases across SDL workers. Fail closed rather than race fsdev.
+bool commitSdCard(const char* operation,
+                  const std::uint64_t* expectedGeneration=nullptr) {
     if(!storageCommitMutex) {
         desknx::diag::Write("storage","commit_rejected",
             "operation=%s reason=commit_mutex_unavailable",
             operation?operation:"unknown");
         return false;
     }
+
     const Uint64 frequency=SDL_GetPerformanceFrequency();
     const Uint64 lockStarted=SDL_GetPerformanceCounter();
-    SDL_LockMutex(storageCommitMutex);
+    if(SDL_LockMutex(storageCommitMutex)!=0)return false;
     const Uint64 lockAcquired=SDL_GetPerformanceCounter();
 
-    const auto begin=gStorageControlPlane.beginCommit(SDL_GetTicks());
+    // Check state only after acquiring the same mutex used by the storage monitor.
+    if(!sdMounted.load(std::memory_order_acquire) ||
+       !gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+
+    const std::uint64_t activeGeneration=gStorageControlPlane.mountGeneration();
+    const auto begin=expectedGeneration
+        ?gStorageControlPlane.beginCommitForGeneration(SDL_GetTicks(),*expectedGeneration)
+        :gStorageControlPlane.beginCommit(SDL_GetTicks());
+    if(begin.status==desknx::storage::CommitBeginStatus::StaleGeneration) {
+        SDL_UnlockMutex(storageCommitMutex);
+        desknx::diag::Write("storage","commit_rejected",
+            "operation=%s reason=stale_generation expected=%llu actual=%llu",
+            operation?operation:"unknown",
+            static_cast<unsigned long long>(*expectedGeneration),
+            static_cast<unsigned long long>(activeGeneration));
+        return false;
+    }
     if(begin.status!=desknx::storage::CommitBeginStatus::Acquired) {
+        const auto failures=gStorageControlPlane.consecutiveFailures();
+        const auto retryAt=gStorageControlPlane.retryAt();
+        const auto generation=gStorageControlPlane.mountGeneration();
         SDL_UnlockMutex(storageCommitMutex);
         const char* reason=begin.status==desknx::storage::CommitBeginStatus::Unavailable
             ?"unavailable":begin.status==desknx::storage::CommitBeginStatus::Busy
             ?"busy":"backoff";
         desknx::diag::Write("storage","commit_deferred",
             "operation=%s reason=%s failures=%u retry_at=%u generation=%llu",
-            operation?operation:"unknown",reason,
-            gStorageControlPlane.consecutiveFailures(),
-            gStorageControlPlane.retryAt(),
-            static_cast<unsigned long long>(gStorageControlPlane.mountGeneration()));
+            operation?operation:"unknown",reason,failures,retryAt,
+            static_cast<unsigned long long>(generation));
         return false;
     }
 
@@ -635,12 +711,19 @@ bool commitSdCard(const char* operation) {
     const Uint64 commitFinished=SDL_GetPerformanceCounter();
     const auto finished=gStorageControlPlane.finishCommit(
         begin.lease,R_SUCCEEDED(rc),SDL_GetTicks());
+    // Copy every diagnostic field while holding the ControlPlane mutex.
+    const auto failures=gStorageControlPlane.consecutiveFailures();
+    const auto retryAt=gStorageControlPlane.retryAt();
+    const auto generation=gStorageControlPlane.mountGeneration();
     SDL_UnlockMutex(storageCommitMutex);
 
-    const double lockWaitMs=frequency>0?static_cast<double>(lockAcquired-lockStarted)*1000.0/static_cast<double>(frequency):0.0;
-    const double commitMs=frequency>0?static_cast<double>(commitFinished-lockAcquired)*1000.0/static_cast<double>(frequency):0.0;
+    const double lockWaitMs=frequency>0
+        ?static_cast<double>(lockAcquired-lockStarted)*1000.0/static_cast<double>(frequency):0.0;
+    const double commitMs=frequency>0
+        ?static_cast<double>(commitFinished-lockAcquired)*1000.0/static_cast<double>(frequency):0.0;
     if(lockWaitMs>=0.5||commitMs>=3.0)
-        desknx::diag::Write("storage","commit_timing","operation=%s mutex_wait_ms=%.3f commit_ms=%.3f",
+        desknx::diag::Write("storage","commit_timing",
+            "operation=%s mutex_wait_ms=%.3f commit_ms=%.3f",
             operation?operation:"unknown",lockWaitMs,commitMs);
 
     if(finished!=desknx::storage::CommitFinishStatus::Accepted) {
@@ -654,21 +737,229 @@ bool commitSdCard(const char* operation) {
     if(R_FAILED(rc)) {
         desknx::diag::Write("storage","commit_failed",
             "operation=%s rc=0x%08X failures=%u retry_delay_ms=%u retry_at=%u",
-            operation?operation:"unknown",static_cast<unsigned int>(rc),
-            gStorageControlPlane.consecutiveFailures(),
-            desknx::storage::ControlPlane::retryDelayMs(
-                gStorageControlPlane.consecutiveFailures()),
-            gStorageControlPlane.retryAt());
+            operation?operation:"unknown",static_cast<unsigned int>(rc),failures,
+            desknx::storage::ControlPlane::retryDelayMs(failures),retryAt);
         return false;
     }
     desknx::diag::Write("storage","commit_ok",
         "operation=%s generation=%llu",operation?operation:"unknown",
-        static_cast<unsigned long long>(gStorageControlPlane.mountGeneration()));
+        static_cast<unsigned long long>(generation));
     return true;
 }
 
 bool commitSdCardForPersistence(void*, const char* operation) {
     return commitSdCard(operation);
+}
+
+bool captureStorageGenerationEpoch(std::uint64_t& generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    generation=gStorageControlPlane.mountGeneration();
+    SDL_UnlockMutex(storageCommitMutex);
+    return true;
+}
+
+bool captureStorageGeneration(std::uint64_t& generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    const bool mounted=sdMounted.load(std::memory_order_acquire) &&
+        gStorageControlPlane.mounted();
+    generation=gStorageControlPlane.mountGeneration();
+    SDL_UnlockMutex(storageCommitMutex);
+    return mounted;
+}
+
+bool storageGenerationMatches(std::uint64_t generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    const bool matches=gStorageControlPlane.matchesGeneration(generation);
+    SDL_UnlockMutex(storageCommitMutex);
+    return matches;
+}
+
+bool storageGenerationIsCurrent(std::uint64_t generation) {
+    if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+    const bool current=sdMounted.load(std::memory_order_acquire) &&
+        gStorageControlPlane.mounted() &&
+        gStorageControlPlane.mountGeneration()==generation;
+    SDL_UnlockMutex(storageCommitMutex);
+    return current;
+}
+
+bool commitCatalogueCacheFileForGeneration(std::uint64_t expectedGeneration,
+    const char* temporaryPath,const char* destinationPath,const char* backupPath,
+    bool keepBackupOnSuccess,void*) {
+    if(!temporaryPath||!destinationPath||!backupPath||!storageCommitMutex)return false;
+    if(SDL_LockMutex(storageCommitMutex)!=0)return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);return false;
+    }
+    const Uint32 beginNow=SDL_GetTicks();
+    const auto outcome=desknx::storage::replaceFileForGeneration(
+        gStorageControlPlane,beginNow,SDL_GetTicks(),expectedGeneration,
+        temporaryPath,destinationPath,backupPath,keepBackupOnSuccess);
+    SDL_UnlockMutex(storageCommitMutex);
+    if(!outcome.success)desknx::diag::Write("catalogue","cache_publish_rejected",
+        "expected_generation=%llu begin=%u replace=%u finish=%u attempted=%d",
+        static_cast<unsigned long long>(expectedGeneration),
+        static_cast<unsigned int>(outcome.beginStatus),
+        static_cast<unsigned int>(outcome.replaceStatus),
+        static_cast<unsigned int>(outcome.finishStatus),outcome.attempted?1:0);
+    return outcome.success;
+}
+
+bool commitSdCardForGeneration(void* context, const char* operation) {
+    if(!context)return false;
+    return commitSdCard(operation,static_cast<const std::uint64_t*>(context));
+}
+
+bool removeSteamGridDbPreviewForGeneration(std::uint64_t expectedGeneration,
+    const char* path,void*) {
+    if(!path||!path[0]||!storageCommitMutex)return false;
+    if(SDL_LockMutex(storageCommitMutex)!=0)return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto removed=desknx::storage::removeFileForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),expectedGeneration,path);
+    SDL_UnlockMutex(storageCommitMutex);
+    if(!removed.success)
+        desknx::diag::Write("steamgriddb","preview_cleanup_rejected",
+            "expected_generation=%llu begin=%u finish=%u attempted=%d",
+            static_cast<unsigned long long>(expectedGeneration),
+            static_cast<unsigned int>(removed.beginStatus),
+            static_cast<unsigned int>(removed.finishStatus),
+            removed.attempted?1:0);
+    return removed.success;
+}
+
+bool steamGridDbCachePathUnderRoot(const char* path) {
+    if(!path||!path[0])return false;
+    const std::string root=desknx::steamgriddb::SteamGridDbCache::kCacheRoot;
+    const std::string value(path);
+    return value.size()>root.size()&&value.compare(0,root.size(),root)==0&&
+        value[root.size()]=='/'&&value.find("..")==std::string::npos&&
+        value.find('\\')==std::string::npos&&value.find("//")==std::string::npos;
+}
+bool steamGridDbCacheTitleDirectory(const char* path) {
+    if(!steamGridDbCachePathUnderRoot(path))return false;
+    const std::string root=desknx::steamgriddb::SteamGridDbCache::kCacheRoot;
+    const std::string value(path);
+    const std::string name=value.substr(root.size()+1);
+    if(name.size()!=16)return false;
+    for(unsigned char ch:name)
+        if(!((ch>='0'&&ch<='9')||(ch>='a'&&ch<='f')||
+             (ch>='A'&&ch<='F')))return false;
+    return true;
+}
+bool steamGridDbCacheFilePath(const char* path) {
+    if(!steamGridDbCachePathUnderRoot(path))return false;
+    const std::string root=desknx::steamgriddb::SteamGridDbCache::kCacheRoot;
+    const std::string value(path);
+    const std::string relative=value.substr(root.size()+1);
+    const auto slash=relative.find('/');
+    if(slash==std::string::npos) {
+        const bool preview=relative.rfind(".preview-",0)==0;
+        const bool download=relative.rfind(".download-",0)==0;
+        return (preview||download)&&relative.size()>4&&
+            relative.compare(relative.size()-4,4,".tmp")==0;
+    }
+    const std::string titleDirectory=std::string(root)+"/"+relative.substr(0,slash);
+    return steamGridDbCacheTitleDirectory(titleDirectory.c_str())&&
+        relative.find('/',slash+1)==std::string::npos&&
+        slash+1<relative.size();
+}
+bool steamGridDbCacheSiblingFiles(const char* temporary,const char* destination,
+                                  const char* backup) {
+    if(!steamGridDbCacheFilePath(temporary)||
+       !steamGridDbCacheFilePath(destination)||
+       !steamGridDbCacheFilePath(backup))return false;
+    const std::filesystem::path tempPath(temporary),destinationPath(destination),
+        backupPath(backup);
+    return tempPath.parent_path()==destinationPath.parent_path()&&
+        backupPath.parent_path()==destinationPath.parent_path()&&
+        std::string(backup)==std::string(destination)+".bak";
+}
+
+bool steamGridDbStorageCurrent(std::uint64_t generation,void*) {
+    return storageGenerationIsCurrent(generation);
+}
+
+bool steamGridDbEnsureDirectory(std::uint64_t generation,const char* path,void*) {
+    const std::string root=desknx::steamgriddb::SteamGridDbCache::kCacheRoot;
+    if(!path||(root!=path&&!steamGridDbCacheTitleDirectory(path))||
+       !storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
+        return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto result=desknx::storage::createDirectoriesForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),generation,path);
+    SDL_UnlockMutex(storageCommitMutex);
+    return result.success;
+}
+
+bool steamGridDbReplaceFile(std::uint64_t generation,const char* temporary,
+    const char* destination,const char* backup,bool keepBackup,void*) {
+    if(!steamGridDbCacheSiblingFiles(temporary,destination,backup)||!storageCommitMutex||
+       SDL_LockMutex(storageCommitMutex)!=0)return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto result=desknx::storage::replaceFileForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),generation,
+        temporary,destination,backup,keepBackup);
+    SDL_UnlockMutex(storageCommitMutex);
+    return result.success;
+}
+
+bool steamGridDbRemoveFile(std::uint64_t generation,const char* path,void*) {
+    if(!steamGridDbCacheFilePath(path)||!storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
+        return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto result=desknx::storage::removeFileForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),generation,path);
+    SDL_UnlockMutex(storageCommitMutex);
+    return result.success;
+}
+
+bool steamGridDbRemoveTree(std::uint64_t generation,const char* path,void*) {
+    if(!steamGridDbCacheTitleDirectory(path)||!storageCommitMutex||SDL_LockMutex(storageCommitMutex)!=0)
+        return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto result=desknx::storage::removeTreeForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),generation,path);
+    SDL_UnlockMutex(storageCommitMutex);
+    return result.success;
+}
+
+bool steamGridDbRestoreBackup(std::uint64_t generation,const char* destination,
+    const char* backup,void*) {
+    if(!steamGridDbCacheFilePath(destination)||!steamGridDbCacheFilePath(backup)||
+       std::string(backup)!=std::string(destination)+".bak"||!storageCommitMutex||
+       SDL_LockMutex(storageCommitMutex)!=0)return false;
+    if(!sdMounted.load(std::memory_order_acquire)||!gStorageControlPlane.mounted()) {
+        SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    const auto result=desknx::storage::restoreBackupForGeneration(
+        gStorageControlPlane,SDL_GetTicks(),SDL_GetTicks(),generation,destination,backup);
+    SDL_UnlockMutex(storageCommitMutex);
+    return result.success;
+}
+
+desknx::steamgriddb::CacheStorageContext steamGridDbStorageContext() {
+    std::uint64_t generation=0;
+    if(!captureStorageGeneration(generation))return {};
+    return {generation,steamGridDbStorageCurrent,steamGridDbEnsureDirectory,
+        steamGridDbReplaceFile,steamGridDbRemoveFile,steamGridDbRemoveTree,
+        steamGridDbRestoreBackup,nullptr};
 }
 
 const char* auxiliarySaveSlotName(AuxiliarySaveSlot slot) {
@@ -685,6 +976,7 @@ const char* auxiliarySaveSlotName(AuxiliarySaveSlot slot) {
 }
 
 bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
+                                const std::uint64_t* expectedGeneration,
                                 char* errorMessage,std::size_t errorCapacity) {
     auto fail=[&](const char* message) {
         if(errorMessage&&errorCapacity>0)
@@ -693,8 +985,10 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
         return false;
     };
     if(!sdMounted)return fail("SD CARD UNAVAILABLE");
+    if(expectedGeneration && !storageGenerationIsCurrent(*expectedGeneration))
+        return fail("SD CARD CHANGED; SAVE CANCELLED");
     if(job.commitOnly) {
-        if(!commitSdCard(job.publishCommitOperation.c_str()))
+        if(!commitSdCard(job.publishCommitOperation.c_str(),expectedGeneration))
             return fail(job.failureMessage.empty()
                 ?"BACKGROUND SD COMMIT FAILED":job.failureMessage.c_str());
         return true;
@@ -709,7 +1003,9 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
     if(!job.copySourceToTemporary && job.obsoletePaths.empty()) {
         const auto status=desknx::persist::writeAtomically(
             job.temporaryPath.c_str(),job.targetPath.c_str(),job.backupPath.c_str(),
-            job.contents,commitSdCardForPersistence,nullptr,
+            job.contents,
+            expectedGeneration?commitSdCardForGeneration:commitSdCardForPersistence,
+            const_cast<std::uint64_t*>(expectedGeneration),
             job.tempCommitOperation.c_str(),job.publishCommitOperation.c_str(),
             true,true);
         if(status!=desknx::persist::WriteStatus::Success) {
@@ -762,10 +1058,14 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
         return fail(job.failureMessage.empty()
             ?"BACKGROUND SAVE WRITE FAILED":job.failureMessage.c_str());
     }
-    if(!commitSdCard(job.tempCommitOperation.c_str())) {
+    if(!commitSdCard(job.tempCommitOperation.c_str(),expectedGeneration)) {
         std::remove(job.temporaryPath.c_str());
         return fail(job.failureMessage.empty()
             ?"BACKGROUND SD COMMIT FAILED":job.failureMessage.c_str());
+    }
+    if(expectedGeneration && !storageGenerationIsCurrent(*expectedGeneration)) {
+        std::remove(job.temporaryPath.c_str());
+        return fail("SD CARD CHANGED BEFORE SAVE PUBLISH");
     }
     const auto replaceStatus=desknx::safeio::replaceFilePreservingOnFailure(
         job.temporaryPath.c_str(),job.targetPath.c_str(),
@@ -775,9 +1075,11 @@ bool writeAuxiliaryFileSnapshot(const AuxiliaryFileSaveJob& job,
         return fail(job.failureMessage.empty()
             ?"BACKGROUND SAVE PUBLISH FAILED":job.failureMessage.c_str());
     }
+    if(expectedGeneration && !storageGenerationIsCurrent(*expectedGeneration))
+        return fail("SD CARD CHANGED AFTER SAVE PUBLISH; BACKUP KEPT");
     for(const auto& obsolete:job.obsoletePaths)
         if(obsolete!=job.targetPath)std::remove(obsolete.c_str());
-    if(!commitSdCard(job.publishCommitOperation.c_str()))
+    if(!commitSdCard(job.publishCommitOperation.c_str(),expectedGeneration))
         return fail(job.failureMessage.empty()
             ?"BACKGROUND PUBLISH COMMIT FAILED; BACKUP KEPT":job.failureMessage.c_str());
     return true;
@@ -790,7 +1092,7 @@ int auxiliarySaveThreadMain(void* context) {
         for(std::size_t i=0;i<AuxiliarySaveSlotCount;++i) {
             if(!batch->present[i])continue;
             outcome.success[i]=writeAuxiliaryFileSnapshot(
-                batch->jobs[i],outcome.messages[i].data(),
+                batch->jobs[i],&batch->storageGeneration,outcome.messages[i].data(),
                 outcome.messages[i].size());
         }
     }
@@ -875,6 +1177,15 @@ void pumpAuxiliarySaves(bool waitForCompletion) {
         }
         if(!any)return;
 
+        if(!captureStorageGeneration(batch->storageGeneration)) {
+            for(std::size_t i=0;i<AuxiliarySaveSlotCount;++i) {
+                if(!batch->present[i]||pendingAuxiliarySaveValid[i])continue;
+                pendingAuxiliarySaveJobs[i]=std::move(batch->jobs[i]);
+                pendingAuxiliarySaveValid[i]=true;
+                pendingAuxiliarySaveDue[i]=SDL_GetTicks()+5000;
+            }
+            return;
+        }
         activeAuxiliarySaveBatch=std::move(batch);
         auxiliarySaveOutcome=AuxiliarySaveOutcome{};
         SDL_AtomicSet(&auxiliarySaveDone,0);
@@ -958,48 +1269,46 @@ void outline(int x,int y,int w,int h,Color c) {
 }
 
 void applyThemePalette() {
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        BG={7,13,20,255}; THEME_TOP={16,29,42,255}; THEME_BOTTOM={7,16,25,255};
-        MUTED={160,177,191,255}; BLUE={101,184,225,255};
-        GREEN={125,194,159,255}; RED={232,123,104,255};
-    } else {
-        themeIndex=0;
-        BG={63,69,78,255}; THEME_TOP={74,79,89,255}; THEME_BOTTOM={45,91,137,255};
-        MUTED={215,222,231,255}; BLUE={193,147,255,255};
-        GREEN={73,173,12,255}; RED={255,115,123,255};
+    const int themeCount=static_cast<int>(desknx::ui::ThemeRegistry::count());
+    if(themeIndex<0||themeIndex>=themeCount)
+        themeIndex=desknx::ui::ThemeRegistry::legacyIndexFor(
+            desknx::ui::ThemeId::Windows98);
+    desknx::ui::ColorToken requestedAccent{0,0,0,0};
+    if(accentColorIndex>=0&&accentColorIndex<static_cast<int>(COLORS.size())) {
+        const Color selected=COLORS[static_cast<size_t>(accentColorIndex)];
+        requestedAccent={selected.r,selected.g,selected.b,selected.a};
     }
-    if(accentColorIndex>=0 && accentColorIndex<static_cast<int>(COLORS.size()))
-        BLUE=COLORS[static_cast<size_t>(accentColorIndex)];
+    const auto design=desknx::ui::CreateDesignSystem(themeIndex,requestedAccent);
+    const auto& colors=design.colors;
+    BG=Color{colors.canvas.r,colors.canvas.g,colors.canvas.b,colors.canvas.a};
+    THEME_TOP=Color{colors.canvasGradientStart.r,colors.canvasGradientStart.g,
+                    colors.canvasGradientStart.b,colors.canvasGradientStart.a};
+    THEME_BOTTOM=Color{colors.canvasGradientEnd.r,colors.canvasGradientEnd.g,
+                       colors.canvasGradientEnd.b,colors.canvasGradientEnd.a};
+    WHITE=Color{colors.textPrimary.r,colors.textPrimary.g,
+                colors.textPrimary.b,colors.textPrimary.a};
+    MUTED=Color{colors.textSecondary.r,colors.textSecondary.g,
+                colors.textSecondary.b,colors.textSecondary.a};
+    BLUE=Color{colors.accent.r,colors.accent.g,colors.accent.b,colors.accent.a};
+    GREEN=Color{colors.success.r,colors.success.g,colors.success.b,colors.success.a};
+    RED=Color{colors.danger.r,colors.danger.g,colors.danger.b,colors.danger.a};
 }
 
-// A low-amplitude pulse gives current focus a living highlight without
-// scaling/reflowing the desktop or adding extra draw calls.
+// Focus accent is deliberately static. A sine-driven alpha pulse re-rendered
+// the glyph atlases every frame at ~1Hz on the software compositor, which
+// users perceived as fonts flickering. Steady alpha keeps text rock-solid.
 Color focusAccent() {
-    const double phase=static_cast<double>(SDL_GetTicks())/360.0;
-    const double pulse=(std::sin(phase)+1.0)*0.5;
-    return Color{BLUE.r,BLUE.g,BLUE.b,static_cast<Uint8>(185.0+70.0*pulse)};
+    return Color{BLUE.r,BLUE.g,BLUE.b,220};
 }
 
 const char* themeName(int index) {
-    static const char* const names[]={"0.1","SOCOMA"};
+    static const char* const names[]={"Windows 98","SOCOMA"};
     return names[index==1?1:0];
 }
 const char* accentColorName(int index) {
     static const char* const namesEn[]={"Blue","Teal","Violet","Amber","Rose","Sky","Sage","Slate","Coral","Mint","Pink","Yellow"};
     static const char* const namesRu[]={"Синий","Бирюзовый","Фиолетовый","Янтарный","Розовый","Голубой","Шалфей","Сланец","Коралловый","Мятный","Малиновый","Жёлтый"};
     if(index<0||index>=static_cast<int>(COLORS.size()))return languageRussian?"Авто":"Auto";
-    return languageRussian?namesRu[index]:namesEn[index];
-}
-const char* headerStyleName(int value) {
-    static const char* const namesEn[]={"Glass","Tactical rail","Minimal"};
-    static const char* const namesRu[]={"Стекло","Тактическая","Минимальная"};
-    const int index=std::max(0,std::min(2,value));
-    return languageRussian?namesRu[index]:namesEn[index];
-}
-const char* dockStyleName(int value) {
-    static const char* const namesEn[]={"Glass dock","Segmented rail","Floating"};
-    static const char* const namesRu[]={"Стеклянный","Сегментный","Плавающий"};
-    const int index=std::max(0,std::min(2,value));
     return languageRussian?namesRu[index]:namesEn[index];
 }
 const char* selectionStyleName(int value) {
@@ -1039,7 +1348,7 @@ bool validateLauncherSettingsSnapshot(const std::string& contents,void*) {
 }
 
 LauncherSettingsSaveStatus writeLauncherSettingsSnapshot(
-    const std::string& contents);
+    const std::string& contents,const std::uint64_t* expectedGeneration=nullptr);
 
 void loadLauncherSettings() {
     gMotionController.setMode(desknx::ui::MotionMode::Reduced);
@@ -1101,11 +1410,6 @@ void loadLauncherSettings() {
             const long parsed=std::strtol(value.c_str(),&end,10);
             if(end&&*end=='\0'&&parsed>=-1&&parsed<static_cast<long>(COLORS.size()))
                 accentColorIndex=static_cast<int>(parsed);
-        } else if(key=="nextendo_client_id") {
-            bool valid=!value.empty()&&value.size()<=128;
-            for(unsigned char ch:value)
-                if(!(std::isalnum(ch)||ch=='_'||ch=='-'))valid=false;
-            if(valid)nextendoClientId=value;
         } else if(key=="steamgriddb_key") {
             modernSteamGridKeySeen=true;
             bool valid=value.size()<=64;
@@ -1203,7 +1507,6 @@ std::string serializeLauncherSettingsSnapshot() {
        <<"motion="<<desknx::ui::MotionModeSettingName(gMotionController.mode())<<"\n"
        <<"accent="<<accentColorIndex<<"\n"
        <<"steamgriddb_key="<<steamGridDbApiKey<<"\n"
-       <<"nextendo_client_id="<<nextendoClientId<<"\n"
        <<"wallpaper="<<safeField(wallpaperPath)<<"\n"
        <<"font="<<safeField(fontPath)<<"\n"
        <<"iconpack="<<safeField(iconPackPath)<<"\n"
@@ -1211,12 +1514,17 @@ std::string serializeLauncherSettingsSnapshot() {
        <<"iconstyle="<<iconStyle<<"\n";
     return out.str();
 }
-LauncherSettingsSaveStatus writeLauncherSettingsSnapshot(const std::string& contents) {
-    if(!sdMounted)return LauncherSettingsSaveStatus::SdUnavailable;
+LauncherSettingsSaveStatus writeLauncherSettingsSnapshot(
+        const std::string& contents,const std::uint64_t* expectedGeneration) {
+    if(!sdMounted || (expectedGeneration &&
+       !storageGenerationIsCurrent(*expectedGeneration)))
+        return LauncherSettingsSaveStatus::SdUnavailable;
     mkdir("sdmc:/switch",0777);mkdir(CFG_DIR,0777);mkdir(MEDIA_ROOT,0777);
     const auto status=desknx::persist::writeAtomically(
         SETTINGS_TMP,SETTINGS_FILE,SETTINGS_BAK,contents,
-        commitSdCardForPersistence,nullptr,"settings-temp","settings-publish",
+        expectedGeneration?commitSdCardForGeneration:commitSdCardForPersistence,
+        const_cast<std::uint64_t*>(expectedGeneration),
+        "settings-temp","settings-publish",
         true,true);
     switch(status) {
         case desknx::persist::WriteStatus::Success:
@@ -1256,7 +1564,8 @@ bool saveLauncherSettings() {
 int launcherSettingsSaveThreadMain(void* context) {
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
     const auto* job=static_cast<const LauncherSettingsSaveJob*>(context);
-    launcherSettingsSaveOutcome=job?writeLauncherSettingsSnapshot(job->contents):LauncherSettingsSaveStatus::WriteFailed;
+    launcherSettingsSaveOutcome=job?writeLauncherSettingsSnapshot(
+        job->contents,&job->storageGeneration):LauncherSettingsSaveStatus::WriteFailed;
     SDL_AtomicSet(&launcherSettingsSaveDone,1);
     return 0;
 }
@@ -1278,8 +1587,16 @@ void pumpLauncherSettingsSave() {
     if(launcherSettingsSaveThread||!launcherSettingsSavePending||
        static_cast<Sint32>(SDL_GetTicks()-launcherSettingsSaveDue)<0)return;
     if(!sdMounted){reportLauncherSettingsSaveFailure(LauncherSettingsSaveStatus::SdUnavailable);launcherSettingsSaveDue=SDL_GetTicks()+5000;return;}
+    std::uint64_t storageGeneration=0;
+    if(!captureStorageGeneration(storageGeneration)) {
+        reportLauncherSettingsSaveFailure(LauncherSettingsSaveStatus::SdUnavailable);
+        launcherSettingsSaveDue=SDL_GetTicks()+5000;
+        return;
+    }
     auto job=std::make_unique<LauncherSettingsSaveJob>();
-    job->contents=serializeLauncherSettingsSnapshot();activeLauncherSettingsSaveJob=std::move(job);
+    job->contents=serializeLauncherSettingsSnapshot();
+    job->storageGeneration=storageGeneration;
+    activeLauncherSettingsSaveJob=std::move(job);
     launcherSettingsSaveOutcome=LauncherSettingsSaveStatus::Success;SDL_AtomicSet(&launcherSettingsSaveDone,0);
     launcherSettingsSavePending=false;
     launcherSettingsSaveThread=SDL_CreateThread(launcherSettingsSaveThreadMain,"DeskNX settings persistence",activeLauncherSettingsSaveJob.get());
@@ -1419,8 +1736,8 @@ void refreshMediaPicker() {
         });
     mediaPickerIndex=std::max(0,std::min(mediaPickerIndex,
         std::max(0,static_cast<int>(mediaPickerEntries.size())-1)));
-    mediaPickerOffset=std::max(0,std::min(mediaPickerOffset,
-        std::max(0,static_cast<int>(mediaPickerEntries.size())-12)));
+    mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+        mediaPickerIndex,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
     desknx::diag::Write("media","picker_scan_complete",
         "path=%s entries=%zu elapsed_ms=%llu",
         mediaPickerDirectory.c_str(),mediaPickerEntries.size(),
@@ -1544,7 +1861,10 @@ void applyMediaPickerSelection(int index) {
         }
         wallpaperPath=selected.path;
     } else {
-        if(!gFontRenderer.setCustomFont(selected.path)) {
+        std::uint64_t fontStorageGeneration=0;
+        if(!captureStorageGeneration(fontStorageGeneration) ||
+           !gFontRenderer.setCustomFont(selected.path,fontStorageGeneration,
+                                        storageGenerationIsCurrent)) {
             setStatus("FONT BUSY OR LOAD FAILED - CHOOSE AGAIN",3500);
             return;
         }
@@ -1560,64 +1880,36 @@ void applyMediaPickerSelection(int index) {
 }
 
 void roundRect(int x,int y,int w,int h,int radius,Color c) {
-    if(w<=0||h<=0) return;
-    if(gVisualEngine.ready() &&
-       gVisualEngine.fillRoundedRect(
-           x,y,w,h,radius,SDL_Color{c.r,c.g,c.b,c.a}))
-        return;
-    // One consistent 10 px corner radius across cards, tiles, controls and modals.
-    const int r=std::max(0,std::min(UiCornerRadius,std::min(radius,std::min(w,h)/2)));
-    color(c);
-    if(r==0) {
-        SDL_Rect full{x,y,w,h};
-        SDL_RenderFillRect(renderer,&full);
-        return;
-    }
-    // Fill the centre with one SDL call and draw only the rounded corner bands.
-    // The previous implementation emitted one draw call for every row of each
-    // card and tile - hundreds of calls per frame on the home screen.
-    if(h>2*r) {
-        SDL_Rect middle{x,y+r,w,h-2*r};
-        SDL_RenderFillRect(renderer,&middle);
-    }
-    for(int row=0;row<r;++row) {
-        const double dy=static_cast<double>(r-row);
-        const int inset=static_cast<int>(std::ceil(r-std::sqrt(
-            std::max(0.0,static_cast<double>(r*r)-dy*dy))));
-        const int left=x+inset,right=x+w-inset-1;
-        SDL_RenderDrawLine(renderer,left,y+row,right,y+row);
-        SDL_RenderDrawLine(renderer,left,y+h-1-row,right,y+h-1-row);
-    }
+    if(w<=0||h<=0)return;
+    (void)gUiComponents.roundedRect(SDL_Rect{x,y,w,h},radius,
+        SDL_Color{c.r,c.g,c.b,c.a},UiCornerRadius);
 }
 Color themeSurfaceTint(Color source) {
-    const Color target=themeIndex==1?Color{17,37,52,255}:Color{112,132,154,255};
-    const unsigned amount=themeIndex==1?22u:34u;
-    const auto mix=[&](Uint8 from,Uint8 to){return static_cast<Uint8>((static_cast<unsigned>(from)*(255u-amount)+static_cast<unsigned>(to)*amount+127u)/255u);};
-    source.r=mix(source.r,target.r);source.g=mix(source.g,target.g);source.b=mix(source.b,target.b);return source;
+    const auto treated=gUiComponents.applyThemeColor(
+        desknx::ui::ThemeColorRole::SurfaceFill,
+        desknx::ui::ColorToken{source.r,source.g,source.b,source.a});
+    return Color{treated.r,treated.g,treated.b,treated.a};
 }
 Color themeEdgeTint(Color source) {
-    const Color target=themeIndex==1?Color{116,166,194,255}:Color{204,220,237,255};
-    const unsigned amount=themeIndex==1?42u:48u;
-    const auto mix=[&](Uint8 from,Uint8 to){return static_cast<Uint8>((static_cast<unsigned>(from)*(255u-amount)+static_cast<unsigned>(to)*amount+127u)/255u);};
-    source.r=mix(source.r,target.r);source.g=mix(source.g,target.g);source.b=mix(source.b,target.b);return source;
+    const auto treated=gUiComponents.applyThemeColor(
+        desknx::ui::ThemeColorRole::SurfaceEdge,
+        desknx::ui::ColorToken{source.r,source.g,source.b,source.a});
+    return Color{treated.r,treated.g,treated.b,treated.a};
 }
+void classicPanel(int x,int y,int w,int h,bool sunken=false,
+                  Color face=Color{192,192,192,255}) {
+    if(w<=0||h<=0)return;
+    (void)gUiComponents.beveledSurface(SDL_Rect{x,y,w,h},sunken,
+        SDL_Color{face.r,face.g,face.b,face.a});
+}
+
 void softCard(int x,int y,int w,int h,Color fill,Color edge=Color{255,255,255,20}) {
     fill=themeSurfaceTint(fill);edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        const int opacity=std::max(0,std::min(255,surfaceOpacity));
-        fill.a=static_cast<Uint8>((static_cast<unsigned>(fill.a)*opacity)/255u);
-        edge.a=static_cast<Uint8>((static_cast<unsigned>(edge.a)*opacity)/255u);
-        rect(x,y+3,w,h,Color{0,0,0,42});
-        rect(x,y,w,h,fill);
-        outline(x,y,w,h,edge);
-        rect(x,y,w,2,Color{BLUE.r,BLUE.g,BLUE.b,static_cast<Uint8>((static_cast<unsigned>(BLUE.a)*opacity)/255u)});
-        return;
-    }
     const SDL_Rect bounds{x,y,w,h};
     if(gUiComponents.surface(bounds,
         SDL_Color{fill.r,fill.g,fill.b,fill.a},
         SDL_Color{edge.r,edge.g,edge.b,edge.a},
-        UiCornerRadius,true,surfaceOpacity)) return;
+        gUiComponents.designSystem().layout.cardRadius,true,surfaceOpacity)) return;
     const int opacity=std::max(0,std::min(255,surfaceOpacity));
     fill.a=static_cast<Uint8>((static_cast<unsigned int>(fill.a)*opacity)/255u);
     edge.a=static_cast<Uint8>((static_cast<unsigned int>(edge.a)*opacity)/255u);
@@ -1631,10 +1923,6 @@ void modalCard(int x,int y,int w,int h,Color fill,
                Color edge=Color{255,255,255,24},bool dialog=false) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        softCard(x,y,w,h,fill,edge);
-        return;
-    }
     const SDL_Rect bounds{x,y,w,h};
     const SDL_Color fillColor{fill.r,fill.g,fill.b,fill.a};
     const SDL_Color edgeColor{edge.r,edge.g,edge.b,edge.a};
@@ -1648,10 +1936,6 @@ void sidePanelCard(int x,int y,int w,int h,Color fill,
                    Color edge=Color{255,255,255,20}) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        softCard(x,y,w,h,fill,edge);
-        return;
-    }
     const SDL_Rect bounds{x,y,w,h};
     const bool drawn=gUiComponents.sidePanelSurface(bounds,
         SDL_Color{fill.r,fill.g,fill.b,fill.a},
@@ -1663,16 +1947,6 @@ void uiButton(int x,int y,int w,int h,int radius,
               bool active=false,bool focused=false,Color accent=BLUE) {
     fill=themeSurfaceTint(fill);
     edge=themeEdgeTint(edge);
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).squareButtons) {
-        // SOCOMA uses a strict action grid: flat, square-cornered controls
-        // with an explicit active border instead of translucent glass chips.
-        radius=std::min(radius,4);
-        variant=desknx::ui::ButtonVariant::Solid;
-        if(active||focused)
-            edge=Color{accent.r,accent.g,accent.b,220};
-        else
-            edge=Color{79,111,128,165};
-    }
     const SDL_Rect bounds{x,y,w,h};
     (void)gUiComponents.button(bounds,variant,
         desknx::ui::ButtonState{active,focused,false},
@@ -1800,15 +2074,15 @@ void textCentered(const std::string& value,int centerX,int y,int scale,
 
 void textRole(const std::string& value,int x,int y,
               desknx::ui::TextRole role,Color tint,int right=1260) {
-    text(value,x,y,desknx::ui::TypographyFor(role).fontScale,tint,right);
+    text(value,x,y,gUiComponents.typography(role).fontScale,tint,right);
 }
 void textCenteredRole(const std::string& value,int centerX,int y,
                       desknx::ui::TextRole role,Color tint,int left,int right) {
-    textCentered(value,centerX,y,desknx::ui::TypographyFor(role).fontScale,tint,left,right);
+    textCentered(value,centerX,y,gUiComponents.typography(role).fontScale,tint,left,right);
 }
 void textBlock(const std::string& value,int x,int y,
                desknx::ui::TextRole role,Color tint,int right=1260) {
-    const auto style=desknx::ui::TypographyFor(role);
+    const auto style=gUiComponents.typography(role);
     const std::string localized=desknx::i18n::translate(value,languageRussian);
     const int width=std::max(0,right-x);
     if(width==0||style.maxLines<=0)return;
@@ -1821,7 +2095,7 @@ void textBlock(const std::string& value,int x,int y,
     for(const auto& line:lines)
         if(!line.empty()&&!gFontRenderer.hasCachedText(line,scale,tintValue,x,right)){allCached=false;break;}
     const int lineHeight=style.lineHeight>0?style.lineHeight:8*scale;
-    if(allCached) {
+    if(allCached && !gFontRenderer.forceBitmapFallbackThisFrame()) {
         for(std::size_t i=0;i<lines.size();++i)
             if(!lines[i].empty())
                 (void)gFontRenderer.draw(lines[i],x,y+static_cast<int>(i)*lineHeight,scale,tintValue,right);
@@ -1855,8 +2129,7 @@ int configuredWidgetRefresh(Kind kind) {
         found=true;
     }
     seconds=found?seconds:desknx::widgets::defaults(kind).refreshSeconds;
-    // Keep a modest minimum polling interval for the remote Nextendo endpoint.
-    return kind==Kind::Nextendo?std::max(30,seconds):seconds;
+    return seconds;
 }
 std::string typeName(Kind k) {
     switch(k) {
@@ -1868,10 +2141,11 @@ std::string typeName(Kind k) {
         case Kind::Recent:return "WIDGET / RECENT GAMES";
         case Kind::Storage:return "WIDGET / STORAGE";
         case Kind::Calendar:return "WIDGET / CALENDAR";
-        case Kind::Nextendo:return "WIDGET / NEXTENDO";
         case Kind::Favorites:return "WIDGET / FAVORITES";
         case Kind::GameLibrary:return "WIDGET / GAME LIBRARY";
         case Kind::QuickSettings:return "WIDGET / QUICK SETTINGS";
+        case Kind::NetworkStatus:return "WIDGET / NETWORK STATUS";
+        case Kind::ControllerStatus:return "WIDGET / CONTROLLER STATUS";
         case Kind::Unsupported:return "UNSUPPORTED";
     }
     return "ITEM";
@@ -1921,6 +2195,8 @@ const std::vector<Candidate>& visibleCatalogueSnapshot() {
     return visibleCatalogueCache;
 }
 Result showKeyboard(SwkbdConfig* config, char* output, size_t outputSize);
+// Shared cleanup for focus loss and synchronous system-applet interruptions.
+void cancelTouchCapturesForFocusLoss();
 int widgetEditorRowCount(Kind kind);
 void cycleTheme(int direction) {
     themeIndex=(themeIndex+direction+2)%2;
@@ -2030,11 +2306,17 @@ bool steamGridDbGetSelectedGame(Tile& selected,std::uint64_t& titleId) {
 void steamGridDbDestroyPreview() {
     if(steamGridDbPreviewTexture)SDL_DestroyTexture(steamGridDbPreviewTexture);
     steamGridDbPreviewTexture=nullptr;
-    // Cached artwork is persistent; only per-request preview files are disposable.
-    if(steamGridDbPreviewLoadedPath.find("/.preview-")!=std::string::npos)
-        std::remove(steamGridDbPreviewLoadedPath.c_str());
+    // The preview belongs to the mount generation that created it. Never
+    // substitute the current generation here: after SD replacement that could
+    // delete a same-named file belonging to the newly mounted card.
+    if(steamGridDbPreviewLoadedPath.find("/.preview-")!=std::string::npos&&
+       steamGridDbPreviewStorageGeneration!=0)
+        (void)gSteamGridDbService.removePreviewFile(
+            steamGridDbPreviewLoadedPath,steamGridDbPreviewStorageGeneration,
+            removeSteamGridDbPreviewForGeneration,nullptr);
     steamGridDbPreviewLoadedPath.clear();
     steamGridDbPreviewRevision=UINT64_MAX;
+    steamGridDbPreviewStorageGeneration=0;
 }
 void steamGridDbClosePicker() {
     steamGridDbPickerOpen=false;
@@ -2073,7 +2355,8 @@ void steamGridDbSearch(const std::string& title,bool useSavedMapping=true) {
     steamGridDbMatchIndex=steamGridDbMatchOffset=0;
     steamGridDbAssetOffset=0;
     steamGridDbKindIndex=1;
-    if(!gSteamGridDbService.search(id,title,steamGridDbApiKey,useSavedMapping))
+    if(!gSteamGridDbService.search(id,title,steamGridDbApiKey,
+        steamGridDbStorageContext(),useSavedMapping))
         setStatus("STEAMGRIDDB REQUEST COULD NOT START",2500);
 }
 void steamGridDbEditSearchTitle() {
@@ -2112,33 +2395,32 @@ void steamGridDbOpenPicker() {
     steamGridDbApplyPending=false;
     steamGridDbPreviewAppliedNotified=false;
     steamGridDbOfflineFallback=false;
+    steamGridDbRestorePending=false;
     steamGridDbPickerView=SteamGridDbPickerView::Matches;
     steamGridDbKindIndex=1;
     steamGridDbMatchIndex=steamGridDbMatchOffset=steamGridDbAssetOffset=0;
     steamGridDbDestroyPreview();
-    (void)gSteamGridDbService.cache().ensureDirectories();
-    std::string cached=gSteamGridDbService.cache().selectedPath(id);
+    steamGridDbCacheSnapshot={};
+    steamGridDbCacheInspectUsesSelectedKind=true;
     if(steamGridDbApiKey.empty()) {
-        if(cached.empty()) {
-            const auto fallbackKind=gSteamGridDbService.cache().selectedKind(id);
-            if(gSteamGridDbService.cache().hasArtwork(id,fallbackKind)) {
-                steamGridDbKindIndex=static_cast<int>(fallbackKind);
-                cached=gSteamGridDbService.cache().pathFor(id,fallbackKind);
-            }
-        }
-        if(cached.empty()) {
-            steamGridDbClosePicker();
-            steamGridDbEditApiKey();
-            return;
-        }
+        // With no API key, wait for the worker-owned cache metadata and decoded
+        // preview. The input/render thread never stats or opens cache files.
         steamGridDbOfflineFallback=true;
         steamGridDbPickerView=SteamGridDbPickerView::Assets;
-        steamGridDbKindIndex=static_cast<int>(gSteamGridDbService.cache().selectedKind(id));
-        steamGridDbPreviewLoadedPath=cached;
-        setStatus("OFFLINE - CACHED ARTWORK",2500);
+        steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+            id,steamGridDbStorageContext(),true);
+        setStatus("LOADING CACHED STEAMGRIDDB ARTWORK...",2500);
+        if(!steamGridDbCacheInspectRequested) {
+            steamGridDbClosePicker();
+            steamGridDbEditApiKey();
+        }
         return;
     }
     steamGridDbSearch(tile.title);
+    // Keep this queued after search() so the search reset cannot clear a
+    // cache snapshot that completed just before the state transition.
+    steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+        id,steamGridDbStorageContext(),true);
 }
 void steamGridDbChooseMatch(int index) {
     const auto state=gSteamGridDbService.snapshot();
@@ -2147,27 +2429,34 @@ void steamGridDbChooseMatch(int index) {
     steamGridDbKindIndex=1;
     steamGridDbAssetOffset=0;
     steamGridDbPickerView=SteamGridDbPickerView::Assets;
+    steamGridDbDestroyPreview();
     steamGridDbOfflineFallback=false;
     if(!gSteamGridDbService.loadAssets(state.titleId,match.id,state.title,match.name,
-        steamGridDbKindFromIndex(steamGridDbKindIndex),steamGridDbApiKey))
+        steamGridDbKindFromIndex(steamGridDbKindIndex),steamGridDbApiKey,
+        steamGridDbStorageContext()))
         setStatus("STEAMGRIDDB ARTWORK REQUEST FAILED",2500);
 }
 void steamGridDbChangeKind(int direction) {
     if(steamGridDbOfflineFallback) {
         steamGridDbKindIndex=(steamGridDbKindIndex+direction+4)%4;
         steamGridDbDestroyPreview();
-        if(gSteamGridDbService.cache().hasArtwork(steamGridDbCurrentTitleId,
-                                                   steamGridDbCacheKind(steamGridDbKindIndex)))
-            steamGridDbPreviewLoadedPath=gSteamGridDbService.cache().pathFor(
-                steamGridDbCurrentTitleId,steamGridDbCacheKind(steamGridDbKindIndex));
+        steamGridDbCacheInspectUsesSelectedKind=false;
+        steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+            steamGridDbCurrentTitleId,steamGridDbStorageContext(),false,
+            static_cast<desknx::steamgriddb::ArtworkKind>(
+                steamGridDbCacheKind(steamGridDbKindIndex)));
+        if(!steamGridDbCacheInspectRequested)
+            setStatus("COULD NOT LOAD CACHED ARTWORK TYPE",2200);
         return;
     }
     const auto state=gSteamGridDbService.snapshot();
     if(state.titleId==0||state.gameId==0)return;
     steamGridDbKindIndex=(steamGridDbKindIndex+direction+4)%4;
     steamGridDbAssetOffset=0;
+    steamGridDbDestroyPreview();
     if(!gSteamGridDbService.loadAssets(state.titleId,state.gameId,state.title,state.gameName,
-        steamGridDbKindFromIndex(steamGridDbKindIndex),steamGridDbApiKey))
+        steamGridDbKindFromIndex(steamGridDbKindIndex),steamGridDbApiKey,
+        steamGridDbStorageContext()))
         setStatus("STEAMGRIDDB ARTWORK REQUEST FAILED",2200);
 }
 void steamGridDbMoveAsset(int direction) {
@@ -2177,66 +2466,126 @@ void steamGridDbMoveAsset(int direction) {
     const int next=((state.selectedAsset+direction)%count+count)%count;
     if(gSteamGridDbService.selectAsset(next)) {
         if(next<steamGridDbAssetOffset)steamGridDbAssetOffset=next;
-        if(next>=steamGridDbAssetOffset+7)steamGridDbAssetOffset=next-6;
+        if(next>=steamGridDbAssetOffset+desknx::ui::SteamGridDbLayout::AssetVisibleRows)
+            steamGridDbAssetOffset=next-desknx::ui::SteamGridDbLayout::AssetVisibleRows+1;
     }
 }
 void steamGridDbRestoreSystem() {
-    // Restoring the system cover must not race an already-confirmed artwork
-    // apply that is still committing its file and metadata.
-    if(gSteamGridDbService.snapshot().status==
-       desknx::steamgriddb::ServiceStatus::Applying) {
+    const auto serviceState=gSteamGridDbService.snapshot();
+    if(serviceState.status==desknx::steamgriddb::ServiceStatus::Applying) {
         setStatus("WAIT FOR THE CURRENT ARTWORK SAVE TO FINISH",2600);
         return;
     }
     Tile tile;
     std::uint64_t id=0;
     if(!steamGridDbGetSelectedGame(tile,id))return;
-    auto& cache=gSteamGridDbService.cache();
-    if(!cache.hasHero(id)&&!cache.hasGrid(id)&&!cache.hasLogo(id)&&!cache.hasIcon(id)) {
+    if(steamGridDbCacheSnapshot.titleId!=id||!serviceState.cacheSnapshotReady) {
+        steamGridDbRestorePending=true;
+        steamGridDbCacheInspectUsesSelectedKind=true;
+        steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+            id,steamGridDbStorageContext(),true);
+        if(!steamGridDbCacheInspectRequested)steamGridDbRestorePending=false;
+        setStatus("CHECKING CACHED ARTWORK...",1800);
+        return;
+    }
+    if(!steamGridDbCacheSnapshot.hasAnyArtwork()) {
         setStatus("NO CUSTOM COVER TO RESTORE",2400);
         steamGridDbClosePicker();
         return;
     }
-    if(cache.restoreSystemArtwork(id)) {
-        gIconCache.invalidate(Kind::Game,tile.data);
-        setStatus("SYSTEM GAME COVER RESTORED",3000);
-    } else setStatus("NO CUSTOM COVER TO RESTORE",2400);
-    steamGridDbClosePicker();
+    if(gSteamGridDbService.restoreSystemArtwork(id,steamGridDbStorageContext())) {
+        setStatus("RESTORING SYSTEM GAME COVER...",3000);
+    } else setStatus("SYSTEM COVER RESTORE COULD NOT BE QUEUED",2400);
 }
-void steamGridDbUpdatePreview(const std::string& path,std::uint64_t revision) {
+bool steamGridDbPreviewPathMatchesGeneration(const std::string& path,
+                                                std::uint64_t generation) {
+    if(generation==0)return false;
+    const std::string prefix=std::string(
+        desknx::steamgriddb::SteamGridDbCache::kCacheRoot)+"/.preview-";
+    if(path.compare(0,prefix.size(),prefix)!=0||
+       path.find('/',prefix.size())!=std::string::npos||
+       path.find("..")!=std::string::npos||
+       path.size()<=prefix.size()+4||
+       path.compare(path.size()-4,4,".tmp")!=0)return false;
+    const std::string marker="-g"+std::to_string(generation)+"-r";
+    const auto markerPosition=path.find(marker,prefix.size());
+    if(markerPosition==std::string::npos)return false;
+    const auto revisionStart=markerPosition+marker.size();
+    const auto suffixStart=path.size()-4;
+    if(revisionStart>=suffixStart)return false;
+    for(std::size_t i=revisionStart;i<suffixStart;++i)
+        if(path[i]<'0'||path[i]>'9')return false;
+    return true;
+}
+
+void steamGridDbUpdatePreview(
+    const desknx::steamgriddb::ServiceSnapshot& snapshot) {
+    const std::string& path=snapshot.previewPath;
+    const std::uint64_t revision=snapshot.previewRevision;
+    const std::uint64_t storageGeneration=snapshot.previewStorageGeneration;
     if(path.empty())return;
-    if(steamGridDbPreviewTexture&&steamGridDbPreviewLoadedPath==path&&
-       steamGridDbPreviewRevision==revision)return;
-    steamGridDbDestroyPreview();
-    if(!IconCache::validateImagePath(path))return;
-    SDL_Surface* surface=IMG_Load(path.c_str());
-    if(!surface)return;
-    if(surface->w<=0||surface->h<=0||
-       static_cast<std::uint64_t>(surface->w)*static_cast<std::uint64_t>(surface->h)>3000000u) {
-        SDL_FreeSurface(surface);
+    const bool transient=path.find("/.preview-")!=std::string::npos;
+    // File access and image decoding are completed by the SteamGridDB worker.
+    // The render thread only validates the immutable result and creates the GPU texture.
+    if(transient&&(!steamGridDbPreviewPathMatchesGeneration(path,storageGeneration)||
+                   !storageGenerationIsCurrent(storageGeneration))) {
+        if(steamGridDbPreviewLoadedPath==path)steamGridDbDestroyPreview();
         return;
     }
-    steamGridDbPreviewTexture=SDL_CreateTextureFromSurface(renderer,surface);
-    SDL_FreeSurface(surface);
+    if(steamGridDbPreviewTexture&&steamGridDbPreviewLoadedPath==path&&
+       steamGridDbPreviewRevision==revision)return;
+    if(!snapshot.previewSurface) {
+        if(steamGridDbPreviewLoadedPath!=path)steamGridDbDestroyPreview();
+        return;
+    }
+    steamGridDbDestroyPreview();
+    steamGridDbPreviewTexture=SDL_CreateTextureFromSurface(renderer,
+        snapshot.previewSurface.get());
     if(steamGridDbPreviewTexture) {
         steamGridDbPreviewLoadedPath=path;
         steamGridDbPreviewRevision=revision;
+        steamGridDbPreviewStorageGeneration=transient?storageGeneration:0;
+    }
+}
+void steamGridDbUpdateCachedPreview(
+    const desknx::steamgriddb::ServiceSnapshot& snapshot) {
+    if(snapshot.cachePreviewStorageGeneration==0||
+       !storageGenerationIsCurrent(snapshot.cachePreviewStorageGeneration)) {
+        steamGridDbDestroyPreview();
+        return;
+    }
+    const std::string& path=snapshot.cachePreviewPath;
+    if(path.empty()||!snapshot.cachePreviewSurface) {
+        steamGridDbDestroyPreview();
+        return;
+    }
+    if(steamGridDbPreviewTexture&&steamGridDbPreviewLoadedPath==path&&
+       steamGridDbPreviewRevision==snapshot.cacheSnapshotRevision)return;
+    steamGridDbDestroyPreview();
+    if(!storageGenerationIsCurrent(snapshot.cachePreviewStorageGeneration))return;
+    steamGridDbPreviewTexture=SDL_CreateTextureFromSurface(renderer,
+        snapshot.cachePreviewSurface.get());
+    if(steamGridDbPreviewTexture) {
+        steamGridDbPreviewLoadedPath=path;
+        steamGridDbPreviewRevision=snapshot.cacheSnapshotRevision;
+        // Cached artwork is persistent data, not a transient preview temp.
+        steamGridDbPreviewStorageGeneration=0;
     }
 }
 void steamGridDbApplyCurrentCached() {
     if(!steamGridDbCurrentTitleId)return;
     const auto kind=steamGridDbCacheKind(steamGridDbKindIndex);
-    if(gSteamGridDbService.cache().activateCachedArtwork(steamGridDbCurrentTitleId,kind)) {
-        Tile tile;
-        std::uint64_t id=0;
-        if(steamGridDbGetSelectedGame(tile,id))gIconCache.invalidate(Kind::Game,tile.data);
-        setStatus("CACHED "+std::string(steamGridDbKindLabel(steamGridDbKindIndex))+" ARTWORK SELECTED",3000);
-        steamGridDbClosePicker();
-    } else setStatus("THIS ARTWORK TYPE IS NOT CACHED",2200);
+    if(gSteamGridDbService.activateCachedArtwork(
+        steamGridDbCurrentTitleId,
+        static_cast<desknx::steamgriddb::ArtworkKind>(kind),
+        steamGridDbStorageContext())) {
+        setStatus("UPDATING CACHED "+std::string(steamGridDbKindLabel(steamGridDbKindIndex))+" ARTWORK...",3000);
+    } else setStatus("THIS ARTWORK TYPE IS NOT CACHED OR STORAGE IS BUSY",2200);
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
                         bool* nsAvailable=nullptr,std::uint32_t* nsError=nullptr,
-                        size_t* gameCount=nullptr,size_t* nroCount=nullptr);
+                        size_t* gameCount=nullptr,size_t* nroCount=nullptr,
+                        bool* snapshotStale=nullptr);
 
 void pumpSteamGridDbCacheCleanup() {
     if(steamGridDbStartupPruned||!sdMounted||!catalogueMutex)return;
@@ -2254,12 +2603,63 @@ void pumpSteamGridDbCacheCleanup() {
     }
     SDL_UnlockMutex(catalogueMutex);
     if(gSteamGridDbService.pruneCache(
-        desknx::steamgriddb::SteamGridDbCache::kDefaultMaximumBytes,installed))
+        desknx::steamgriddb::SteamGridDbCache::kDefaultMaximumBytes,installed,
+        steamGridDbStorageContext()))
         steamGridDbStartupPruned=true;
 }
 void pumpSteamGridDbPicker() {
-    if(!steamGridDbPickerOpen&&!steamGridDbApplyPending)return;
     const auto state=gSteamGridDbService.snapshot();
+
+    if(state.cacheSnapshotReady&&
+       state.cacheSnapshotRevision>steamGridDbCacheSnapshotHandledRevision&&
+       state.titleId==steamGridDbCurrentTitleId) {
+        steamGridDbCacheSnapshotHandledRevision=state.cacheSnapshotRevision;
+        steamGridDbCacheSnapshot=state.cacheTitle;
+        steamGridDbCacheInspectRequested=false;
+
+        if(steamGridDbRestorePending) {
+            steamGridDbRestorePending=false;
+            if(steamGridDbCacheSnapshot.hasAnyArtwork()) {
+                if(gSteamGridDbService.restoreSystemArtwork(
+                    steamGridDbCurrentTitleId,steamGridDbStorageContext()))
+                    setStatus("RESTORING SYSTEM GAME COVER...",3000);
+                else
+                    setStatus("SYSTEM COVER RESTORE COULD NOT BE QUEUED",2400);
+            } else {
+                setStatus("NO CUSTOM COVER TO RESTORE",2400);
+            }
+        }
+
+        if(steamGridDbPickerOpen&&steamGridDbOfflineFallback) {
+            if(!steamGridDbCacheSnapshot.hasAnyArtwork()) {
+                steamGridDbClosePicker();
+                steamGridDbEditApiKey();
+                return;
+            }
+            if(steamGridDbCacheInspectUsesSelectedKind)
+                steamGridDbKindIndex=static_cast<int>(steamGridDbCacheSnapshot.selectedKind);
+            steamGridDbUpdateCachedPreview(state);
+            if(state.cachePreviewPath.empty())
+                setStatus("NO CACHED ARTWORK FOR THIS TYPE",2200);
+        }
+    }
+
+    if(state.cacheMutationRevision>steamGridDbCacheMutationHandledRevision) {
+        steamGridDbCacheMutationHandledRevision=state.cacheMutationRevision;
+        Tile tile;
+        std::uint64_t id=0;
+        if(state.cacheMutationSucceeded) {
+            if(steamGridDbGetSelectedGame(tile,id))
+                gIconCache.invalidate(Kind::Game,tile.data);
+            setStatus(state.message=="System artwork restored"
+                ?"SYSTEM GAME COVER RESTORED":"CACHED ARTWORK SELECTED",3000);
+        } else {
+            setStatus("STEAMGRIDDB CACHE OPERATION FAILED",2800);
+        }
+        if(steamGridDbPickerOpen)steamGridDbClosePicker();
+    }
+
+    if(!steamGridDbPickerOpen&&!steamGridDbApplyPending)return;
 
     if(steamGridDbPickerOpen) {
         if(state.status==desknx::steamgriddb::ServiceStatus::MatchesReady&&
@@ -2280,21 +2680,31 @@ void pumpSteamGridDbPicker() {
             steamGridDbPickerView=SteamGridDbPickerView::Assets;
         } else if(state.status==desknx::steamgriddb::ServiceStatus::Error&&
                   !steamGridDbOfflineFallback) {
-            const std::string cached=gSteamGridDbService.cache().selectedPath(state.titleId);
-            if(!cached.empty()) {
+            if(!state.cacheSnapshotReady&&!state.cacheSnapshotPending&&
+               !steamGridDbCacheInspectRequested) {
+                steamGridDbCacheInspectUsesSelectedKind=true;
+                steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+                    state.titleId,steamGridDbStorageContext(),true);
+            } else if(state.cacheSnapshotReady&&
+                      steamGridDbCacheSnapshot.titleId==state.titleId&&
+                      steamGridDbCacheSnapshot.hasAnyArtwork()) {
                 steamGridDbOfflineFallback=true;
                 steamGridDbPickerView=SteamGridDbPickerView::Assets;
-                steamGridDbKindIndex=static_cast<int>(
-                    gSteamGridDbService.cache().selectedKind(state.titleId));
-                steamGridDbPreviewLoadedPath=cached;
+                steamGridDbKindIndex=static_cast<int>(steamGridDbCacheSnapshot.selectedKind);
                 setStatus("OFFLINE - USING CACHED STEAMGRIDDB ARTWORK",3500);
+                steamGridDbUpdateCachedPreview(state);
             }
         }
 
-        if(state.previewRevision>0&&!state.previewPath.empty()&&!steamGridDbOfflineFallback)
-            steamGridDbUpdatePreview(state.previewPath,state.previewRevision);
-        else if(!steamGridDbPreviewLoadedPath.empty()&&!steamGridDbPreviewTexture)
-            steamGridDbUpdatePreview(steamGridDbPreviewLoadedPath,0);
+        if(steamGridDbOfflineFallback) {
+            if(state.cacheSnapshotReady&&state.cacheSnapshotRevision==
+               steamGridDbCacheSnapshotHandledRevision)
+                steamGridDbUpdateCachedPreview(state);
+        } else if(state.status==desknx::steamgriddb::ServiceStatus::PreviewLoading) {
+            steamGridDbDestroyPreview();
+        } else if(state.previewRevision>0&&!state.previewPath.empty()) {
+            steamGridDbUpdatePreview(state);
+        }
     }
 
     if(steamGridDbApplyPending&&state.status==desknx::steamgriddb::ServiceStatus::Applying&&
@@ -2324,8 +2734,9 @@ void pumpSteamGridDbPicker() {
         // the mounted FAT volume before the icon worker reopens the active file.
         scheduleAuxiliaryCommit(AuxiliarySaveSlot::SteamGridArtwork,
             "steamgriddb-artwork",steamGridDbCurrentGameData);
-        const std::string activePath=gSteamGridDbService.cache().selectedPath(
-            steamGridDbCurrentTitleId);
+        const std::string activePath=
+            steamGridDbCacheSnapshot.titleId==steamGridDbCurrentTitleId
+                ?steamGridDbCacheSnapshot.selectedPath:std::string{};
         desknx::diag::Write("steamgriddb","artwork_commit_queued",
             "active_path=%s title=%016llX",activePath.c_str(),
             static_cast<unsigned long long>(steamGridDbCurrentTitleId));
@@ -2344,7 +2755,8 @@ void pumpSteamGridDbPicker() {
             }
             if(catalogueMutex)SDL_UnlockMutex(catalogueMutex);
             (void)gSteamGridDbService.pruneCache(
-                desknx::steamgriddb::SteamGridDbCache::kDefaultMaximumBytes,installed);
+                desknx::steamgriddb::SteamGridDbCache::kDefaultMaximumBytes,installed,
+                steamGridDbStorageContext());
         }
         steamGridDbApplyPending=false;
         setStatus(state.fullResolutionApplied
@@ -2374,22 +2786,46 @@ void cycleCatalogueSort() {
     listIndex=0;listOffset=0;
     setStatus(std::string("SORT: ")+desknx::catalog_view::SortName(catalogueSort),1800);
 }
-void publishCatalogue(const desknx::catalog::ScanResult& result) {
-    if(catalogueMutex) SDL_LockMutex(catalogueMutex);
-    catalogue=result.items;
+bool publishCatalogue(const desknx::catalog::ScanResult& result,
+                      const std::uint64_t* expectedGeneration=nullptr) {
+    if(!catalogueMutex)return false;
+    // Prepare the potentially large vector copy before taking either lock. The
+    // publication critical section then performs only a constant-time swap.
+    std::vector<Candidate> nextCatalogue=result.items;
+    // Lock order is storageCommitMutex -> catalogueMutex. Keep this order for
+    // any future code needing both locks; never acquire storage while holding
+    // catalogueMutex. The mount mutex stays held through the snapshot swap.
+    const bool generationGuarded=expectedGeneration!=nullptr;
+    bool storageLocked=false;
+    if(generationGuarded) {
+        if(!storageCommitMutex || SDL_LockMutex(storageCommitMutex)!=0)return false;
+        storageLocked=true;
+        if(!gStorageControlPlane.matchesGeneration(*expectedGeneration)) {
+            SDL_UnlockMutex(storageCommitMutex);
+            return false;
+        }
+    }
+    if(SDL_LockMutex(catalogueMutex)!=0) {
+        if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
+        return false;
+    }
+    catalogue.swap(nextCatalogue);
     ++catalogueRevision;
     catalogueTruncated=result.truncated;
     catalogueReady=!catalogue.empty()||result.complete;
     catalogueScanComplete=result.complete;
+    catalogueSnapshotStale=false;
     catalogueNsAvailable=result.nsAvailable;
     catalogueNsError=result.nsErrorCode;
     catalogueGameCount=result.gameCount;
     catalogueNroCount=result.nroCount;
-    if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
+    SDL_UnlockMutex(catalogueMutex);
+    if(storageLocked)SDL_UnlockMutex(storageCommitMutex);
+    return true;
 }
 void readCatalogueState(bool& ready,bool& complete,bool& truncated,
                         bool* nsAvailable,std::uint32_t* nsError,
-                        size_t* gameCount,size_t* nroCount) {
+                        size_t* gameCount,size_t* nroCount,bool* snapshotStale) {
     if(catalogueMutex) SDL_LockMutex(catalogueMutex);
     ready=catalogueReady;
     complete=catalogueScanComplete;
@@ -2398,292 +2834,29 @@ void readCatalogueState(bool& ready,bool& complete,bool& truncated,
     if(nsError)*nsError=catalogueNsError;
     if(gameCount)*gameCount=catalogueGameCount;
     if(nroCount)*nroCount=catalogueNroCount;
+    if(snapshotStale)*snapshotStale=catalogueSnapshotStale;
     if(catalogueMutex) SDL_UnlockMutex(catalogueMutex);
 }
-void catalogueProgress(const desknx::catalog::ScanResult& snapshot, void*) {
-    publishCatalogue(snapshot);
+void finishStaleCatalogueScan() {
+    if(catalogueMutex)SDL_LockMutex(catalogueMutex);
+    catalogueScanComplete=true;
+    catalogueSnapshotStale=true;
+    if(catalogueMutex)SDL_UnlockMutex(catalogueMutex);
 }
-bool nextendoCancelRequested(void*) {
-    return SDL_AtomicGet(&nextendoStop) != 0;
+void catalogueProgress(const desknx::catalog::ScanResult& snapshot, void* context) {
+    if(SDL_AtomicGet(&catalogueStop)!=0)return;
+    const auto* request=static_cast<const CatalogueScanRequest*>(context);
+    if(request)(void)publishCatalogue(snapshot,&request->storageGeneration);
+    else (void)publishCatalogue(snapshot);
 }
-
-void publishNextendoCatalog(desknx::nextendo::GameCatalog&& catalog,
-                            const char* source) {
-    const std::uint64_t revision=catalog.revision;
-    const std::size_t count=catalog.games.size();
-    if(!nextendoMutex)return;
-    SDL_LockMutex(nextendoMutex);
-    nextendoGameCatalog=std::move(catalog);
-    nextendoCatalogAvailable=true;
-    nextendoCatalogStatus="VERIFIED";
-    SDL_UnlockMutex(nextendoMutex);
-    desknx::diag::Write("nextendo_catalog","verified",
-        "source=%s revision=%llu titles=%zu",source,
-        static_cast<unsigned long long>(revision),count);
+bool catalogueScanCancelRequested(void* context) {
+    const auto* request=static_cast<const CatalogueScanRequest*>(context);
+    return SDL_AtomicGet(&catalogueStop)!=0 ||
+        (request && !storageGenerationMatches(request->storageGeneration));
 }
-
-bool loadNextendoCatalogCache(desknx::nextendo::GameCatalog& catalog,
-                              std::string& error) {
-    const char* paths[]={NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK};
-    for(const char* path:paths) {
-        struct stat st{};
-        if(stat(path,&st)!=0||!S_ISREG(st.st_mode)||st.st_size<=0||
-           static_cast<std::uint64_t>(st.st_size)>512u*1024u)continue;
-        std::ifstream input(path,std::ios::binary);
-        if(!input)continue;
-        std::string envelope((std::istreambuf_iterator<char>(input)),
-                             std::istreambuf_iterator<char>());
-        if(input.bad()||envelope.size()!=static_cast<std::size_t>(st.st_size))continue;
-        if(!desknx::nextendo::parseSignedGameCatalog(envelope,
-            static_cast<std::int64_t>(std::time(nullptr)),catalog,error))continue;
-        if(path!=NEXTENDO_CATALOG_FILE)
-            setStatus("NEXTENDO CATALOG RESTORED FROM BACKUP",3000);
-        return true;
-    }
-    if(error.empty())error="NO VERIFIED CATALOG CACHE";
-    return false;
-}
-
-bool saveNextendoCatalogCache(const std::string& envelope) {
-    if(!sdMounted||envelope.empty()||envelope.size()>512u*1024u)return false;
-    mkdir("sdmc:/switch",0777);
-    mkdir(CFG_DIR,0777);
-    std::ofstream output(NEXTENDO_CATALOG_TMP,std::ios::binary|std::ios::trunc);
-    if(!output)return false;
-    output.write(envelope.data(),static_cast<std::streamsize>(envelope.size()));
-    output.flush();
-    const bool good=output.good();
-    output.close();
-    if(!good||!commitSdCard("nextendo-catalog-temp")) {
-        std::remove(NEXTENDO_CATALOG_TMP);
-        return false;
-    }
-    const auto result=desknx::safeio::replaceFilePreservingOnFailure(
-        NEXTENDO_CATALOG_TMP,NEXTENDO_CATALOG_FILE,NEXTENDO_CATALOG_BAK,true);
-    if(result!=desknx::safeio::ReplaceStatus::Success) {
-        std::remove(NEXTENDO_CATALOG_TMP);
-        return false;
-    }
-    return commitSdCard("nextendo-catalog-publish");
-}
-
-desknx::nextendo::VersionVerdict nextendoVersionVerdict(
-    const std::string& titleId,const std::string& installedVersion) {
-    if(!nextendoMutex||!desknx::model::isTitleId(titleId))
-        return {desknx::nextendo::CompatibilityState::Unknown,{}};
-    char* end=nullptr;
-    const unsigned long long id=std::strtoull(titleId.c_str(),&end,16);
-    if(end!=titleId.c_str()+titleId.size()||id==0)
-        return {desknx::nextendo::CompatibilityState::Unknown,{}};
-    SDL_LockMutex(nextendoMutex);
-    const std::int64_t now=static_cast<std::int64_t>(std::time(nullptr));
-    const bool fresh=nextendoCatalogAvailable&&nextendoGameCatalog.fresh(now);
-    const auto verdict=fresh?
-        nextendoGameCatalog.check(static_cast<std::uint64_t>(id),installedVersion):
-        desknx::nextendo::VersionVerdict{};
-    SDL_UnlockMutex(nextendoMutex);
-    return verdict;
-}
-
-std::string nextendoCatalogStatusText() {
-    if(!nextendoMutex)return "NEXTENDO CATALOG UNAVAILABLE";
-    SDL_LockMutex(nextendoMutex);
-    std::string value=nextendoCatalogStatus;
-    if(nextendoCatalogAvailable&&
-       !nextendoGameCatalog.fresh(static_cast<std::int64_t>(std::time(nullptr))))
-        value="CATALOG EXPIRED";
-    SDL_UnlockMutex(nextendoMutex);
-    return value;
-}
-
-int nextendoThreadMain(void*) {
-    SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
-    bool networkReady = false;
-    unsigned int consecutiveFailures = 0;
-    SDL_AtomicSet(&nextendoNetworkReady,0);
-    SDL_AtomicSet(&nextendoConsecutiveFailures,0);
-    std::uint64_t nextAttempt = SDL_GetTicks64() + 8000;
-    std::uint64_t nextCatalogAttempt = 0;
-    bool catalogCacheLoaded = false;
-    while (!SDL_AtomicGet(&nextendoStop)) {
-        const std::uint64_t now = SDL_GetTicks64();
-        if(!catalogCacheLoaded) {
-            catalogCacheLoaded=true;
-            desknx::nextendo::GameCatalog cached;
-            std::string cacheError;
-            if(loadNextendoCatalogCache(cached,cacheError)) {
-                const std::int64_t expires=cached.expiresAt;
-                publishNextendoCatalog(std::move(cached),"sd-cache");
-                const std::int64_t remaining=std::max<std::int64_t>(
-                    60000,expires-static_cast<std::int64_t>(std::time(nullptr)));
-                nextCatalogAttempt=now+std::min<std::uint64_t>(
-                    6u*60u*60u*1000u,
-                    static_cast<std::uint64_t>(remaining/2)*1000u);
-            } else {
-                SDL_LockMutex(nextendoMutex);
-                nextendoCatalogStatus=nextendoClientId.empty()?
-                    "CLIENT ID REQUIRED":"CATALOGUE NOT AVAILABLE";
-                SDL_UnlockMutex(nextendoMutex);
-                desknx::diag::Write("nextendo_catalog","cache_unavailable",
-                    "reason=%s",cacheError.c_str());
-            }
-        }
-        if (now >= nextAttempt) {
-            if (!networkReady) {
-                networkReady = desknx::nextendo::initializeNetwork();
-                SDL_AtomicSet(&nextendoNetworkReady,networkReady?1:0);
-                desknx::diag::Write("nextendo", networkReady ? "network_ready" : "network_init_failed",
-                    "retry_ms=%u", networkReady ? 0u : 30000u);
-                if (!networkReady) {
-                    nextAttempt = now + 30000;
-                    SDL_Delay(250);
-                    continue;
-                }
-            }
-            desknx::nextendo::PlayerSnapshot snapshot;
-            const bool ok = desknx::nextendo::fetchSnapshot(
-                snapshot,nextendoCancelRequested,nullptr);
-            if (ok && nextendoMutex) {
-                SDL_LockMutex(nextendoMutex);
-                const bool applied = nextendoFeed.apply(snapshot, SDL_GetTicks64());
-                if (applied)
-                    nextendoPopularCache=desknx::nextendo::rankPopularGames(snapshot);
-                SDL_UnlockMutex(nextendoMutex);
-                consecutiveFailures = 0;
-                SDL_AtomicSet(&nextendoConsecutiveFailures,0);
-                SDL_AtomicSet(&nextendoLastSuccessTick,
-                    static_cast<int>(static_cast<Uint32>(SDL_GetTicks())));
-                desknx::diag::Write("nextendo", applied ? "snapshot_updated" : "snapshot_rejected",
-                    "titles=%zu total=%u", snapshot.perTitle.size(), snapshot.total);
-            } else {
-                ++consecutiveFailures;
-                SDL_AtomicSet(&nextendoConsecutiveFailures,
-                    static_cast<int>(consecutiveFailures));
-                desknx::diag::Write("nextendo", "snapshot_failed",
-                    "network_ready=%d consecutive_failures=%u",
-                    networkReady ? 1 : 0,consecutiveFailures);
-                // curl/socket sessions occasionally become unusable after a
-                // long Wi-Fi outage. Recreate the whole network stack instead
-                // of endlessly polling with the stale session.
-                if(consecutiveFailures>=3) {
-                    desknx::diag::Write("nextendo","network_recovery",
-                        "action=reinitialize failures=%u",consecutiveFailures);
-                    if(networkReady)desknx::nextendo::shutdownNetwork();
-                    networkReady=false;
-                    SDL_AtomicSet(&nextendoNetworkReady,0);
-                    consecutiveFailures=0;
-                    SDL_AtomicSet(&nextendoConsecutiveFailures,0);
-                    nextAttempt=now+8000;
-                    SDL_Delay(250);
-                    continue;
-                }
-            }
-            const int configuredMs=SDL_AtomicGet(&nextendoConfiguredRefreshMs);
-            const std::uint32_t refreshMs=configuredMs>=30000?
-                static_cast<std::uint32_t>(configuredMs):
-                static_cast<std::uint32_t>(desknx::nextendo::RefreshIntervalMs);
-            nextAttempt = now + refreshMs;
-        }
-        if(networkReady) {
-            std::string clientId;
-            SDL_LockMutex(nextendoMutex);
-            clientId=nextendoClientId;
-            SDL_UnlockMutex(nextendoMutex);
-            const bool forceRefresh=SDL_AtomicGet(&nextendoCatalogRefreshRequested)!=0;
-            if(forceRefresh)SDL_AtomicSet(&nextendoCatalogRefreshRequested,0);
-            if(!clientId.empty()&&(forceRefresh||now>=nextCatalogAttempt)) {
-                std::string envelope,fetchError;
-                desknx::nextendo::GameCatalog catalog;
-                if(desknx::nextendo::fetchGameCatalog(clientId,envelope,fetchError,
-                    nextendoCancelRequested,nullptr)) {
-                    std::string parseError;
-                    if(desknx::nextendo::parseSignedGameCatalog(envelope,
-                        static_cast<std::int64_t>(std::time(nullptr)),catalog,parseError)) {
-                        const std::int64_t expires=catalog.expiresAt;
-                        publishNextendoCatalog(std::move(catalog),"network");
-                        if(!saveNextendoCatalogCache(envelope))
-                            desknx::diag::Write("nextendo_catalog","cache_save_failed",
-                                "verified_in_memory=1");
-                        const std::int64_t remaining=std::max<std::int64_t>(
-                            60000,expires-static_cast<std::int64_t>(std::time(nullptr)));
-                        nextCatalogAttempt=now+std::min<std::uint64_t>(
-                            6u*60u*60u*1000u,
-                            static_cast<std::uint64_t>(remaining/2)*1000u);
-                    } else {
-                        SDL_LockMutex(nextendoMutex);
-                        nextendoCatalogStatus="SIGNATURE OR SCHEMA REJECTED";
-                        SDL_UnlockMutex(nextendoMutex);
-                        desknx::diag::Write("nextendo_catalog","rejected",
-                            "reason=%s",parseError.c_str());
-                        nextCatalogAttempt=now+5u*60u*1000u;
-                    }
-                } else {
-                    SDL_LockMutex(nextendoMutex);
-                    if(!nextendoCatalogAvailable)
-                        nextendoCatalogStatus="CATALOGUE UNAVAILABLE";
-                    SDL_UnlockMutex(nextendoMutex);
-                    desknx::diag::Write("nextendo_catalog","fetch_failed",
-                        "reason=%s",fetchError.c_str());
-                    nextCatalogAttempt=now+5u*60u*1000u;
-                }
-            }
-        }
-        SDL_Delay(250);
-    }
-    if (networkReady) desknx::nextendo::shutdownNetwork();
-    SDL_AtomicSet(&nextendoNetworkReady,0);
-    return 0;
-}
-
-unsigned nextendoPlayersForTitle(const std::string& titleId) {
-    if (!nextendoMutex || !desknx::model::isTitleId(titleId)) return 0;
-    char* end = nullptr;
-    const unsigned long long id = std::strtoull(titleId.c_str(), &end, 16);
-    if (end != titleId.c_str() + titleId.size() || id == 0) return 0;
-    SDL_LockMutex(nextendoMutex);
-    const unsigned count = nextendoFeed.playersFor(static_cast<std::uint64_t>(id), SDL_GetTicks64());
-    SDL_UnlockMutex(nextendoMutex);
-    return count;
-}
-
-bool nextendoPlayersSnapshotForTitle(const std::string& titleId,unsigned& players) {
-    players=0;
-    if(!nextendoMutex||!desknx::model::isTitleId(titleId))return false;
-    char* end=nullptr;
-    const unsigned long long id=std::strtoull(titleId.c_str(),&end,16);
-    if(end!=titleId.c_str()+titleId.size()||id==0)return false;
-    bool fresh=false;
-    SDL_LockMutex(nextendoMutex);
-    const std::uint64_t now=SDL_GetTicks64();
-    fresh=nextendoFeed.hasTitleSnapshot(static_cast<std::uint64_t>(id),now);
-    if(fresh)players=nextendoFeed.playersFor(static_cast<std::uint64_t>(id),now);
-    SDL_UnlockMutex(nextendoMutex);
-    return fresh;
-}
-
-
-desknx::nextendo::PopularGames nextendoPopularSnapshot() {
-    desknx::nextendo::PopularGames result{};
-    if (!nextendoMutex) return result;
-    SDL_LockMutex(nextendoMutex);
-    if (nextendoFeed.hasTotal(SDL_GetTicks64()))
-        result=nextendoPopularCache;
-    SDL_UnlockMutex(nextendoMutex);
-    return result;
-}
-
-std::string nextendoTotalLabel() {
-    if (!nextendoMutex) return "NEXTENDO --";
-    SDL_LockMutex(nextendoMutex);
-    const std::uint64_t now = SDL_GetTicks64();
-    const bool fresh = nextendoFeed.hasTotal(now);
-    const unsigned total = nextendoFeed.total(now);
-    SDL_UnlockMutex(nextendoMutex);
-    return fresh ? "NEXTENDO " + std::to_string(total) : "NEXTENDO --";
-}
-
 int catalogueThreadMain(void* context) {
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    if(SDL_AtomicGet(&catalogueStop)!=0)return 0;
     const auto* request=static_cast<const CatalogueScanRequest*>(context);
     const bool forceRefresh=request&&request->forceRefresh;
     if(request&&request->reinitializeNs) {
@@ -2695,7 +2868,23 @@ int catalogueThreadMain(void* context) {
     }
     desknx::diag::Write("catalogue", "thread_begin",
         "background scan started force_refresh=%d", forceRefresh ? 1 : 0);
-    const auto result = desknx::catalog::Scan(catalogueProgress,nullptr,forceRefresh);
+    const auto result = desknx::catalog::Scan(catalogueProgress,
+        const_cast<CatalogueScanRequest*>(request),forceRefresh,
+        catalogueScanCancelRequested,const_cast<CatalogueScanRequest*>(request),
+        commitCatalogueCacheFileForGeneration,
+        const_cast<CatalogueScanRequest*>(request),
+        request?request->storageGeneration:0);
+    const bool generationCurrent=SDL_AtomicGet(&catalogueStop)==0 &&
+        !result.cancelled && (request
+            ?publishCatalogue(result,&request->storageGeneration)
+            :publishCatalogue(result));
+    if(!generationCurrent) {
+        finishStaleCatalogueScan();
+        desknx::diag::Write("catalogue","stale_scan_discarded",
+            "captured_generation=%llu current_generation=%llu retained_previous_snapshot=1",
+            static_cast<unsigned long long>(request?request->storageGeneration:0),
+            static_cast<unsigned long long>(storageMountGenerationSnapshot.load(std::memory_order_acquire)));
+    }
     desknx::diag::Write("catalogue", "thread_end",
         "complete=%d games=%zu nros=%zu items=%zu ns_available=%d ns_error=0x%08X truncated=%d",
         result.complete ? 1 : 0, result.gameCount, result.nroCount, result.items.size(),
@@ -2738,9 +2927,11 @@ void restartCatalogueScan() {
     tileTitleWrapCache.clear();
     listIndex=0;
     listOffset=0;
+    if(!captureStorageGenerationEpoch(catalogueRefreshRequest.storageGeneration))
+        catalogueRefreshRequest.storageGeneration=
+            storageMountGenerationSnapshot.load(std::memory_order_acquire);
     catalogueThread=SDL_CreateThread(catalogueThreadMain,
-        "DeskNX catalogue refresh",
-        const_cast<CatalogueScanRequest*>(&catalogueRefreshRequest));
+        "DeskNX catalogue refresh",&catalogueRefreshRequest);
     if(!catalogueThread) {
         if(catalogueMutex) SDL_LockMutex(catalogueMutex);
         catalogueScanComplete=true;
@@ -2763,6 +2954,9 @@ Result showKeyboard(SwkbdConfig* config, char* output, size_t outputSize) {
     // foreground. A synchronous BUSY IPC round-trip delayed keyboard startup.
     const Uint64 started=SDL_GetTicks64();
     const Result dialogRc=swkbdShow(config,output,outputSize);
+    // swkbd takes the foreground synchronously. Do not rely on SDL always
+    // delivering FOCUS_LOST before the next controller/touch frame.
+    cancelTouchCapturesForFocusLoss();
     desknx::diag::Write("keyboard","dialog_return","rc=0x%08X elapsed_ms=%llu",
         static_cast<unsigned int>(dialogRc),static_cast<unsigned long long>(SDL_GetTicks64()-started));
     return dialogRc;
@@ -2879,50 +3073,13 @@ void stopHeartbeatThread() {
 Result showKeyboard(SwkbdConfig* config, char* output, size_t outputSize) {
     const Uint64 started=SDL_GetTicks64();
     const Result rc=swkbdShow(config,output,outputSize);
+    cancelTouchCapturesForFocusLoss();
     desknx::diag::Write("keyboard","dialog_return","rc=0x%08X elapsed_ms=%llu",
         static_cast<unsigned int>(rc),static_cast<unsigned long long>(SDL_GetTicks64()-started));
     return rc;
 }
 #endif
 
-void editNextendoClientId() {
-    if(!sdMounted) {
-        setStatus(languageRussian?"ТРЕБУЕТСЯ SD ДЛЯ СОХРАНЕНИЯ":"SD CARD REQUIRED TO SAVE CLIENT ID",3000);
-        return;
-    }
-    SwkbdConfig config{};
-    if(R_FAILED(swkbdCreate(&config,0))) {
-        setStatus("KEYBOARD UNAVAILABLE",2500);
-        return;
-    }
-    swkbdConfigMakePresetDefault(&config);
-    swkbdConfigSetHeaderText(&config,
-        languageRussian?"Nextendo Client ID":"Nextendo Client ID");
-    swkbdConfigSetInitialText(&config,nextendoClientId.c_str());
-    char value[129]{};
-    std::snprintf(value,sizeof(value),"%s",nextendoClientId.c_str());
-    const Result rc=showKeyboard(&config,value,sizeof(value));
-    swkbdClose(&config);
-    if(R_FAILED(rc))return;
-    const std::size_t length=std::strlen(value);
-    bool valid=length>0&&length<=128;
-    for(std::size_t i=0;i<length;++i) {
-        const unsigned char ch=static_cast<unsigned char>(value[i]);
-        if(!(std::isalnum(ch)||ch=='_'||ch=='-'))valid=false;
-    }
-    if(!valid) {
-        setStatus(languageRussian?"НЕКОРРЕКТНЫЙ CLIENT ID":"INVALID CLIENT ID",3000);
-        return;
-    }
-    if(nextendoMutex)SDL_LockMutex(nextendoMutex);
-    nextendoClientId=value;
-    if(nextendoMutex)SDL_UnlockMutex(nextendoMutex);
-    scheduleLauncherSettingsSave(0);
-    SDL_AtomicSet(&nextendoCatalogRefreshRequested,1);
-    setStatus(languageRussian?
-        "CLIENT ID СОХРАНЁН — КАТАЛОГ NEXTENDO ОБНОВИТСЯ":
-        "CLIENT ID SAVED — NEXTENDO CATALOG WILL REFRESH",4000);
-}
 bool isSafeNroPath(const std::string& path) {
     constexpr char prefix[] = "sdmc:/switch/";
     if (path.compare(0, sizeof(prefix) - 1, prefix) != 0 ||
@@ -3127,8 +3284,10 @@ void loadFavorites() {
     std::vector<std::string> loaded;
     if(readFavoritesFile(FAVORITES_FILE,loaded)) {
         favoriteTitleIds=std::move(loaded);
+        ++favoritesRevision;
     } else if(readFavoritesFile(FAVORITES_BAK,loaded)) {
         favoriteTitleIds=std::move(loaded);
+        ++favoritesRevision;
         setStatus("FAVORITES RESTORED FROM BACKUP",3500);
     }
 }
@@ -3166,6 +3325,7 @@ bool toggleFavorite(const Tile& tile) {
             std::distance(favoriteTitleIds.begin(),found));
         favoriteTitleIds.erase(found);
         if(saveFavorites()) {
+            ++favoritesRevision;
             setStatus((languageRussian?"УДАЛЕНО ИЗ ИЗБРАННОГО: ":
                 "REMOVED FROM FAVORITES: ")+tile.title);
         } else {
@@ -3181,6 +3341,7 @@ bool toggleFavorite(const Tile& tile) {
     }
     favoriteTitleIds.insert(favoriteTitleIds.begin(),tile.data);
     if(saveFavorites()) {
+        ++favoritesRevision;
         setStatus((languageRussian?"ДОБАВЛЕНО В ИЗБРАННОЕ: ":
             "ADDED TO FAVORITES: ")+tile.title);
         return true;
@@ -3205,10 +3366,6 @@ void openFavorites() {
     favoritesView=favoriteTiles();
     favoritesIndex=0;
     favoritesOffset=0;
-    if(favoritesView.empty()) {
-        setStatus(favoriteTitleIds.empty()?"NO FAVORITE GAMES YET":"FAVORITE GAMES ARE NOT IN THE CURRENT CATALOGUE");
-        return;
-    }
     favoritesOpen=true;
 }
 
@@ -3243,40 +3400,77 @@ std::vector<Tile> gameLibraryTiles(std::size_t limit,bool recentFirst=true) {
     return result;
 }
 
-struct NextendoWidgetSnapshot {
-    bool fresh{false};
-    unsigned total{0};
-    unsigned activeTitles{0};
-    unsigned topPlayers{0};
-    std::string topGame;
-};
-NextendoWidgetSnapshot nextendoWidgetSnapshot() {
-    static NextendoWidgetSnapshot cached;
-    static std::uint64_t cachedAt=0;
-    const std::uint64_t now=SDL_GetTicks64();
-    if(cachedAt!=0&&now-cachedAt<5000)return cached;
-    NextendoWidgetSnapshot result;
-    const auto games=catalogueSnapshot();
-    if(nextendoMutex)SDL_LockMutex(nextendoMutex);
-    result.fresh=nextendoFeed.hasFreshSnapshot(now);
-    if(result.fresh) {
-        result.total=nextendoFeed.total(now);
-        result.activeTitles=nextendoFeed.activeTitleCount(now);
-        for(const auto& game:games) {
-            if(game.kind!=Kind::Game||!desknx::model::isTitleId(game.data))continue;
-            const auto players=nextendoFeed.playersFor(
-                static_cast<desknx::nextendo::TitleId>(std::strtoull(game.data.c_str(),nullptr,16)),now);
-            if(players>result.topPlayers) {
-                result.topPlayers=players;
-                result.topGame=game.title;
-            }
-        }
-    }
-    if(nextendoMutex)SDL_UnlockMutex(nextendoMutex);
-    cached=result;
-    cachedAt=now;
-    return result;
+std::uint64_t currentWidgetCatalogueRevision() {
+    if(!catalogueMutex)return catalogueRevision;
+    SDL_LockMutex(catalogueMutex);
+    const std::uint64_t revision=catalogueRevision;
+    SDL_UnlockMutex(catalogueMutex);
+    return revision;
 }
+
+void prepareWidgetCollectionSnapshots() {
+    const std::uint64_t catalogueRev=currentWidgetCatalogueRevision();
+    if(catalogueRev==widgetCollectionCatalogueRevision &&
+       favoritesRevision==widgetCollectionFavoritesRevision &&
+       recentLaunchRevision==widgetCollectionRecentRevision)return;
+
+    const auto all=catalogueSnapshot();
+    std::unordered_map<std::string,const Candidate*> gamesById;
+    gamesById.reserve(all.size());
+    std::vector<const Candidate*> sortedGames;
+    sortedGames.reserve(all.size());
+    for(const auto& item:all) {
+        if(item.kind!=Kind::Game||!desknx::model::isTitleId(item.data))continue;
+        gamesById.emplace(item.data,&item);
+        sortedGames.push_back(&item);
+    }
+    std::sort(sortedGames.begin(),sortedGames.end(),
+        [](const Candidate* a,const Candidate* b) {
+            if(a->title!=b->title)return a->title<b->title;
+            return a->data<b->data;
+        });
+
+    constexpr std::size_t WidgetLimit=6;
+    auto appendById=[&](std::vector<Tile>& target,const std::string& id) {
+        if(target.size()>=WidgetLimit)return;
+        if(std::any_of(target.begin(),target.end(),
+            [&](const Tile& existing){return existing.data==id;}))return;
+        const auto found=gamesById.find(id);
+        if(found==gamesById.end())return;
+        const Candidate& game=*found->second;
+        target.push_back(Tile{Kind::Game,game.title,game.data,0,0,1,1,game.color});
+    };
+
+    std::vector<Tile> favoriteSnapshot;
+    favoriteSnapshot.reserve(WidgetLimit);
+    for(const auto& id:favoriteTitleIds)appendById(favoriteSnapshot,id);
+
+    std::vector<Tile> alphabeticalSnapshot;
+    alphabeticalSnapshot.reserve(WidgetLimit);
+    for(const Candidate* game:sortedGames) {
+        if(alphabeticalSnapshot.size()>=WidgetLimit)break;
+        alphabeticalSnapshot.push_back(
+            Tile{Kind::Game,game->title,game->data,0,0,1,1,game->color});
+    }
+
+    std::vector<Tile> recentSnapshot;
+    recentSnapshot.reserve(WidgetLimit);
+    for(const auto& entry:recentLaunches)
+        if(entry.kind==Kind::Game)appendById(recentSnapshot,entry.data);
+    for(const auto& id:favoriteTitleIds)appendById(recentSnapshot,id);
+    for(const Candidate* game:sortedGames) {
+        if(recentSnapshot.size()>=WidgetLimit)break;
+        appendById(recentSnapshot,game->data);
+    }
+
+    widgetFavoritesCache.swap(favoriteSnapshot);
+    widgetGameLibraryRecentCache.swap(recentSnapshot);
+    widgetGameLibraryAlphabeticalCache.swap(alphabeticalSnapshot);
+    widgetCollectionCatalogueRevision=catalogueRev;
+    widgetCollectionFavoritesRevision=favoritesRevision;
+    widgetCollectionRecentRevision=recentLaunchRevision;
+}
+
 std::vector<HistoryEntry> recentEntriesForModal() {
     if(!recentGamesOnly)return recentLaunches;
     std::vector<HistoryEntry> games;
@@ -3286,11 +3480,13 @@ std::vector<HistoryEntry> recentEntriesForModal() {
 void openRecentGames() {
     recentGamesOnly=true;
     recentIndex=0;
+    recentOffset=0;
     recentOpen=true;
 }
 void openRecentAll() {
     recentGamesOnly=false;
     recentIndex=0;
+    recentOffset=0;
     recentOpen=true;
 }
 bool backupBrokenLayout() {
@@ -3506,7 +3702,8 @@ bool writeActiveWorkspaceSnapshot(const LayoutSaveJob& job) {
     mkdir(CFG_DIR,0777);
     const auto status=desknx::workspace_storage::writeActiveWorkspaceBytes(
         desknx::workspace_storage::Paths{},job.activeWorkspaceState,
-        commitSdCardForPersistence,nullptr,
+        commitSdCardForGeneration,
+        const_cast<std::uint64_t*>(&job.storageGeneration),
         "active-workspace-temp","active-workspace-async-publish",false,true);
     return status==desknx::persist::WriteStatus::Success;
 }
@@ -3519,6 +3716,14 @@ int layoutSaveThreadMain(void* context) {
 
     if(!job) {
         std::snprintf(outcome.message,sizeof(outcome.message),"LAYOUT SAVE JOB MISSING");
+        layoutSaveOutcome=outcome;
+        SDL_AtomicSet(&layoutSaveDone,1);
+        return 0;
+    }
+
+    if(!storageGenerationIsCurrent(job->storageGeneration)) {
+        std::snprintf(outcome.message,sizeof(outcome.message),
+                      "SD CARD CHANGED; LAYOUT SAVE CANCELLED");
         layoutSaveOutcome=outcome;
         SDL_AtomicSet(&layoutSaveDone,1);
         return 0;
@@ -3575,7 +3780,8 @@ int layoutSaveThreadMain(void* context) {
         mkdir(CFG_DIR,0777);
         const auto writeResult=desknx::workspace_storage::writeSnapshotBytes(
             desknx::workspace_storage::Paths{},job->serializedLayout,
-            job->activeWorkspaceState,commitSdCardForPersistence,nullptr,
+            job->activeWorkspaceState,commitSdCardForGeneration,
+            &job->storageGeneration,
             "layout-async-temp","layout-async-publish");
         outcome.primaryWritten=writeResult.layoutPublished;
         outcome.markerWritten=writeResult.activeMarkerPublished;
@@ -3643,6 +3849,7 @@ bool startLayoutSaveSnapshot(bool markerOnly) {
     if(layoutSaveThread||activeLayoutSaveJob)return false;
 
     auto job=std::make_unique<LayoutSaveJob>();
+    if(!captureStorageGeneration(job->storageGeneration))return false;
     job->activeWorkspace=deskIndex;
     job->previousActiveMarker=persistedActiveWorkspaceMarker;
     job->previousMarkerKnown=activeWorkspaceMarkerKnown;
@@ -3874,7 +4081,7 @@ void defaultLayout() {
     desks[2].tiles={
         Tile{Kind::Clock,"Clock","",0,0,2,1,1},
         Tile{Kind::Battery,"Battery","",2,0,2,1,2},
-        Tile{Kind::Nextendo,"Nextendo","",4,0,2,1,0},
+        Tile{Kind::NetworkStatus,"Network status","",4,0,2,1,0},
         Tile{Kind::Recent,"Recent games","",0,1,2,1,6},
         Tile{Kind::Favorites,"Favorites","",2,1,2,1,8},
         Tile{Kind::GameLibrary,"Game library","",4,1,2,1,9},
@@ -3884,8 +4091,14 @@ void defaultLayout() {
     };
 }
 void refreshAtmosphereVersion() {
-    if(atmosphereVersionChecked)return;
+    if(atmosphereVersionAvailable)return;
+    const Uint32 now=SDL_GetTicks();
+    if(atmosphereVersionChecked&&
+       static_cast<Sint32>(now-nextAtmosphereVersionRetryTick)<0)return;
+    // Keep retries bounded and off the draw path. A transient SPL init failure
+    // (for example during wake) must not permanently hide the version.
     atmosphereVersionChecked=true;
+    nextAtmosphereVersionRetryTick=now+30000;
 
     const Result initRc=splInitialize();
     if(R_FAILED(initRc)) {
@@ -3924,23 +4137,106 @@ int storageStatsThreadMain(void*) {
     while(!SDL_AtomicGet(&storageStatsStop)) {
         const Uint64 now=SDL_GetTicks64();
         if(now>=nextUpdate) {
-            struct statvfs fs{};
-            uint64_t total=0,free=0;
-            const bool available=statvfs("sdmc:/",&fs)==0&&fs.f_frsize>0;
-            if(available) {
-                const uint64_t blockSize=static_cast<uint64_t>(fs.f_frsize);
-                total=static_cast<uint64_t>(fs.f_blocks)*blockSize;
-                free=static_cast<uint64_t>(fs.f_bavail)*blockSize;
+            bool mounted=false;
+            Uint64 mountBefore=0;
+            if(storageCommitMutex && SDL_LockMutex(storageCommitMutex)==0) {
+                mounted=sdMounted.load(std::memory_order_acquire) &&
+                    gStorageControlPlane.mounted();
+                mountBefore=gStorageControlPlane.mountGeneration();
+                SDL_UnlockMutex(storageCommitMutex);
             }
+
+            std::uint64_t total=0,free=0;
+            bool probeSucceeded=false;
+            unsigned failedProbes=0;
+            if(mounted) {
+                struct statvfs fs{};
+                if(statvfs("sdmc:/",&fs)==0) {
+                    const auto capacity=desknx::widgets::storage::calculateCapacity(
+                        static_cast<std::uint64_t>(fs.f_blocks),
+                        static_cast<std::uint64_t>(fs.f_bavail),
+                        static_cast<std::uint64_t>(fs.f_frsize));
+                    probeSucceeded=true;
+                    if(capacity.available) {
+                        total=capacity.totalBytes;
+                        free=capacity.freeBytes;
+                    }
+                } else {
+                    ++failedProbes;
+                    // Retry once after a short delay to filter a transient fsdev error.
+                    SDL_Delay(250);
+                    struct statvfs retryFs{};
+                    if(statvfs("sdmc:/",&retryFs)==0) {
+                        const auto capacity=desknx::widgets::storage::calculateCapacity(
+                            static_cast<std::uint64_t>(retryFs.f_blocks),
+                            static_cast<std::uint64_t>(retryFs.f_bavail),
+                            static_cast<std::uint64_t>(retryFs.f_frsize));
+                        probeSucceeded=true;
+                        if(capacity.available) {
+                            total=capacity.totalBytes;
+                            free=capacity.freeBytes;
+                        }
+                    } else {
+                        ++failedProbes;
+                    }
+                }
+            }
+
+            Uint64 mountGeneration=mountBefore;
+            bool stillMounted=false;
+            bool storageLost=false;
+            if(storageCommitMutex && SDL_LockMutex(storageCommitMutex)==0) {
+                const bool sameGeneration=
+                    mountBefore==gStorageControlPlane.mountGeneration();
+                if(mounted && sameGeneration && gStorageControlPlane.mounted()) {
+                    if(probeSucceeded) {
+                        (void)gStorageControlPlane.observeMountProbe(true);
+                    } else {
+                        for(unsigned i=0;i<failedProbes;++i) {
+                            if(gStorageControlPlane.observeMountProbe(false))
+                                storageLost=true;
+                        }
+                    }
+                }
+                mountGeneration=gStorageControlPlane.mountGeneration();
+                stillMounted=sdMounted.load(std::memory_order_acquire) &&
+                    gStorageControlPlane.mounted();
+                if(storageLost) {
+                    sdMounted.store(false,std::memory_order_release);
+                    stillMounted=false;
+                }
+                storageMountGenerationSnapshot.store(
+                    mountGeneration,std::memory_order_release);
+                SDL_UnlockMutex(storageCommitMutex);
+            }
+
+            if(storageLost) {
+                desknx::diag::Write("storage","sd_unavailable",
+                    "reason=two_consecutive_statvfs_failures generation=%llu recovery=restart_required",
+                    static_cast<unsigned long long>(mountGeneration));
+                // No auto-remount: not all SD-backed workers carry mount epochs yet.
+                desknx::diag::MarkStorageUnavailable();
+            }
+
+            const bool available=mounted && probeSucceeded && stillMounted &&
+                mountBefore==mountGeneration && total>0 && free<=total;
+            if(!available) {
+                total=0;
+                free=0;
+            }
+            const Uint64 sampledAt=SDL_GetTicks64();
             if(storageStatsMutex)SDL_LockMutex(storageStatsMutex);
             backgroundSdTotalBytes=total;
             backgroundSdFreeBytes=free;
-            backgroundStorageStatsAvailable=available&&total>0;
+            backgroundStorageStatsAvailable=available;
+            backgroundStorageUpdatedAt=sampledAt;
+            backgroundStorageMountGeneration=mountGeneration;
             if(storageStatsMutex)SDL_UnlockMutex(storageStatsMutex);
             desknx::diag::Write("storage","stats_refresh",
-                "available=%d total_bytes=%llu free_bytes=%llu",
+                "available=%d total_bytes=%llu free_bytes=%llu mount_generation=%llu",
                 available?1:0,static_cast<unsigned long long>(total),
-                static_cast<unsigned long long>(free));
+                static_cast<unsigned long long>(free),
+                static_cast<unsigned long long>(mountGeneration));
             nextUpdate=now+10000;
         }
         SDL_Delay(100);
@@ -3949,14 +4245,25 @@ int storageStatsThreadMain(void*) {
 }
 
 void refreshStorageStats() {
-    if(!hasWidgetKind(Kind::Storage))return;
-    // The render thread only copies a small snapshot. statvfs runs on its own
-    // worker and can no longer stall a workspace/library frame.
+    // The UI copies a bounded worker snapshot even when no storage tile is
+    // currently on the workspace (the diagnostics surface uses the same data).
+    Uint64 updatedAt=0,mountGeneration=0;
+    bool available=false;
     if(storageStatsMutex)SDL_LockMutex(storageStatsMutex);
     sdTotalBytes=backgroundSdTotalBytes;
     sdFreeBytes=backgroundSdFreeBytes;
-    storageStatsAvailable=backgroundStorageStatsAvailable;
+    available=backgroundStorageStatsAvailable;
+    updatedAt=backgroundStorageUpdatedAt;
+    mountGeneration=backgroundStorageMountGeneration;
     if(storageStatsMutex)SDL_UnlockMutex(storageStatsMutex);
+
+    const Uint64 now=SDL_GetTicks64();
+    const Uint64 currentMountGeneration=storageMountGenerationSnapshot.load(std::memory_order_acquire);
+    const bool sameMount=sdMounted.load(std::memory_order_acquire) &&
+        mountGeneration==currentMountGeneration;
+    storageStatsAvailable=available&&sameMount&&sdTotalBytes>0&&sdFreeBytes<=sdTotalBytes;
+    storageStatsFresh=storageStatsAvailable&&
+        desknx::widgets::storage::freshAt(updatedAt,now,30000);
 }
 
 void refreshDiagnosticsSnapshot(bool force=false) {
@@ -4081,20 +4388,21 @@ void drawSystemIcon(desknx::ui::IconId icon,int x,int y,int size,Color c) {
     drawSystemIcon(desknx::ui::iconIdFromLegacyIndex(legacyKind),x,y,size,c);
 }
 void drawSelectionFrame(int x,int y,int w,int h,Color accent) {
-    const bool fullMotion=motionEffects&&
-        gMotionController.mode()==desknx::ui::MotionMode::Full;
-    const float pulse=fullMotion
-        ?desknx::ui::motion::pingPongEase(SDL_GetTicks(),1000u)
-        :static_cast<float>(70.0f/95.0f);
+    // Static frame alpha. The old 1Hz ping-pong pulse modulated the frame and
+    // forced per-frame re-blending of overlapping text, which read as font
+    // flicker on the Switch compositor. Focus easing (gTileFocusProgress) is
+    // kept because it runs once per selection change and settles to a still
+    // value, so steady state has zero animated pixels.
     const float focus=std::max(0.0f,std::min(1.0f,gTileFocusProgress));
-    accent.a=static_cast<Uint8>(150.0f+pulse*95.0f*focus+0.5f);
+    accent.a=static_cast<Uint8>(200.0f+55.0f*focus+0.5f);
+    const int haloAlpha=static_cast<int>(accent.a/2);
     switch(selectionStyle) {
         case 1:
             rect(x,y,4,h,accent);
-            outline(x,y,w,h,Color{accent.r,accent.g,accent.b,static_cast<Uint8>(pulse/2)});
+            outline(x,y,w,h,Color{accent.r,accent.g,accent.b,static_cast<Uint8>(haloAlpha)});
             break;
         case 2:
-            outline(x-2,y-2,w+4,h+4,Color{accent.r,accent.g,accent.b,static_cast<Uint8>(pulse/2)});
+            outline(x-2,y-2,w+4,h+4,Color{accent.r,accent.g,accent.b,static_cast<Uint8>(haloAlpha)});
             outline(x,y,w,h,accent);
             break;
         case 3: {
@@ -4127,10 +4435,18 @@ void drawTileIcon(const Tile&t,int x,int y,int size,bool highPriority=false) {
             outline(x,y,size,size,Color{255,255,255,64});return;
         }
     }
-    roundRect(x,y,size,size,std::max(8,size/5),c);
-    roundRect(x+1,y+1,size-2,size-2,std::max(7,size/5-1),Color{255,255,255,18});
+    const auto tileStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Tile,false,false);
+    if(tileStyle.bevel) {
+        classicPanel(x,y,size,size,false,Color{192,192,192,255});
+    } else {
+        roundRect(x,y,size,size,std::max(8,size/5),c);
+        roundRect(x+1,y+1,size-2,size-2,std::max(7,size/5-1),Color{255,255,255,18});
+    }
+    const auto& textToken=gUiComponents.themeTokens().textPrimary;
+    const Color markColor{textToken.r,textToken.g,textToken.b,textToken.a};
     std::string mark=initials(t.title);int s=size>=70?3:2;int w=static_cast<int>(mark.size())*6*s-s;
-    text(mark,x+(size-w)/2,y+(size-7*s)/2,s,WHITE,x+size-2);
+    text(mark,x+(size-w)/2,y+(size-7*s)/2,s,markColor,x+size-2);
 }
 std::string utf8Prefix(const std::string& value,size_t maxChars) {
     size_t pos=0,count=0;
@@ -4230,47 +4546,50 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
     SDL_Texture* texture=gIconCache.get(
         tile,desknx::artwork::tileRenderPriority(selected));
     const auto mode=static_cast<desknx::artwork::FitMode>(workspace.artworkMode);
+    const auto tileStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Tile,false,false);
+    const int tileRadius=tileStyle.radius;
     const bool artworkDrawn=texture&&gTileRenderer.artworkImage(
         texture,viewport,mode,
-        SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},UiCornerRadius);
+        SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},tileRadius);
     if(!artworkDrawn) {
         roundRect(viewport.x,viewport.y,viewport.w,viewport.h,
-                  UiCornerRadius,fallback);
+                  tileRadius,fallback);
         const std::string mark=initials(tile.title);
         const int scale=std::max(2,std::min(5,bounds.h/24));
         const int width=static_cast<int>(mark.size())*6*scale-scale;
         text(mark,bounds.x+(bounds.w-width)/2,
-             bounds.y+(bounds.h-7*scale)/2,scale,WHITE,bounds.x+bounds.w-8);
+             bounds.y+(bounds.h-7*scale)/2,scale,Color{255,255,255,255},bounds.x+bounds.w-8);
     }
 
     const auto titleMetrics=desknx::ui::TileRenderer::labelLayout(
-        viewport.w,viewport.h,false,UiCornerRadius);
+        viewport.w,viewport.h,false,tileRadius);
     const auto& titleLines=cachedTileTitleLines(
         tile.title,static_cast<std::size_t>(titleMetrics.maxCharacters));
     const auto labelMetrics=desknx::ui::TileRenderer::labelLayout(
-        viewport.w,viewport.h,titleLines.size()>1,UiCornerRadius);
+        viewport.w,viewport.h,titleLines.size()>1,tileRadius);
     const int stripHeight=labelMetrics.stripHeight;
     const int overlay=desknx::ui::clampTileLabelOpacity(workspace.labelOpacity);
-    if(!gTileRenderer.labelScrim(viewport,titleLines.size()>1,overlay,UiCornerRadius)&&overlay>0)
+    if(!gTileRenderer.labelScrim(viewport,titleLines.size()>1,overlay,tileRadius)&&overlay>0)
         rect(viewport.x,viewport.y+viewport.h-stripHeight,viewport.w,stripHeight,
              Color{5,9,16,static_cast<Uint8>(overlay)});
     const int titleCenter=bounds.x+bounds.w/2;
     if(titleLines.size()==1) {
         textCentered(titleLines[0],titleCenter,
             bounds.y+bounds.h-stripHeight+labelMetrics.firstLineOffset,
-            2,WHITE,bounds.x+10,bounds.x+bounds.w-10);
+            2,Color{255,255,255,255},bounds.x+10,bounds.x+bounds.w-10);
     } else {
         textCentered(titleLines[0],titleCenter,
             bounds.y+bounds.h-stripHeight+labelMetrics.firstLineOffset,
-            2,WHITE,bounds.x+10,bounds.x+bounds.w-10);
+            2,Color{255,255,255,255},bounds.x+10,bounds.x+bounds.w-10);
         textCentered(titleLines[1],titleCenter,
             bounds.y+bounds.h-stripHeight+labelMetrics.secondLineOffset,
-            2,WHITE,bounds.x+10,bounds.x+bounds.w-10);
+            2,Color{255,255,255,255},bounds.x+10,bounds.x+bounds.w-10);
     }
 
     // A private mask texture preserves rounded corners for both cover and
     // contain images without changing the artwork's source crop.
-    (void)gTileRenderer.maskRoundedCorners(viewport,UiCornerRadius,
+    (void)gTileRenderer.maskRoundedCorners(viewport,tileRadius,
         SDL_Color{cornerFill.r,cornerFill.g,cornerFill.b,cornerFill.a});
 
     if(isBackendSuspendedTile(tile)) {
@@ -4282,19 +4601,6 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
         text(languageRussian?"ВОЗВРАТ":"RESUME",badgeX+8,viewport.y+16,1,
              Color{255,220,158,255},badgeX+badgeW-5);
     }
-    if(tile.kind==Kind::Game) {
-        const unsigned online=nextendoPlayersForTitle(tile.data);
-        if(online>0) {
-            const std::string count=std::to_string(online);
-            const int badgeWidth=38+static_cast<int>(count.size())*8;
-            (void)gTileRenderer.badgeSurface(
-                SDL_Rect{viewport.x+8,viewport.y+8,badgeWidth,25},
-                SDL_Color{5,18,15,224},SDL_Color{0,0,0,0},13);
-            roundRect(viewport.x+15,viewport.y+16,9,9,5,GREEN);
-            text(count,viewport.x+29,viewport.y+15,1,WHITE,
-                 viewport.x+badgeWidth-5);
-        }
-    }
 }
 void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
     SDL_Rect r=tileRect(t);
@@ -4304,30 +4610,34 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
     const bool artworkTile=t.kind==Kind::Game||t.kind==Kind::Nro;
     const Color fill=artworkTile&&selected
         ?Color{29,48,73,255}:Color{22,29,42,255};
-    const Color widgetFill=themeIndex==1&&t.kind!=Kind::Game&&t.kind!=Kind::Nro
-        ?Color{13,29,41,236}:fill;
+    const auto tileStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Tile,selected,selected);
+    const auto widgetStyle=gUiComponents.componentStyle(
+        desknx::ui::ThemeComponentRole::Widget,selected,selected);
+    const auto widgetChrome=gUiComponents.chromeStyle(
+        desknx::ui::ThemeChromeRole::WidgetSurface,0,selected);
+    const Color widgetFill=artworkTile?fill:Color{widgetChrome.fill.r,
+        widgetChrome.fill.g,widgetChrome.fill.b,widgetChrome.fill.a};
     const Color widgetEdge=selected?Color{92,164,255,210}:Color{255,255,255,18};
     if(artworkTile) {
+        const int tileRadius=tileStyle.radius;
         (void)gTileRenderer.artworkFrame(r,
             SDL_Color{widgetFill.r,widgetFill.g,widgetFill.b,widgetFill.a},
             SDL_Color{widgetEdge.r,widgetEdge.g,widgetEdge.b,widgetEdge.a},
             SDL_Color{accent.r,accent.g,accent.b,accent.a},
-            selected,surfaceOpacity,UiCornerRadius);
-    } else if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        const int opacity=std::max(0,std::min(255,surfaceOpacity));
-        Color flatFill=widgetFill,flatEdge=widgetEdge;
-        flatFill.a=static_cast<Uint8>((static_cast<unsigned>(flatFill.a)*opacity)/255u);
-        flatEdge.a=static_cast<Uint8>((static_cast<unsigned>(flatEdge.a)*opacity)/255u);
-        rect(r.x,r.y,r.w,r.h,flatFill);
-        outline(r.x,r.y,r.w,r.h,flatEdge);
-        rect(r.x,r.y,3,r.h,selected?BLUE:accent);
-    } else if(!gUiComponents.widgetSurface(r,
-        SDL_Color{themeSurfaceTint(widgetFill).r,themeSurfaceTint(widgetFill).g,
-                  themeSurfaceTint(widgetFill).b,themeSurfaceTint(widgetFill).a},
-        SDL_Color{themeEdgeTint(widgetEdge).r,themeEdgeTint(widgetEdge).g,
-                  themeEdgeTint(widgetEdge).b,themeEdgeTint(widgetEdge).a},
-        SDL_Color{accent.r,accent.g,accent.b,accent.a},selected,surfaceOpacity)) {
-        softCard(r.x,r.y,r.w,r.h,widgetFill,widgetEdge);
+            tileStyle.focusGlow,surfaceOpacity,tileRadius);
+    } else {
+        const Color tintedWidgetFill=themeSurfaceTint(widgetFill);
+        const Color tintedWidgetEdge=themeEdgeTint(widgetEdge);
+        if(!gUiComponents.widgetSurface(r,
+            SDL_Color{tintedWidgetFill.r,tintedWidgetFill.g,
+                      tintedWidgetFill.b,tintedWidgetFill.a},
+            SDL_Color{tintedWidgetEdge.r,tintedWidgetEdge.g,
+                      tintedWidgetEdge.b,tintedWidgetEdge.a},
+            SDL_Color{accent.r,accent.g,accent.b,accent.a},
+            widgetStyle.focusGlow,surfaceOpacity)) {
+            softCard(r.x,r.y,r.w,r.h,widgetFill,widgetEdge);
+        }
     }
 
     if(artworkTile) {
@@ -4528,9 +4838,11 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             else std::snprintf(cpuText,sizeof(cpuText),"N/A");
             if(systemGpuClockAvailable)std::snprintf(gpuText,sizeof(gpuText),"%u MHz",systemGpuClockHz/1000000u);
             else std::snprintf(gpuText,sizeof(gpuText),"N/A");
-            char batteryText[24]{};
-            if(battery>=0)std::snprintf(batteryText,sizeof(batteryText),"%d%%",battery);
-            else std::snprintf(batteryText,sizeof(batteryText),"N/A");
+            char atmosphereText[32]{};
+            if(atmosphereVersionAvailable)
+                std::snprintf(atmosphereText,sizeof(atmosphereText),"%s",
+                    atmosphereVersion.c_str());
+            else std::snprintf(atmosphereText,sizeof(atmosphereText),"N/A");
             const std::string systemHeading=config.style==1?"THERMAL MONITOR":
                 (config.style==2?"CLOCK MONITOR":"SYSTEM MONITOR");
             widgetHeader(desknx::ui::IconId::Monitor,systemHeading,r.y+9);
@@ -4538,7 +4850,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 if(config.style==2&&dataB)
                     text(cpuText,left,r.y+38,2,WHITE,right);
                 else text(dataA?socText:"HOS "+std::string(firmwareText),left,r.y+38,2,WHITE,right);
-                if(dataB)label("GPU "+std::string(gpuText),r.y+78);
+                if(dataB)label(atmosphereVersionAvailable
+                    ?"AMS "+std::string(atmosphereText)
+                    :"GPU "+std::string(gpuText),r.y+78);
                 else if(dataA)label("PCB "+std::string(pcbText),r.y+78);
             } else if(wide) {
                 if(config.style==2) {
@@ -4556,11 +4870,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     }
                 }
                 if(!dataA&&!dataB)text("HOS "+std::string(firmwareText),left,r.y+43,2,WHITE,right);
+                if(banner3)label("HOS "+std::string(firmwareText)+"  /  AMS "+
+                    std::string(atmosphereText),r.y+r.h-18);
             } else if(standard||dashboard||portrait) {
-                // Larger shapes become a true monitor dashboard: standard
-                // shows four core readings, dashboard/portrait expose five.
-                const char* names[]={"SOC TEMP","PCB TEMP","CPU CLOCK","GPU CLOCK","HOS VERSION","BATTERY"};
-                const char* values[]={socText,pcbText,cpuText,gpuText,firmwareText,batteryText};
+                // The larger dashboard carries both OS layers. Battery is
+                // already a dedicated widget, so its slot is used for AMS.
+                const char* names[]={"SOC TEMP","PCB TEMP","CPU CLOCK","GPU CLOCK","HOS VERSION","ATMOSPHERE"};
+                const char* values[]={socText,pcbText,cpuText,gpuText,firmwareText,atmosphereText};
                 const int count=standard?4:6;
                 const int columns=metrics.gridColumns;
                 const int rows=(count+columns-1)/columns;
@@ -4574,7 +4890,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
                     text(names[i],x+7,y+7,1,MUTED,x+cellW-5);
                     text(values[i],x+7,y+cellH/2-1,1,
-                         i<2?WHITE:BLUE,x+cellW-5);
+                         i<2?Color{255,255,255,255}:BLUE,x+cellW-5);
                 }
             } else {
                 if(config.style==2) {
@@ -4656,7 +4972,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         } else if(t.kind==Kind::Storage) {
             const uint64_t used=sdTotalBytes>sdFreeBytes?sdTotalBytes-sdFreeBytes:0;
             const int percentUsed=storageStatsAvailable
-                ?static_cast<int>(std::min<uint64_t>(100,(used*100)/std::max<uint64_t>(1,sdTotalBytes)))
+                ?desknx::widgets::storage::percentUsed(sdTotalBytes,sdFreeBytes)
                 :-1;
             const int percent=dataA&&percentUsed>=0?100-percentUsed:percentUsed;
             char usedText[48]{},totalText[48]{};
@@ -4667,7 +4983,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const std::string mainValue=!storageStatsAvailable?"N/A":
                 (config.style==2?freeSpaceText()+" / "+std::string(totalText):
                  (dataA?freeSpaceText()+" FREE":std::string(usedText)));
-            widgetHeader(desknx::ui::IconId::Storage,"SD STORAGE",r.y+9);
+            widgetHeader(desknx::ui::IconId::Storage,
+                storageStatsAvailable&&!storageStatsFresh
+                    ?"SD STORAGE / STALE":"SD STORAGE",r.y+9);
             if(config.style==1&&storageStatsAvailable&&!compact) {
                 text(std::to_string(percent)+"%",left,r.y+34,4,WHITE,right);
                 if(dataA)text(freeSpaceText()+" FREE",left,r.y+(wide?78:92),1,MUTED,right);
@@ -4714,6 +5032,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     }
                 } else text("SD CARD UNAVAILABLE",left,r.y+90,2,RED,right);
             }
+            if(storageStatsAvailable&&!storageStatsFresh)
+                label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"DATA MAY BE OUT OF DATE",
+                      r.y+r.h-18);
         } else if(t.kind==Kind::Calendar) {
             std::time_t now=std::time(nullptr);
             std::tm current{};
@@ -4797,14 +5118,16 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                         roundRect(dx,safeY-2,std::max(14,cellW-3),18,5,
                                   Color{42,91,145,255});
                     text(std::to_string(day),dx+3,safeY+2,1,
-                         day==current.tm_mday?WHITE:MUTED,right);
+                         day==current.tm_mday?Color{255,255,255,255}:MUTED,right);
                 }
                 text(languageRussian?"ТЕКУЩАЯ ДАТА":"CURRENT DATE",
                      left,metrics.clampY(bottom-12,8),1,accent,right);
             }
         } else if(t.kind==Kind::Favorites || t.kind==Kind::GameLibrary) {
-            const std::vector<Tile> games=t.kind==Kind::Favorites?
-                favoriteTiles():gameLibraryTiles(static_cast<std::size_t>(config.itemCount),dataA);
+            const std::vector<Tile>& games=t.kind==Kind::Favorites
+                ?widgetFavoritesCache
+                :(dataA?widgetGameLibraryRecentCache:
+                        widgetGameLibraryAlphabeticalCache);
             const bool favoritesWidget=t.kind==Kind::Favorites;
             widgetHeader(favoritesWidget?desknx::ui::IconId::Heart:desknx::ui::IconId::Library,
                 favoritesWidget?"FAVORITES":"GAME LIBRARY",r.y+9);
@@ -4859,49 +5182,303 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             if(!wide&&favoritesWidget&&dataB)
                 label(std::to_string(favoriteTitleIds.size())+
                     (languageRussian?" СОХРАНЕНО":" SAVED"),r.y+r.h-18);
-        } else if(t.kind==Kind::Nextendo) {
-            const auto popular=nextendoPopularSnapshot();
-            label("NEXTENDO  /  ONLINE",metrics.headerY);
-            if(!popular.available) {
-                textCentered(languageRussian?"ПОЛУЧЕНИЕ ДАННЫХ...":"LOADING LIVE DATA...",
-                             center,metrics.clampY(bodyTop+8,8),1,MUTED,left,right);
-            } else if(popular.count==0) {
-                textCentered(languageRussian?"СЕЙЧАС НЕТ ИГР":"NO SUPPORTED GAMES ONLINE",
-                             center,metrics.clampY(bodyTop+8,8),1,MUTED,left,right);
-            } else if(compact) {
-                const auto& game=popular.games[0];
-                text(game.title?game.title:(languageRussian?"ИГРА":"UNKNOWN GAME"),
-                     left,bodyTop+5,1,WHITE,right-42);
-                text(std::to_string(game.players),right-38,bodyTop+5,1,GREEN,right);
-                label(languageRussian?"ИГРОКОВ ОНЛАЙН":"PLAYERS ONLINE",r.y+r.h-18);
+        } else if(t.kind==Kind::ControllerStatus) {
+            // The controller list is copied from the shared HID telemetry
+            // worker. This branch performs no HID service calls.
+            auto controllerData=controllerStatusSnapshot;
+            if(!gSystemTelemetryReady) {
+                controllerData.loaded=true;
+                controllerData.providerAvailable=false;
+            }
+            const auto view=desknx::widgets::controllers::evaluate(
+                controllerData,SDL_GetTicks64());
+            widgetHeader(desknx::ui::IconId::Gamepad,
+                languageRussian?"КОНТРОЛЛЕРЫ":"CONTROLLERS",r.y+9);
+            const char* statusLabel="UNKNOWN";
+            Color statusColor=MUTED;
+            switch(view.state) {
+                case desknx::widgets::controllers::State::Loading:
+                    statusLabel=languageRussian?"ЗАГРУЗКА":"LOADING";
+                    break;
+                case desknx::widgets::controllers::State::Unavailable:
+                    statusLabel="N/A";
+                    break;
+                case desknx::widgets::controllers::State::Unknown:
+                    statusLabel=languageRussian?"НЕИЗВЕСТНО":"UNKNOWN";
+                    break;
+                case desknx::widgets::controllers::State::Stale:
+                    statusLabel=languageRussian?"УСТАРЕЛО":"STALE";
+                    break;
+                case desknx::widgets::controllers::State::Handheld:
+                    statusLabel=languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD";
+                    statusColor=GREEN;
+                    break;
+                case desknx::widgets::controllers::State::Empty:
+                    statusLabel=languageRussian?"НЕТ КОНТРОЛЛЕРОВ":"NO CONTROLLERS";
+                    break;
+                case desknx::widgets::controllers::State::Ready:
+                    statusLabel=languageRussian?"ПОДКЛЮЧЕНО":"CONNECTED";
+                    statusColor=GREEN;
+                    break;
+            }
+            const auto visibleCount=static_cast<int>(std::min<std::size_t>(
+                view.count,controllerData.entries.size()));
+            auto controllerDescription=[&](int index) {
+                const auto& item=controllerData.entries[
+                    static_cast<std::size_t>(index)];
+                const std::string player=std::to_string(item.player);
+                std::string name=desknx::widgets::controllers::typeName(
+                    item.type,languageRussian);
+                if(item.player!=0&&(dataA||config.style==1||config.style==2))
+                    name="P"+player+"  "+name;
+
+                auto chargePart=[](bool available,std::uint8_t level,bool charging,
+                                   const char* side) {
+                    if(!available)return std::string(side)+" N/A";
+                    return std::string(side)+" "+std::to_string(level)+"/4"+
+                        (charging?"+":"");
+                };
+                if(item.type==desknx::widgets::controllers::Type::JoyConPair||
+                   item.type==desknx::widgets::controllers::Type::Handheld) {
+                    if(item.leftBatteryAvailable||item.rightBatteryAvailable) {
+                        name+="  "+chargePart(item.leftBatteryAvailable,
+                            item.leftBatteryLevel,item.leftCharging,"L");
+                        name+="  "+chargePart(item.rightBatteryAvailable,
+                            item.rightBatteryLevel,item.rightCharging,"R");
+                    } else if(config.style==2) {
+                        name+="  BAT N/A";
+                    }
+                } else if(desknx::widgets::controllers::hasBattery(item.type)) {
+                    name+=item.batteryAvailable
+                        ?"  BAT "+std::to_string(item.batteryLevel)+"/4"+
+                            (item.charging?"+":"")
+                        :"  BAT N/A";
+                }
+                return name;
+            };
+            const bool handheldOnly=view.count==1&&
+                controllerData.entries[0].player==0&&
+                controllerData.entries[0].type==
+                    desknx::widgets::controllers::Type::Handheld;
+            const std::string countText=handheldOnly
+                ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
+                :std::to_string(view.count)+
+                    (languageRussian?" ПОДКЛ.":" CONNECTED");
+            const bool handheldKnown=
+                view.state==desknx::widgets::controllers::State::Ready||
+                view.state==desknx::widgets::controllers::State::Handheld||
+                view.state==desknx::widgets::controllers::State::Empty;
+            const std::string handheldText=!handheldKnown
+                ?"N/A"
+                :(view.handheldControls
+                    ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
+                    :(languageRussian?"НЕ АКТИВЕН":"NOT ACTIVE"));
+            if(compact) {
+                textCentered(view.state==desknx::widgets::controllers::State::Ready
+                    ?(handheldOnly?(languageRussian?"HANDHELD":"HANDHELD"):
+                        std::to_string(view.count)):statusLabel,center,
+                    metrics.clampY(bodyTop+8,18),2,statusColor,left,right);
+                label(handheldOnly
+                    ?(languageRussian?"ВСТРОЕННЫЕ JOY-CON":"BUILT-IN JOY-CONS")
+                    :(view.state==desknx::widgets::controllers::State::Ready
+                        ?(languageRussian?"КОНТРОЛЛЕРОВ":"CONTROLLERS"):handheldText),
+                    r.y+r.h-18);
+            } else if(wide) {
+                const std::string primary=view.state==desknx::widgets::controllers::State::Ready
+                    ?countText:statusLabel;
+                text(primary,left,r.y+35,2,statusColor,right);
+                std::string details;
+                const int detailCount=std::min(visibleCount,
+                    metrics.visibleItems(config.itemCount));
+                for(int i=0;i<detailCount;++i) {
+                    if(!details.empty())details+="  /  ";
+                    details+=controllerDescription(i);
+                }
+                if(details.empty())details=handheldText;
+                text(details,left,r.y+72,1,MUTED,right);
+                if(banner3&&view.state==desknx::widgets::controllers::State::Stale)
+                    label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
             } else {
-                const int count=std::min<int>(
-                    metrics.visibleItems(static_cast<int>(popular.count)),
-                    static_cast<int>(popular.count));
+                struct ControllerCell {
+                    std::string name;
+                    std::string value;
+                    Color color;
+                };
+                ControllerCell cells[6]{};
+                int count=0;
+                if(dataB) {
+                    cells[count++]={languageRussian?"РЕЖИМ":"MODE",handheldText,
+                        view.handheldControls?BLUE:MUTED};
+                }
+                const int maxCells=std::max(1,std::min(6,
+                    metrics.visibleItems(config.itemCount)));
+                for(int i=0;i<visibleCount&&count<maxCells;++i) {
+                    const auto& item=controllerData.entries[
+                        static_cast<std::size_t>(i)];
+                    cells[count++]={item.player==0
+                        ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
+                        :(languageRussian?"ИГРОК":"PLAYER"),
+                        controllerDescription(i),GREEN};
+                }
+                if(count==0) {
+                    cells[count++]={languageRussian?"СОСТОЯНИЕ":"STATUS",
+                        statusLabel,statusColor};
+
+                }
                 const int columns=metrics.gridColumns;
                 const int rows=(count+columns-1)/columns;
                 const int gap=6;
                 const int cellW=std::max(1,(right-left-gap*(columns-1))/columns);
-                const int cellH=std::max(30,(bottom-bodyTop-gap*(rows-1))/rows);
+                const int cellH=std::max(32,(bottom-bodyTop-gap*(rows-1))/rows);
                 for(int i=0;i<count;++i) {
                     const int col=i%columns,row=i/columns;
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
-                    const auto& game=popular.games[static_cast<std::size_t>(i)];
                     roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
-                    text(std::to_string(i+1)+".",x+6,y+5,1,BLUE,x+cellW-5);
-                    text(game.title?game.title:"Unknown game",x+22,y+5,1,WHITE,x+cellW-5);
-                    text(std::to_string(game.players)+
-                         (languageRussian?" ИГР.":" PLAYERS"),
-                         x+6,y+cellH/2+1,1,GREEN,x+cellW-5);
+                    text(cells[i].name,x+7,y+6,1,MUTED,x+cellW-5);
+                    text(cells[i].value,x+7,y+cellH/2-1,1,cells[i].color,x+cellW-5);
                 }
-                if(!banner)
-                    label(languageRussian?"САМЫЕ ПОПУЛЯРНЫЕ ИГРЫ":"MOST PLAYED RIGHT NOW",
-                          r.y+r.h-18);
+                if(view.state==desknx::widgets::controllers::State::Stale)
+                    label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
             }
-        } else if(t.kind==Kind::QuickSettings) {
-            if(!quickSettingsSnapshotLoaded&&!quickSettingsSnapshotLoading)
-                refreshQuickSettingsSnapshot(true);
+        } else if(t.kind==Kind::NetworkStatus) {
+            // A NetworkStatus tile is a read-only projection of the shared
+            // SystemTelemetry snapshot. No NIFM/SetSys calls happen here.
+            desknx::widgets::network::Snapshot source{};
+            source.loaded=quickSettingsSnapshotLoaded;
+            source.providerAvailable=gSystemTelemetryReady;
+            source.internetAvailable=quickInternetAvailable;
+            source.internetConnected=quickInternetConnected;
+            source.connectionState=quickInternetConnectionState;
+            source.airplaneAvailable=quickAirplaneAvailable;
+            source.airplaneMode=quickAirplaneMode;
+            source.wifiAvailable=quickWifiAvailable;
+            source.wifiEnabled=quickWifiEnabled;
+            source.linkType=quickConnectionType==NifmInternetConnectionType_Ethernet
+                ?desknx::widgets::network::LinkType::Ethernet
+                :(quickConnectionType==NifmInternetConnectionType_WiFi
+                    ?desknx::widgets::network::LinkType::WiFi
+                    :desknx::widgets::network::LinkType::Unknown);
+            source.wifiStrength=static_cast<std::uint8_t>(
+                std::min<unsigned>(quickWifiStrength,3u));
+            source.updatedAtMs=quickSettingsDataUpdatedAt;
+            const Uint64 networkNow=SDL_GetTicks64();
+            const auto view=desknx::widgets::network::evaluate(source,networkNow);
+
+            std::string statusLong,statusShort;
+            Color statusColor=MUTED;
+            switch(view.state) {
+                case desknx::widgets::network::State::Loading:
+                    statusLong=languageRussian?"ПОЛУЧЕНИЕ ДАННЫХ":"CHECKING NETWORK";
+                    statusShort=languageRussian?"ЗАГРУЗКА":"LOADING";
+                    break;
+                case desknx::widgets::network::State::Unavailable:
+                    statusLong=languageRussian?"СИСТЕМНАЯ СЛУЖБА НЕДОСТУПНА":
+                        "TELEMETRY SERVICE UNAVAILABLE";
+                    statusShort="N/A";
+                    break;
+                case desknx::widgets::network::State::Unknown:
+                    statusLong=languageRussian?"СТАТУС НЕИЗВЕСТЕН":"NETWORK STATUS UNKNOWN";
+                    statusShort="UNKNOWN";
+                    break;
+                case desknx::widgets::network::State::Stale:
+                    statusLong=languageRussian?"ДАННЫЕ УСТАРЕЛИ":"NETWORK DATA STALE";
+                    statusShort="STALE";
+                    break;
+                case desknx::widgets::network::State::AirplaneMode:
+                    statusLong=languageRussian?"АВИАРЕЖИМ ВКЛЮЧЁН":"AIRPLANE MODE";
+                    statusShort="AIRPLANE";
+                    statusColor=BLUE;
+                    break;
+                case desknx::widgets::network::State::Checking:
+                    statusLong=languageRussian?"ПРОВЕРКА СОЕДИНЕНИЯ":"CHECKING CONNECTION";
+                    statusShort="CHECKING";
+                    statusColor=Color{255,190,90,255};
+                    break;
+                case desknx::widgets::network::State::Connected:
+                    statusLong=languageRussian?"ИНТЕРНЕТ ПОДКЛЮЧЁН":"INTERNET CONNECTED";
+                    statusShort="ONLINE";
+                    statusColor=GREEN;
+                    break;
+                case desknx::widgets::network::State::NoInternet:
+                    statusLong=languageRussian?"НЕТ ДОСТУПА К ИНТЕРНЕТУ":"NO INTERNET ACCESS";
+                    statusShort="OFFLINE";
+                    statusColor=RED;
+                    break;
+            }
+            const std::string linkValue=!view.linkTypeAvailable
+                ?"UNKNOWN"
+                :(view.linkType==desknx::widgets::network::LinkType::Ethernet
+                    ?"ETHERNET"
+                    :(view.linkType==desknx::widgets::network::LinkType::WiFi
+                        ?"WI-FI":"UNKNOWN"));
+            const std::string wifiValue=!view.wifiAvailable
+                ?"N/A":(view.wifiEnabled?"ON":"OFF");
+            const std::string signalValue=!view.signalAvailable
+                ?"N/A":std::to_string(view.wifiStrength)+"/3";
+            const std::string airplaneValue=!view.airplaneAvailable
+                ?"N/A":(view.airplaneMode?"ON":"OFF");
+            const std::string ageValue=source.updatedAtMs!=0&&networkNow>=source.updatedAtMs
+                ?std::to_string((networkNow-source.updatedAtMs)/1000u)+"s"
+                :"N/A";
+            widgetHeader(desknx::ui::IconId::Network,
+                languageRussian?"СЕТЬ":"NETWORK STATUS",r.y+9);
+            if(compact) {
+                textCentered(statusShort,center,metrics.clampY(bodyTop+8,18),
+                    2,statusColor,left,right);
+                std::string detail=dataB?linkValue:
+                    (dataA?signalValue:"NETWORK");
+                if(dataA&&view.signalAvailable&&dataB)
+                    detail+="  /  "+signalValue;
+                label(detail,r.y+r.h-18);
+            } else if(wide) {
+                text(statusLong,left,r.y+35,2,statusColor,right);
+                std::string detail=linkValue;
+                if(dataA)detail+="  /  "+signalValue;
+                if(banner3&&dataB)
+                    detail+=std::string("  /  ")+(view.airplaneAvailable
+                        ?(view.airplaneMode?"AIRPLANE ON":"AIRPLANE OFF")
+                        :"AIRPLANE N/A");
+                text(detail,left,r.y+72,1,MUTED,right);
+                if(!banner3&&view.state==desknx::widgets::network::State::Stale)
+                    label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
+            } else {
+                struct NetworkCell {
+                    const char* name;
+                    std::string value;
+                    Color color;
+                };
+                const NetworkCell cells[]={
+                    {languageRussian?"ИНТЕРНЕТ":"INTERNET",statusShort,statusColor},
+                    {languageRussian?"ТИП СЕТИ":"LINK TYPE",linkValue,MUTED},
+                    {"WI-FI",wifiValue,view.wifiAvailable
+                        ?(view.wifiEnabled?GREEN:Color{185,157,122,255}):MUTED},
+                    {languageRussian?"СИГНАЛ":"SIGNAL",dataA?signalValue:"HIDDEN",
+                        view.signalAvailable?BLUE:MUTED},
+                    {languageRussian?"АВИАРЕЖИМ":"AIRPLANE",dataB?airplaneValue:"HIDDEN",
+                        view.airplaneAvailable
+                            ?(view.airplaneMode?BLUE:GREEN):MUTED},
+                    {languageRussian?"ОБНОВЛЕНО":"UPDATED",ageValue,MUTED}
+                };
+                const int count=metrics.visibleItems(config.itemCount);
+                const int columns=metrics.gridColumns;
+                const int rows=(count+columns-1)/columns;
+                const int gap=6;
+                const int cellW=std::max(1,(right-left-gap*(columns-1))/columns);
+                const int cellH=std::max(32,(bottom-bodyTop-gap*(rows-1))/rows);
+                for(int i=0;i<count;++i) {
+                    const int col=i%columns,row=i/columns;
+                    const int x=left+col*(cellW+gap);
+                    const int y=bodyTop+row*(cellH+gap);
+                    const auto& cell=cells[i];
+                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                    text(cell.name,x+7,y+6,1,MUTED,x+cellW-5);
+                    text(cell.value,x+7,y+cellH/2-1,1,cell.color,x+cellW-5);
+                }
+            }
+} else if(t.kind==Kind::QuickSettings) {
+            // Data is requested by the frame-level demand/pump path, never by
+            // an individual widget draw branch.
             label(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",metrics.headerY);
             const std::string brightnessValue=!quickSettingsSnapshotLoaded
                 ?(languageRussian?"ЗАГРУЗКА...":"LOADING...")
@@ -4909,10 +5486,18 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     ?std::to_string(static_cast<int>(std::lround(
                         std::max(0.0f,std::min(1.0f,quickBrightness))*100.0f)))+"%"
                     :"N/A");
-            const std::string networkValue=quickInternetConnected?(languageRussian?"ОНЛАЙН":"ONLINE"):
-                (quickAirplaneMode?(languageRussian?"АВИАРЕЖИМ":"AIRPLANE"):
-                    (quickWifiEnabled?(languageRussian?"ПОДКЛЮЧЕНИЕ":"CONNECTING"):
-                        (languageRussian?"ОФЛАЙН":"OFFLINE")));
+            const std::string networkValue=
+                quickInternetConnectionState==desknx::widgets::network::ConnectionState::Connected
+                    ?(languageRussian?"ОНЛАЙН":"ONLINE")
+                :quickInternetConnectionState==desknx::widgets::network::ConnectionState::Checking
+                    ?(languageRussian?"ПРОВЕРКА":"CHECKING")
+                :quickInternetConnectionState==desknx::widgets::network::ConnectionState::Disconnected
+                    ?(languageRussian?"НЕТ ИНТЕРНЕТА":"NO INTERNET")
+                :quickAirplaneMode
+                    ?(languageRussian?"АВИАРЕЖИМ":"AIRPLANE")
+                :quickWifiAvailable&&!quickWifiEnabled
+                    ?(languageRussian?"WI-FI ВЫКЛЮЧЕН":"WI-FI DISABLED")
+                    :(languageRussian?"СТАТУС НЕИЗВЕСТЕН":"STATUS UNKNOWN");
             struct QuickCell {
                 std::string name;
                 std::string value;
@@ -4994,6 +5579,64 @@ bool currentWorkspaceIsEmpty() {
         desks[static_cast<size_t>(deskIndex)].tiles.empty();
 }
 
+void cancelStaleModalTouchCaptures() {
+    using desknx::ui::SurfaceId;
+    using desknx::input::shouldCancelTouchCapture;
+
+    // Library and Settings captures may survive a surface transition if the
+    // initiating pointer never sends FINGERUP (for example after an applet or
+    // asynchronous surface change). Cancel them as soon as they lose ownership.
+    if(shouldCancelTouchCapture(catalogueTouchActive,
+                               gSurfaceManager.isTop(SurfaceId::Library))) {
+        catalogueTouchActive=false;
+        catalogueTouchMoved=false;
+        catalogueTouchFingerId=0;
+        catalogueTouchStartY=0;
+        catalogueTouchRow=0;
+        lastCatalogueTap=-1;
+    }
+    if(shouldCancelTouchCapture(settingsTouchTracking,
+                               gSurfaceManager.isTop(SurfaceId::LauncherSettings))) {
+        settingsTouchTracking=false;
+        settingsTouchMoved=false;
+        settingsTouchFingerId=0;
+        settingsTouchStartX=settingsTouchStartY=settingsTouchStartLocal=0;
+        settingsTouchSetting=-1;
+        settingsTouchMode=SettingsTouchMode::None;
+    }
+
+    // Modal lists share one capture variable, so resolve its actual owner from
+    // the mode instead of assuming that any visible parent may retain the
+    // pointer. This also handles a child modal appearing above a list.
+    SurfaceId modalOwner=SurfaceId::EmptyDesktop;
+    switch(modalListTouchMode) {
+        case ModalListTouchMode::Recent: modalOwner=SurfaceId::RecentGames;break;
+        case ModalListTouchMode::Favorites:
+        case ModalListTouchMode::RemoveFavorite: modalOwner=SurfaceId::Favorites;break;
+        case ModalListTouchMode::WorkspacePicker: modalOwner=SurfaceId::WorkspacePicker;break;
+        case ModalListTouchMode::MediaPicker: modalOwner=SurfaceId::MediaPicker;break;
+        case ModalListTouchMode::None: break;
+    }
+    if(modalListTouchTracking&&
+       (modalOwner==SurfaceId::EmptyDesktop||!gSurfaceManager.isTop(modalOwner))) {
+        modalListTouchTracking=false;
+        modalListTouchMoved=false;
+        modalListTouchFingerId=0;
+        modalListTouchStartX=modalListTouchStartY=modalListTouchStartIndex=0;
+        modalListTouchMode=ModalListTouchMode::None;
+    }
+
+    // Do not keep an artwork-picker pointer capture after its modal loses
+    // input ownership because of an async completion or parent transition.
+    if(shouldCancelTouchCapture(steamGridDbTouchTracking,
+                               gSurfaceManager.isTop(SurfaceId::SteamGridDb))) {
+        steamGridDbTouchTracking=false;
+        steamGridDbTouchDragged=false;
+        steamGridDbTouchFingerId=0;
+        steamGridDbTouchStartX=steamGridDbTouchStartY=0;
+    }
+}
+
 void refreshSurfaceManager() {
     using desknx::ui::SurfaceId;
     gSurfaceManager.beginFrame();
@@ -5005,12 +5648,13 @@ void refreshSurfaceManager() {
     if(listOpen)(void)gSurfaceManager.push(SurfaceId::Library,true,true,174);
     if(workspaceMenu)(void)gSurfaceManager.push(SurfaceId::WorkspaceMenu,true,true,174);
     if(workspaceSettingsMenu)(void)gSurfaceManager.push(SurfaceId::WorkspaceSettings,true,true,174);
+    if(workspaceAppearanceResetPrompt)
+        (void)gSurfaceManager.push(SurfaceId::ResetWorkspaceAppearanceConfirmation,true,true,190);
     if(workspacePicker)(void)gSurfaceManager.push(SurfaceId::WorkspacePicker,true,true,174);
     if(deletePrompt)(void)gSurfaceManager.push(SurfaceId::DeleteConfirmation,true,true,174);
     if(recentOpen)(void)gSurfaceManager.push(SurfaceId::RecentGames,true,true,174);
     if(favoritesOpen)(void)gSurfaceManager.push(SurfaceId::Favorites,true,true,174);
     if(widgetEditorOpen)(void)gSurfaceManager.push(SurfaceId::WidgetEditor,true,true,174);
-    if(nextendoOpen)(void)gSurfaceManager.push(SurfaceId::Nextendo,true,true,174);
     if(systemMenu)(void)gSurfaceManager.push(SurfaceId::SystemMenu,true,true,174);
     if(appSettingsMenu)(void)gSurfaceManager.push(SurfaceId::LauncherSettings,true,true,174);
     if(diagnosticsOpen)(void)gSurfaceManager.push(SurfaceId::Diagnostics,true,true,174);
@@ -5019,6 +5663,8 @@ void refreshSurfaceManager() {
     if(userPickerOpen)(void)gSurfaceManager.push(SurfaceId::UserPicker,true,true,174);
     if(steamGridDbPickerOpen)(void)gSurfaceManager.push(SurfaceId::SteamGridDb,true,true,174);
     if(quickSettingsOpen)(void)gSurfaceManager.push(SurfaceId::QuickSettings,true,true,174);
+    if(resetAppearancePrompt)
+        (void)gSurfaceManager.push(SurfaceId::ResetAppearanceConfirmation,true,true,190);
 }
 
 void diagnoseAndRestoreRendererFrameState(const char* phase) {
@@ -5061,11 +5707,8 @@ void drawScreen() {
     gTileFocusProgress=gMotionController.sample(gTileFocusTransition,motionNow);
     diagnoseAndRestoreRendererFrameState("frame_begin");
     gVisualEngine.beginFrame();
-    gUiComponents.setThemeTokens(desknx::ui::ThemeTokens{
-        SDL_Color{BLUE.r,BLUE.g,BLUE.b,BLUE.a},
-        SDL_Color{WHITE.r,WHITE.g,WHITE.b,220},
-        SDL_Color{255,255,255,28},
-        UiCornerRadius});
+    gUiComponents.setThemeModule(desknx::ui::ThemeRegistry::fromLegacyIndex(themeIndex),
+        desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a});
     const std::uint32_t screenState=
         (static_cast<std::uint32_t>(std::max(0,deskIndex))&0x0Fu) |
         (listOpen?1u<<4:0u) | (recentOpen?1u<<5:0u) |
@@ -5073,7 +5716,8 @@ void drawScreen() {
         (workspaceMenu?1u<<8:0u) | (workspaceSettingsMenu?1u<<9:0u) |
         (workspacePicker?1u<<10:0u) | (mediaPickerOpen?1u<<11:0u) |
         (powerMenu?1u<<12:0u) | (userPickerOpen?1u<<13:0u) |
-        (deletePrompt?1u<<14:0u) | (quickSettingsOpen?1u<<15:0u);
+        (deletePrompt?1u<<14:0u) | (quickSettingsOpen?1u<<15:0u) |
+        (resetAppearancePrompt?1u<<16:0u);
     if(lastUiScreenState==UINT32_MAX) {
         lastUiScreenState=screenState;
     } else if(screenState!=lastUiScreenState) {
@@ -5098,9 +5742,10 @@ void drawScreen() {
     gWorkspaceBackgroundCache.beginFrame();
     gFontRenderer.beginFrame();
     std::uint32_t telemetryDemand=0;
-    if(hasWidgetKind(Kind::Battery))telemetryDemand|=SystemTelemetry::BatteryDemand;
+    if(hasWidgetKind(Kind::Battery)||hasWidgetKind(Kind::ControllerStatus))
+        telemetryDemand|=SystemTelemetry::BatteryDemand;
     if(hasWidgetKind(Kind::System))telemetryDemand|=SystemTelemetry::SystemDemand;
-    if(hasWidgetKind(Kind::QuickSettings)||quickSettingsOpen)
+    if(hasWidgetKind(Kind::QuickSettings)||hasWidgetKind(Kind::NetworkStatus)||quickSettingsOpen)
         telemetryDemand|=SystemTelemetry::QuickSettingsDemand;
     if(diagnosticsOpen)telemetryDemand|=SystemTelemetry::DiagnosticsDemand;
     static std::uint32_t lastTelemetryDemand=UINT32_MAX;
@@ -5110,6 +5755,9 @@ void drawScreen() {
         gSystemTelemetry.setDemandMask(telemetryDemand);
         lastTelemetryDemand=telemetryDemand;
     }
+    if((hasWidgetKind(Kind::QuickSettings)||hasWidgetKind(Kind::NetworkStatus))&&
+       !gSystemTelemetryReady&&!quickSettingsSnapshotLoaded)
+        refreshQuickSettingsSnapshot(true);
     if(quickSettingsOpen)refreshQuickSettingsSnapshot();
     gModalLayer.beginFrame(renderer,modalSurfaceActive,SW,SH);
     const std::vector<Candidate>& available = listOpen ? visibleCatalogueSnapshot() : visibleCatalogueCache;
@@ -5151,12 +5799,20 @@ void drawScreen() {
     }
     gIconCache.beginFrame();
     refreshStorageStats();
-    rect(0,0,SW,SH,BG);
     const SDL_Color gradientTop{
         THEME_TOP.r,THEME_TOP.g,THEME_TOP.b,THEME_TOP.a};
     const SDL_Color gradientBottom{
         THEME_BOTTOM.r,THEME_BOTTOM.g,THEME_BOTTOM.b,THEME_BOTTOM.a};
-    if(!gVisualEngine.drawVerticalGradient(gradientTop,gradientBottom)) {
+    const auto& themeDesign=gUiComponents.designSystem();
+    const auto themeChrome=[&](desknx::ui::ThemeChromeRole role,
+                                int variant=0,bool active=false) {
+        return gUiComponents.chromeStyle(role,variant,active);
+    };
+    const auto backdropChrome=themeChrome(
+        desknx::ui::ThemeChromeRole::LauncherBackdrop);
+    if(backdropChrome.fullBleed) {
+        rect(0,0,SW,SH,BG);
+    } else if(!gVisualEngine.drawVerticalGradient(gradientTop,gradientBottom)) {
         // Keep a resilient fallback if surface/texture allocation fails.
         for(int band=0;band<24;++band) {
             const double t=static_cast<double>(band)/23.0;
@@ -5174,116 +5830,199 @@ void drawScreen() {
     else
         drawWallpaper();
 
-    // SOCOMA is a separate layout language, not a palette variation: a
-    // technical top rail, rectangular controls and a visible modular desktop.
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        rect(0,0,SW,86,Color{6,12,18,255});
-        rect(0,84,SW,2,BLUE);
+    // Header geometry stays shared; only the semantic surface comes from the theme.
+    const auto headerChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderBand);
+    if(headerChrome.drawSurface) {
+        const auto& layout=gUiComponents.designSystem().layout;
+        const int hx=headerChrome.bevel?8:layout.unit*4;
+        const int hy=headerChrome.bevel?8:layout.unit*2;
+        const int hw=headerChrome.bevel?SW-16:SW-layout.unit*8;
+        const int hh=headerChrome.bevel?76:layout.headerHeight;
+        const SDL_Rect headerBounds{hx,hy,hw,hh};
+        if(!gUiComponents.chromeSurface(headerBounds,headerChrome,surfaceOpacity)) {
+            if(headerChrome.bevel)
+                classicPanel(hx,hy,hw,hh,false,Color{headerChrome.fill.r,headerChrome.fill.g,
+                    headerChrome.fill.b,headerChrome.fill.a});
+            else
+                softCard(hx,hy,hw,hh,
+                    Color{headerChrome.fill.r,headerChrome.fill.g,headerChrome.fill.b,headerChrome.fill.a},
+                    Color{headerChrome.edge.r,headerChrome.edge.g,headerChrome.edge.b,headerChrome.edge.a});
+        }
+        (void)gUiComponents.chromeAccentLine(SDL_Rect{hx,hy,hw,hh},headerChrome);
     }
-    // Three interchangeable header compositions. The same hit targets and
-    // controller mappings are retained; SOCOMA overrides only their visual skin.
-    const Color headerSurface=themeIndex==1
-        ?Color{12,24,36,232}:Color{24,32,45,224};
-    const Color headerRailSurface=themeIndex==1
-        ?Color{12,24,36,static_cast<Uint8>(
-            (static_cast<unsigned int>(surfaceOpacity)*232u)/255u)}
-        :Color{24,32,45,static_cast<Uint8>(
-            (static_cast<unsigned int>(surfaceOpacity)*224u)/255u)};
-    if(headerStyle==0) {
-        softCard(56,16,1168,64,headerSurface,Color{255,255,255,28});
-    } else if(headerStyle==1) {
-        rect(0,0,SW,82,headerRailSurface);
-        rect(0,79,SW,2,BLUE);
-    }
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        rect(10,12,44,56,Color{13,27,38,255});
-        outline(10,12,44,56,Color{68,116,140,210});
-        text("TX",19,22,2,BLUE,50);
-        text("OS",19,47,1,MUTED,50);
+    // Header layout and hit targets remain shared, while badge treatment is theme-owned.
+    const auto brandChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderBrand);
+    if(brandChrome.drawSurface) {
+        const SDL_Rect brandBounds{10,12,44,56};
+        if(!gUiComponents.chromeSurface(brandBounds,brandChrome,surfaceOpacity))
+            softCard(brandBounds.x,brandBounds.y,brandBounds.w,brandBounds.h,
+                Color{brandChrome.fill.r,brandChrome.fill.g,brandChrome.fill.b,brandChrome.fill.a},
+                Color{brandChrome.edge.r,brandChrome.edge.g,brandChrome.edge.b,brandChrome.edge.a});
+        text("DN",19,22,2,BLUE,50);
+        text("NX",19,47,1,MUTED,50);
     }
     struct HeaderTool { int icon; bool active; const char* label; };
+    // Compact localized labels let the persistent navigation use Body
+    // typography without widening its shared controller/touch hit targets.
     const HeaderTool headerTools[]={
-        {2,false,"GALLERY"},{0,appSettingsMenu,"SETTINGS"},
-        {1,false,"PADS"}
+        {2,false,languageRussian?"АЛЬБОМ":"GALLERY"},
+        {0,appSettingsMenu,languageRussian?"НАСТР.":"SETTINGS"},
+        {1,false,languageRussian?"ПАДЫ":"PADS"}
     };
-    for(int i=0;i<ToolbarButtonCount;++i) {
+    using HeaderLayout=desknx::ui::LauncherHeaderLayout;
+    for(int i=0;i<HeaderLayout::ToolCount;++i) {
+        const auto bounds=HeaderLayout::toolButton(i);
         const auto& item=headerTools[i];
-        const int x=toolbarButtonX(i);
-        const Color activeColor=themeIndex==1?Color{35,75,94,255}:Color{48,82,124,255};
-        if(desknx::ui::ThemePolicyForIndex(themeIndex).squareButtons||headerStyle==0) {
-            uiButton(x,24,ToolbarButtonWidth,48,13,
-                desknx::ui::ButtonVariant::Glass,
-                item.active?activeColor:Color{37,47,62,230},
-                Color{120,174,235,150},item.active,false,
-                BLUE);
-        } else if(headerStyle==1) {
-            if(item.active)uiButton(x,22,ToolbarButtonWidth,46,9,
-                desknx::ui::ButtonVariant::Solid,
-                Color{static_cast<Uint8>(activeColor.r/2),
-                      static_cast<Uint8>(activeColor.g/2),
-                      static_cast<Uint8>(activeColor.b/2),180},
-                Color{0,0,0,0},true,false,BLUE);
-            if(item.active)gUiComponents.divider(x,76,ToolbarButtonWidth,
-                SDL_Color{(BLUE).r,
-                          (BLUE).g,
-                          (BLUE).b,255});
-        } else {
-            if(item.active)uiButton(x,22,ToolbarButtonWidth,46,14,
-                desknx::ui::ButtonVariant::Solid,
-                Color{static_cast<Uint8>(activeColor.r/2),
-                      static_cast<Uint8>(activeColor.g/2),
-                      static_cast<Uint8>(activeColor.b/2),130},
-                Color{0,0,0,0},true,false,BLUE);
-            if(item.active)gUiComponents.divider(x+18,72,ToolbarButtonWidth-36,
-                SDL_Color{(BLUE).r,
-                          (BLUE).g,
-                          (BLUE).b,255});
+        const int x=bounds.x;
+        const auto toolChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderTool,
+            headerStyle,item.active);
+        if(toolChrome.drawSurface) {
+            const int visualHeight=toolChrome.visualHeight>0
+                ?toolChrome.visualHeight:bounds.height;
+            const SDL_Rect toolBounds{bounds.x,bounds.y+toolChrome.visualOffsetY,
+                bounds.width,visualHeight};
+            if(!gUiComponents.chromeSurface(toolBounds,toolChrome,surfaceOpacity))
+                uiButton(bounds.x,bounds.y+toolChrome.visualOffsetY,
+                    bounds.width,visualHeight,toolChrome.radius,
+                    desknx::ui::ButtonVariant::Glass,
+                    Color{toolChrome.fill.r,toolChrome.fill.g,toolChrome.fill.b,toolChrome.fill.a},
+                    Color{toolChrome.edge.r,toolChrome.edge.g,toolChrome.edge.b,toolChrome.edge.a},
+                    item.active,false,BLUE);
         }
-        drawSystemIcon(item.icon,x+12,31,24,item.active?WHITE:Color{204,214,228,255});
-        const int labelWidth=static_cast<int>(std::string(item.label).size())*6;
-        text(item.label,x+std::max(5,(ToolbarButtonWidth-labelWidth)/2),56,1,
-             item.active?WHITE:Color{179,191,207,255},x+ToolbarButtonWidth-4);
+        (void)gUiComponents.chromeAccentLine(
+            SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},toolChrome);
+        const Color toolIconColor{toolChrome.icon.r,toolChrome.icon.g,
+                                  toolChrome.icon.b,toolChrome.icon.a};
+        const Color toolTextColor{toolChrome.primaryText.r,toolChrome.primaryText.g,
+                                  toolChrome.primaryText.b,toolChrome.primaryText.a};
+        drawSystemIcon(item.icon,x+12,bounds.y+7,24,toolIconColor);
+        textCenteredRole(item.label,bounds.x+bounds.width/2,bounds.y+32,
+            desknx::ui::TextRole::Body,toolTextColor,bounds.x+3,bounds.x+bounds.width-3);
     }
     // Compact overflow button keeps the quick tools reachable by touch without
     // restoring a fourth top-level navigation destination.
-    uiButton(392,24,44,48,14,desknx::ui::ButtonVariant::Chip,
-        Color{37,47,62,230},Color{255,255,255,24});
-    text("...",403,42,2,WHITE,431);
-    softCard(448,24,374,48,Color{32,43,59,235},Color{255,255,255,24});
-    drawSystemIcon(desknx::ui::IconId::User,464,34,27,Color{215,228,246,255});
-    text(selectedUserLabel,504,41,2,WHITE,710);
+    const auto overflow=HeaderLayout::overflowButton;
+    uiButton(overflow.x,overflow.y,overflow.width,overflow.height,14,
+        desknx::ui::ButtonVariant::Chip,Color{37,47,62,230},Color{255,255,255,24});
+    text("...",overflow.x+11,overflow.y+18,2,WHITE,overflow.x+overflow.width-5);
+    const auto profile=HeaderLayout::userProfileButton;
+    const auto profileChrome=themeChrome(desknx::ui::ThemeChromeRole::HeaderProfile);
+    if(profileChrome.drawSurface) {
+        const SDL_Rect profileBounds{profile.x,profile.y,profile.width,profile.height};
+        if(!gUiComponents.chromeSurface(profileBounds,profileChrome,surfaceOpacity)) {
+            if(profileChrome.bevel)
+                classicPanel(profile.x,profile.y,profile.width,profile.height,false,
+                    Color{profileChrome.fill.r,profileChrome.fill.g,
+                          profileChrome.fill.b,profileChrome.fill.a});
+            else
+                softCard(profile.x,profile.y,profile.width,profile.height,
+                    Color{profileChrome.fill.r,profileChrome.fill.g,
+                          profileChrome.fill.b,profileChrome.fill.a},
+                    Color{profileChrome.edge.r,profileChrome.edge.g,
+                          profileChrome.edge.b,profileChrome.edge.a});
+        }
+    }
+    drawSystemIcon(desknx::ui::IconId::User,profile.x+16,profile.y+10,27,
+        Color{profileChrome.icon.r,profileChrome.icon.g,
+              profileChrome.icon.b,profileChrome.icon.a});
+    textRole(selectedUserLabel,profile.x+56,profile.y+15,
+        desknx::ui::TextRole::Body,WHITE,profile.x+270);
 #ifdef DESKNX_SYSTEM_APPLET
-    text("CHANGE",732,43,1,BLUE,806);
+    textRole(languageRussian?"СМЕНИТЬ":"CHANGE",profile.x+284,profile.y+15,
+        desknx::ui::TextRole::Caption,BLUE,profile.x+358);
 #else
-    text("SYSTEM",732,43,1,MUTED,806);
+    textRole(languageRussian?"СИСТ.":"SYSTEM",profile.x+284,profile.y+15,
+        desknx::ui::TextRole::Caption,MUTED,profile.x+358);
 #endif
-    uiButton(832,24,170,48,18,desknx::ui::ButtonVariant::Chip,
-        Color{32,43,59,235},Color{255,255,255,18});
-    text(nextendoTotalLabel(),846,43,1,GREEN,990);
-    uiButton(1012,24,190,48,18,desknx::ui::ButtonVariant::Chip,
-        Color{32,43,59,235},Color{255,255,255,18});
-    text(clockText(),1040,37,3,WHITE,1136);
-    rect(1148,34,1,26,Color{255,255,255,30});
-    text(battery>=0?std::to_string(battery)+"%":"BAT --",1158,43,1,
-         battery>=20?GREEN:RED,1198);
+    const auto clockBadge=HeaderLayout::clockIndicator;
+    uiButton(clockBadge.x,clockBadge.y,clockBadge.width,clockBadge.height,18,
+        desknx::ui::ButtonVariant::Chip,Color{32,43,59,235},Color{255,255,255,18});
+    text(clockText(),clockBadge.x+28,clockBadge.y+13,3,WHITE,clockBadge.x+124);
+    rect(clockBadge.x+136,clockBadge.y+10,1,26,Color{255,255,255,30});
+    const Color batteryColor=battery<0?MUTED:(battery<20?RED:GREEN);
+    const std::string batteryLabel=battery>=0
+        ?std::to_string(battery)+"%"
+        :(languageRussian?"АКБ --":"BAT --");
+    textRole(batteryLabel,clockBadge.x+146,clockBadge.y+15,
+        desknx::ui::TextRole::Body,batteryColor,clockBadge.x+205);
+    const bool headerNetworkFresh=quickSettingsSnapshotLoaded&&quickSettingsSnapshotTick!=0&&
+        static_cast<Uint32>(SDL_GetTicks()-quickSettingsSnapshotTick)<=15000;
+    const std::string headerNetwork=!headerNetworkFresh
+        ?(languageRussian?"СЕТЬ --":"NETWORK --")
+        :(quickInternetAvailable
+            ?(quickInternetConnected
+                ?(languageRussian?"ОНЛАЙН":"INTERNET")
+                :(languageRussian?"НЕТ СЕТИ":"NO INTERNET"))
+            :(quickWifiAvailable
+                ?(quickWifiEnabled
+                    ?(languageRussian?"WI-FI ВКЛ":"WI-FI ON")
+                    :(languageRussian?"WI-FI ВЫКЛ":"WI-FI OFF"))
+                :(languageRussian?"СЕТЬ Н/Д":"NETWORK N/A")));
+    textRole(headerNetwork,clockBadge.x+215,clockBadge.y+15,
+        desknx::ui::TextRole::Body,
+        !headerNetworkFresh?MUTED:(quickInternetConnected?GREEN:BLUE),
+        clockBadge.x+clockBadge.width-8);
 
-    // A flat framed workspace surface and persistent 6x3 grid are SOCOMA's
-    // structural baseline; v0.1 keeps its original single glass card.
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-        rect(56,96,1168,454,Color{6,14,21,174});
-        outline(56,96,1168,454,Color{43,79,96,185});
-        rect(56,96,1168,3,BLUE);
+    const auto workspaceChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceFrame);
+    const auto& workspaceLayout=gUiComponents.designSystem().layout;
+    const SDL_Rect workspaceBounds{workspaceLayout.pageInset,workspaceLayout.workspaceTop,
+        SW-workspaceLayout.pageInset*2,workspaceLayout.workspaceHeight};
+    if(workspaceChrome.bevel) {
+        classicPanel(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
+            false,Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
+                        workspaceChrome.fill.b,workspaceChrome.fill.a});
+    } else if(workspaceChrome.drawSurface) {
+        if(!gUiComponents.materialSurface(workspaceBounds,
+            SDL_Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
+                      workspaceChrome.fill.b,workspaceChrome.fill.a},
+            SDL_Color{workspaceChrome.edge.r,workspaceChrome.edge.g,
+                      workspaceChrome.edge.b,workspaceChrome.edge.a},
+            workspaceChrome.material,workspaceChrome.radius,true,surfaceOpacity))
+            softCard(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
+                Color{workspaceChrome.fill.r,workspaceChrome.fill.g,
+                      workspaceChrome.fill.b,workspaceChrome.fill.a},
+                Color{workspaceChrome.edge.r,workspaceChrome.edge.g,
+                      workspaceChrome.edge.b,workspaceChrome.edge.a});
     } else {
-        softCard(56,96,1168,454,Color{25,35,49,186},Color{255,255,255,30});
+        softCard(workspaceBounds.x,workspaceBounds.y,workspaceBounds.w,workspaceBounds.h,
+            Color{25,35,49,186},Color{255,255,255,30});
+    }
+    (void)gUiComponents.chromeAccentLine(workspaceBounds,workspaceChrome);
+    const auto titlebarChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceTitlebar);
+    const SDL_Rect titlebarBounds{workspaceBounds.x+2,workspaceBounds.y+2,
+        workspaceBounds.w-4,27};
+    if(titlebarChrome.drawSurface) {
+        rect(titlebarBounds.x,titlebarBounds.y,titlebarBounds.w,titlebarBounds.h,
+            Color{titlebarChrome.fill.r,titlebarChrome.fill.g,
+                  titlebarChrome.fill.b,titlebarChrome.fill.a});
+        text("DeskNX - "+desks[static_cast<size_t>(deskIndex)].name,
+            titlebarBounds.x+18,titlebarBounds.y+9,2,
+            Color{titlebarChrome.primaryText.r,titlebarChrome.primaryText.g,
+                  titlebarChrome.primaryText.b,titlebarChrome.primaryText.a},
+            titlebarBounds.x+titlebarBounds.w-210);
     }
     Workspace& d=desks[static_cast<size_t>(deskIndex)];
-    if(desknx::ui::ThemePolicyForIndex(themeIndex).persistentWorkspaceGrid) {
-        text("WORKSPACE",76,107,1,BLUE,210);
-        text(d.name,76,124,2,WHITE,310);
-        text(std::to_string(d.tiles.size())+" ITEMS",1060,112,1,MUTED,1208);
+    const auto gridChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceGrid);
+    if(gridChrome.drawSurface) {
+        const std::string itemSummary=std::to_string(d.tiles.size())+
+            (languageRussian?" ЭЛЕМ.":" ITEMS");
+        if(titlebarChrome.drawSurface) {
+            textRole(itemSummary,titlebarBounds.x+titlebarBounds.w-190,
+                titlebarBounds.y+8,desknx::ui::TextRole::Caption,
+                Color{titlebarChrome.secondaryText.r,titlebarChrome.secondaryText.g,
+                      titlebarChrome.secondaryText.b,titlebarChrome.secondaryText.a},
+                titlebarBounds.x+titlebarBounds.w-18);
+        } else {
+            textRole(languageRussian?"РАБОЧИЙ СТОЛ":"WORKSPACE",76,107,
+                desknx::ui::TextRole::Caption,BLUE,210);
+            textRole(d.name,76,124,desknx::ui::TextRole::Body,WHITE,310);
+            textRole(itemSummary,1060,112,desknx::ui::TextRole::Body,MUTED,1208);
+        }
+        const Color gridColor{gridChrome.fill.r,gridChrome.fill.g,
+                              gridChrome.fill.b,gridChrome.fill.a};
         for(int gy=0;gy<ROWS;++gy)for(int gx=0;gx<COLS;++gx) {
             const int px=LEFT+gx*(CW+GX),py=TOP+gy*(CH+GY);
-            outline(px+1,py+1,CW-2,CH-2,Color{36,61,73,95});
+            outline(px+1,py+1,CW-2,CH-2,gridColor);
         }
     }
     if(editing) {
@@ -5303,115 +6042,187 @@ void drawScreen() {
         }
         if(selectedX>=0&&selectedX<COLS&&selectedY>=0&&selectedY<ROWS&&itemAt(d,selectedX,selectedY)<0) {
             const int px=LEFT+selectedX*(CW+GX),py=TOP+selectedY*(CH+GY);
-            roundRect(px+2,py+2,CW-4,CH-4,16,Color{34,63,99,100});
+            const auto emptyCellChrome=themeChrome(desknx::ui::ThemeChromeRole::EmptyCell);
+            if(emptyCellChrome.bevel)
+                classicPanel(px+2,py+2,CW-4,CH-4,false,
+                    Color{emptyCellChrome.fill.r,emptyCellChrome.fill.g,
+                          emptyCellChrome.fill.b,emptyCellChrome.fill.a});
+            else
+                roundRect(px+2,py+2,CW-4,CH-4,emptyCellChrome.radius,
+                    Color{emptyCellChrome.fill.r,emptyCellChrome.fill.g,
+                          emptyCellChrome.fill.b,emptyCellChrome.fill.a});
             outline(px+2,py+2,CW-4,CH-4,focusAccent());
             text("+",px+CW/2-4,py+CH/2-10,2,WHITE,px+CW-3);
         }
     }
     for(const auto&t:d.tiles)drawTile(t,selectedX>=t.x&&selectedX<t.x+t.w&&selectedY>=t.y&&selectedY<t.y+t.h,d);
-    if(editing&&dragging)text("MOVING",1040,118,1,BLUE,1260);
+    if(editing&&dragging)textRole(languageRussian?"ПЕРЕМЕЩЕНИЕ":"MOVING",1040,118,
+        desknx::ui::TextRole::Caption,BLUE,1260);
     const auto& footer=desknx::ui::WorkspaceFooterLayout{};
-    softCard(footer.surface.x,footer.surface.y,footer.surface.width,footer.surface.height,
-        Color{18,26,39,238},Color{255,255,255,16});
+    const SDL_Rect footerBounds{footer.surface.x,footer.surface.y,
+                                footer.surface.width,footer.surface.height};
+    const auto footerChrome=themeChrome(desknx::ui::ThemeChromeRole::WorkspaceFooter);
+    const Color footerPrimary{footerChrome.primaryText.r,footerChrome.primaryText.g,
+                              footerChrome.primaryText.b,footerChrome.primaryText.a};
+    const Color footerSecondary{footerChrome.secondaryText.r,footerChrome.secondaryText.g,
+                                footerChrome.secondaryText.b,footerChrome.secondaryText.a};
+    const Color footerAccent{footerChrome.accent.r,footerChrome.accent.g,
+                             footerChrome.accent.b,footerChrome.accent.a};
+    const auto& themeColors=gUiComponents.designSystem().colors;
+    const Color footerWarning{themeColors.warning.r,themeColors.warning.g,
+                              themeColors.warning.b,themeColors.warning.a};
+    if(!gUiComponents.chromeSurface(footerBounds,footerChrome,surfaceOpacity))
+        softCard(footer.surface.x,footer.surface.y,footer.surface.width,footer.surface.height,
+            Color{18,26,39,238},Color{255,255,255,16});
+    (void)gUiComponents.chromeAccentLine(footerBounds,footerChrome);
     const bool show=statusUntil==0||SDL_GetTicks()<statusUntil;
     roundRect(footer.statusIndicator.x,footer.statusIndicator.y,
         footer.statusIndicator.width,footer.statusIndicator.height,4,show?BLUE:GREEN);
-    text(show?statusText:(editing?"ARRANGE MODE  /  EMPTY CELLS STAY EMPTY":"READY"),
-        footer.statusLabel.x,footer.statusLabel.y,1,show?WHITE:MUTED,
+    const std::string readyStatus=editing
+        ?(languageRussian?"РЕЖИМ РЕДАКТИРОВАНИЯ":"ARRANGE MODE")
+        :(languageRussian?"ГОТОВО":"READY");
+    textRole(show?statusText:readyStatus,
+        footer.statusLabel.x,footer.statusLabel.y,
+        desknx::ui::TextRole::Body,show?footerPrimary:footerSecondary,
         footer.statusLabel.x+footer.statusLabel.width);
+    if(!dragging) {
+        const char* globalHints=languageRussian
+            ?(editing?"− УДАЛИТЬ   R3 СТОЛЫ   + НОВЫЙ СТОЛ":
+                      "− ПИТАНИЕ   R3 СТОЛЫ   + НОВЫЙ СТОЛ")
+            :(editing?"− REMOVE   R3 WORKSPACES   + NEW DESK":
+                      "− POWER   R3 WORKSPACES   + NEW DESK");
+        textRole(globalHints,footer.globalHintLabel.x,footer.globalHintLabel.y,
+            desknx::ui::TextRole::Caption,footerSecondary,
+            footer.globalHintLabel.x+footer.globalHintLabel.width);
+    }
     struct Hint { const char* key; const char* action; };
-    const Hint normalHints[]={{"A","OPEN"},{"Y","ADD"},{"X","EDIT"},{"L3","QUICK MENU"}};
-    const Hint resumeHints[]={{"A","RESUME"},{"Y","ADD"},{"X","EDIT"},{"L3","QUICK MENU"}};
-    const Hint editHints[]={{"A","MOVE / ADD"},{"D-PAD","POSITION"},{"ZL/ZR","SIZE"},{"-","REMOVE"}};
-    const Hint dragHints[]={{"D-PAD","MOVE"},{"L/R","CHANGE DESK"},{"A / B","DROP"},{"-","REMOVE"}};
+    const Hint normalHints[]={
+        {"A",languageRussian?"ОТКР.":"OPEN"},
+        {"Y",languageRussian?"ДОБ.":"ADD"},
+        {"X",languageRussian?"ПРАВ.":"EDIT"},
+        {"L3",languageRussian?"МЕНЮ":"MENU"}
+    };
+    const Hint resumeHints[]={
+        {"A",languageRussian?"ВОЗВР.":"RESUME"},
+        {"Y",languageRussian?"ДОБАВИТЬ":"ADD"},
+        {"X",languageRussian?"ПРАВИТЬ":"EDIT"},
+        {"L3",languageRussian?"МЕНЮ":"MENU"}
+    };
+    const Hint editHints[]={
+        {"A",languageRussian?"ДВИГ.":"MOVE"},
+        {"D-PAD",languageRussian?"ПОЗ.":"POSITION"},
+        {"ZL/ZR",languageRussian?"РАЗМЕР":"SIZE"},
+        {"-",languageRussian?"УДАЛ.":"REMOVE"}
+    };
+    const Hint dragHints[]={
+        {"D-PAD",languageRussian?"ДВИГАТЬ":"MOVE"},
+        {"L/R",languageRussian?"СТОЛ":"DESK"},
+        {"A / B",languageRussian?"БРОС.":"DROP"},
+        {"-",languageRussian?"УДАЛИТЬ":"REMOVE"}
+    };
     const int selectedTileIndex=itemAt(d,selectedX,selectedY);
     if(editing&&!dragging&&selectedTileIndex>=0) {
-        // Touchscreen users need the same tile-management actions as controller
-        // users. Keep these real, generous hit targets in the persistent footer.
+        // Real touch targets mirror the selected tile's controller actions.
         const auto& sizeDown=desknx::ui::WorkspaceFooterLayout::tileSizeDecreaseButton;
         const auto& sizeUp=desknx::ui::WorkspaceFooterLayout::tileSizeIncreaseButton;
         const auto& remove=desknx::ui::WorkspaceFooterLayout::removeTileButton;
-        uiButton(sizeDown.x,sizeDown.y,sizeDown.width,sizeDown.height,8,
+        uiButton(sizeDown.x,sizeDown.y,sizeDown.width,sizeDown.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,57,83,255},Color{255,255,255,12});
-        text("SIZE -  /  ZL",sizeDown.x+15,sizeDown.y+10,1,WHITE,sizeDown.x+sizeDown.width-7);
-        uiButton(sizeUp.x,sizeUp.y,sizeUp.width,sizeUp.height,8,
+        textRole("ZL",sizeDown.x+12,sizeDown.y+13,
+            desknx::ui::TextRole::Caption,footerAccent,sizeDown.x+45);
+        textRole(languageRussian?"РАЗМЕР −":"SIZE −",sizeDown.x+50,sizeDown.y+9,
+            desknx::ui::TextRole::Body,footerPrimary,sizeDown.x+sizeDown.width-7);
+        uiButton(sizeUp.x,sizeUp.y,sizeUp.width,sizeUp.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,57,83,255},Color{255,255,255,12});
-        text("SIZE +  /  ZR",sizeUp.x+15,sizeUp.y+10,1,WHITE,sizeUp.x+sizeUp.width-7);
-        uiButton(remove.x,remove.y,remove.width,remove.height,8,
+        textRole("ZR",sizeUp.x+12,sizeUp.y+13,
+            desknx::ui::TextRole::Caption,footerAccent,sizeUp.x+45);
+        textRole(languageRussian?"РАЗМЕР +":"SIZE +",sizeUp.x+50,sizeUp.y+9,
+            desknx::ui::TextRole::Body,footerPrimary,sizeUp.x+sizeUp.width-7);
+        uiButton(remove.x,remove.y,remove.width,remove.height,10,
             desknx::ui::ButtonVariant::Chip,Color{91,39,48,255},Color{255,255,255,12});
-        text("REMOVE TILE  /  MINUS",remove.x+16,remove.y+10,1,WHITE,remove.x+remove.width-10);
-    } else if(!editing&&!dragging&&selectedTileIndex>=0&&
-              d.tiles[static_cast<size_t>(selectedTileIndex)].kind==Kind::Game) {
-        for(int i=0;i<4;++i) {
-            const int hx=642+i*146;
-            uiButton(hx,571,48,28,8,desknx::ui::ButtonVariant::Chip,
-                Color{34,45,63,255},Color{255,255,255,12});
-            text(normalHints[i].key,hx+5,581,1,BLUE,hx+43);
-            const bool resumeSelected=isBackendSuspendedTile(
-                d.tiles[static_cast<size_t>(selectedTileIndex)]);
-            text((resumeSelected?resumeHints:normalHints)[i].action,
-                 hx+56,581,1,resumeSelected&&i==0?Color{255,203,117,255}:MUTED,
-                 hx+144);
-        }
+        textRole(languageRussian?"МИНУС":"MINUS",remove.x+12,remove.y+14,
+            desknx::ui::TextRole::Caption,footerSecondary,remove.x+62);
+        textRole(languageRussian?"УДАЛИТЬ":"REMOVE TILE",
+            remove.x+68,remove.y+9,desknx::ui::TextRole::Body,footerPrimary,
+            remove.x+remove.width-8);
     } else if(!editing&&!dragging&&selectedTileIndex>=0&&
               isWidgetKind(d.tiles[static_cast<size_t>(selectedTileIndex)].kind)) {
         const auto& widgetSettings=desknx::ui::WorkspaceFooterLayout::widgetSettingsButton;
-        uiButton(widgetSettings.x,widgetSettings.y,widgetSettings.width,widgetSettings.height,8,
+        uiButton(widgetSettings.x,widgetSettings.y,widgetSettings.width,widgetSettings.height,10,
             desknx::ui::ButtonVariant::Chip,Color{35,68,101,255},Color{255,255,255,12});
-        text("WIDGET SETTINGS / ZR",widgetSettings.x+12,widgetSettings.y+10,1,WHITE,
-            widgetSettings.x+widgetSettings.width-4);
+        textRole("ZR",widgetSettings.x+13,widgetSettings.y+14,
+            desknx::ui::TextRole::Caption,footerAccent,widgetSettings.x+47);
+        textRole(languageRussian?"НАСТРОЙКИ":"SETTINGS",
+            widgetSettings.x+54,widgetSettings.y+10,
+            desknx::ui::TextRole::Body,footerPrimary,
+            widgetSettings.x+widgetSettings.width-7);
         for(int i=0;i<3;++i) {
-            const int hx=850+i*126;
-            uiButton(hx,571,43,28,8,desknx::ui::ButtonVariant::Chip,
-                Color{34,45,63,255},Color{255,255,255,12});
-            text(normalHints[i].key,hx+4,581,1,BLUE,hx+40);
-            text(normalHints[i].action,hx+49,581,1,MUTED,hx+120);
+            const auto button=desknx::ui::WorkspaceFooterLayout::widgetActionButton(i);
+            uiButton(button.x,button.y,button.width,button.height,10,
+                desknx::ui::ButtonVariant::Chip,Color{34,45,63,255},Color{255,255,255,12});
+            textRole(normalHints[i].key,button.x+7,button.y+14,
+                desknx::ui::TextRole::Caption,footerAccent,button.x+33);
+            textRole(normalHints[i].action,button.x+36,button.y+10,
+                desknx::ui::TextRole::Body,footerSecondary,button.x+button.width-5);
         }
     } else {
         const Hint* hints=dragging?dragHints:(editing?editHints:normalHints);
+        const bool resumeSelected=!editing&&!dragging&&selectedTileIndex>=0&&
+            isBackendSuspendedTile(d.tiles[static_cast<size_t>(selectedTileIndex)]);
         for(int i=0;i<4;++i) {
-            const int hx=642+i*148;
-            uiButton(hx,571,48,28,8,desknx::ui::ButtonVariant::Chip,
-                Color{34,45,63,255},Color{255,255,255,12});
-            text(hints[i].key,hx+5,581,1,BLUE,hx+43);
-            text(hints[i].action,hx+56,581,1,MUTED,hx+144);
+            const auto button=desknx::ui::WorkspaceFooterLayout::hintButton(i);
+            uiButton(button.x,button.y,button.width,button.height,10,
+                desknx::ui::ButtonVariant::Chip,Color{34,45,63,255},Color{255,255,255,12});
+            textRole(hints[i].key,button.x+10,button.y+14,
+                desknx::ui::TextRole::Caption,footerAccent,button.x+48);
+            textRole((resumeSelected?resumeHints:hints)[i].action,
+                button.x+51,button.y+9,desknx::ui::TextRole::Body,
+                resumeSelected&&i==0?footerWarning:footerSecondary,
+                button.x+button.width-6);
         }
     }
-    // Three dock treatments share the same geometry so touch hit targets and
-    // workspace switching never depend on the selected visual style.
-    const auto dockSurface=desknx::ui::WorkspaceDockLayout::surface(dockStyle);
-    if(dockStyle==1) {
-        rect(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{10,20,31,static_cast<Uint8>((static_cast<unsigned int>(surfaceOpacity)*220u)/255u)});
-        rect(dockSurface.x,dockSurface.y,dockSurface.width,2,BLUE);
-    } else if(dockStyle==2) {
-        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{13,24,36,226},Color{255,255,255,34});
-    } else {
-        softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
-            Color{18,26,39,242},Color{255,255,255,24});
+    // Dock shape and colors are theme data; geometry remains the shared hit-target contract.
+    const int effectiveDockStyle=desknx::ui::WorkspaceDockStyleForTheme(themeIndex);
+    const auto dockSurface=desknx::ui::WorkspaceDockLayout::surface(effectiveDockStyle);
+    const auto dockBackdropChrome=themeChrome(desknx::ui::ThemeChromeRole::DockBackdrop);
+    const auto dockChrome=themeChrome(desknx::ui::ThemeChromeRole::DockSurface);
+    const SDL_Rect dockBounds{dockSurface.x,dockSurface.y,
+                              dockSurface.width,dockSurface.height};
+    if(dockBackdropChrome.fullBleed) {
+        rect(0,620,SW,100,Color{dockBackdropChrome.fill.r,dockBackdropChrome.fill.g,
+                                dockBackdropChrome.fill.b,dockBackdropChrome.fill.a});
+        rect(0,620,SW,1,Color{255,255,255,255});
+        rect(0,621,SW,2,Color{223,223,223,255});
     }
+    if(dockChrome.drawSurface) {
+        if(!gUiComponents.chromeSurface(dockBounds,dockChrome,surfaceOpacity))
+            softCard(dockSurface.x,dockSurface.y,dockSurface.width,dockSurface.height,
+                Color{dockChrome.fill.r,dockChrome.fill.g,dockChrome.fill.b,dockChrome.fill.a},
+                Color{dockChrome.edge.r,dockChrome.edge.g,dockChrome.edge.b,dockChrome.edge.a});
+    }
+    (void)gUiComponents.chromeAccentLine(dockBounds,dockChrome);
     const int deskStart=visibleStart();
     for(int slot=0;slot<VisibleDeskTabs&&deskStart+slot<static_cast<int>(desks.size());++slot) {
         const int index=deskStart+slot;
-        const auto bounds=desknx::ui::WorkspaceDockLayout::tab(slot,dockStyle);
+        const auto bounds=desknx::ui::WorkspaceDockLayout::tab(slot,effectiveDockStyle);
         const bool active=index==deskIndex;
-        if(dockStyle==1) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,6,
-                desknx::ui::ButtonVariant::Solid,
-                Color{static_cast<Uint8>(themeIndex==1?27:35),53,static_cast<Uint8>(themeIndex==1?68:78),static_cast<Uint8>(active?255:0)},
-                Color{0,0,0,0},active,false,BLUE);
-            if(active)gUiComponents.divider(bounds.x+12,bounds.y+bounds.height+1,
-                bounds.width-24,SDL_Color{BLUE.r,BLUE.g,BLUE.b,255});
-        } else if(dockStyle==2) {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,22,desknx::ui::ButtonVariant::Glass,
-                active?Color{51,89,112,210}:Color{255,255,255,12},Color{103,184,225,130},active);
-        } else {
-            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,14,desknx::ui::ButtonVariant::Glass,
-                active?Color{53,91,139,255}:Color{34,43,58,235},Color{144,189,244,110},active);
-        }
-        text(desks[static_cast<size_t>(index)].name,bounds.x+12,
-            bounds.y+(dockStyle==1?16:17),1,active?WHITE:MUTED,bounds.x+bounds.width-8);
+        const auto tabChrome=themeChrome(desknx::ui::ThemeChromeRole::DockTab,
+            effectiveDockStyle,active);
+        if(!gUiComponents.chromeSurface(
+            SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+            tabChrome,surfaceOpacity))
+            uiButton(bounds.x,bounds.y,bounds.width,bounds.height,tabChrome.radius,
+                desknx::ui::ButtonVariant::Glass,
+                Color{tabChrome.fill.r,tabChrome.fill.g,tabChrome.fill.b,tabChrome.fill.a},
+                Color{tabChrome.edge.r,tabChrome.edge.g,tabChrome.edge.b,tabChrome.edge.a},
+                active,false,BLUE);
+        (void)gUiComponents.chromeAccentLine(
+            SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},tabChrome);
+        textRole(desks[static_cast<size_t>(index)].name,bounds.x+12,
+            bounds.y+(effectiveDockStyle==1?12:13),desknx::ui::TextRole::Body,
+            Color{tabChrome.primaryText.r,tabChrome.primaryText.g,
+                  tabChrome.primaryText.b,tabChrome.primaryText.a},
+            bounds.x+bounds.width-8);
     }
     const auto addWorkspace=desknx::ui::WorkspaceDockLayout::addButton;
     const bool canAddWorkspace=desks.size()<static_cast<size_t>(MAX_DESKS);
@@ -5424,14 +6235,18 @@ void drawScreen() {
         desknx::ui::ButtonVariant::Chip,Color{34,43,58,235},Color{255,255,255,18});
     text("...",menuButton.x+10,menuButton.y+19,2,WHITE,menuButton.x+menuButton.width-8);
     const auto pagePicker=desknx::ui::WorkspaceDockLayout::pagePicker;
-    text(std::to_string(deskIndex+1)+" / "+std::to_string(desks.size()),
-        pagePicker.x+16,pagePicker.y+17,1,MUTED,pagePicker.x+pagePicker.width-10);
+    textRole(std::to_string(deskIndex+1)+" / "+std::to_string(desks.size()),
+        pagePicker.x+16,pagePicker.y+12,desknx::ui::TextRole::Body,
+        MUTED,pagePicker.x+pagePicker.width-10);
     const auto editButton=desknx::ui::WorkspaceDockLayout::editButton;
     uiButton(editButton.x,editButton.y,editButton.width,editButton.height,16,
         desknx::ui::ButtonVariant::Glass,editing?Color{53,100,156,255}:Color{34,46,64,255},
         Color{144,189,244,110},editing);
     drawSystemIcon(desknx::ui::IconId::Home,editButton.x+12,editButton.y+12,30,WHITE);
-    text(editing?"DONE":"EDIT",editButton.x+52,editButton.y+19,2,WHITE,editButton.x+editButton.width-8);
+    textRole(editing?(languageRussian?"ГОТОВО":"DONE"):
+            (languageRussian?"ПРАВИТЬ":"EDIT"),
+        editButton.x+52,editButton.y+15,desknx::ui::TextRole::Body,
+        WHITE,editButton.x+editButton.width-8);
     static bool modalComposeFailed=false;
     const bool modalComposeOk=gModalLayer.compose(gSurfaceManager.dimAlpha());
     if(!modalComposeOk&&!modalComposeFailed)
@@ -5439,100 +6254,231 @@ void drawScreen() {
             "error=%s",SDL_GetError());
     modalComposeFailed=!modalComposeOk;
     if(emptyDesktopSurface&&!gSurfaceManager.hasBlockingSurface()) {
-        softCard(350,248,580,204,Color{19,29,43,250},Color{255,255,255,38});
-        roundRect(386,276,50,50,15,Color{38,76,119,255});
-        drawSystemIcon(desknx::ui::IconId::Library,399,289,24,WHITE);
-        text("THIS DESKTOP IS EMPTY",456,276,3,WHITE,890);
-        text("Add games, homebrew or widgets to build your workspace.",
-             456,319,2,MUTED,890);
-        uiButton(386,376,206,48,13,desknx::ui::ButtonVariant::Solid,
-            Color{43,111,190,255},Color{255,255,255,35},true,false,BLUE);
-        text("Y  ADD APPS",431,391,2,WHITE,570);
-        uiButton(604,376,284,48,13,desknx::ui::ButtonVariant::Chip,
-            Color{32,45,63,255},Color{255,255,255,20});
-        text("+  CREATE ANOTHER DESKTOP",626,391,1,WHITE,872);
+        using EmptyLayout=desknx::ui::EmptyDesktopLayout;
+        const auto surface=EmptyLayout::surface;
+        const auto icon=EmptyLayout::iconBadge;
+        const auto add=EmptyLayout::addAppsButton;
+        const auto create=EmptyLayout::createWorkspaceButton;
+        softCard(surface.x,surface.y,surface.width,surface.height,
+            Color{19,29,43,250},Color{255,255,255,38});
+        const auto emptyIconChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuIconBadge);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{icon.x,icon.y,icon.width,icon.height},
+            emptyIconChrome,surfaceOpacity);
+        drawSystemIcon(desknx::ui::IconId::Library,icon.x+13,icon.y+13,24,
+            Color{emptyIconChrome.icon.r,emptyIconChrome.icon.g,
+                  emptyIconChrome.icon.b,emptyIconChrome.icon.a});
+        textRole(languageRussian?"РАБОЧИЙ СТОЛ ПУСТ":"THIS DESKTOP IS EMPTY",
+            EmptyLayout::titleX,EmptyLayout::titleY,
+            desknx::ui::TextRole::Subheading,WHITE,EmptyLayout::titleRight);
+        textRole(languageRussian
+                ?"Добавьте игры, homebrew или виджеты."
+                :"Add games, homebrew or widgets to build your workspace.",
+            EmptyLayout::descriptionX,EmptyLayout::descriptionY,
+            desknx::ui::TextRole::Body,MUTED,EmptyLayout::descriptionRight);
+        const auto emptyAddChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{add.x,add.y,add.width,add.height},
+            emptyAddChrome,surfaceOpacity);
+        textRole(languageRussian?"Y  ДОБАВИТЬ":"Y  ADD APPS",
+            add.x+22,add.y+8,desknx::ui::TextRole::Body,
+            Color{emptyAddChrome.primaryText.r,emptyAddChrome.primaryText.g,
+                  emptyAddChrome.primaryText.b,emptyAddChrome.primaryText.a},
+            add.x+add.width-12);
+        uiButton(create.x,create.y,create.width,create.height,13,
+            desknx::ui::ButtonVariant::Chip,Color{32,45,63,255},
+            Color{255,255,255,20});
+        textRole(languageRussian?"+  СОЗДАТЬ СТОЛ":"+  CREATE DESKTOP",
+            create.x+22,create.y+11,desknx::ui::TextRole::Body,WHITE,
+            create.x+create.width-16);
     }
     if(gSurfaceManager.contains(SurfaceId::Library)) {
 
         const int mx=110,my=70,mw=1060,mh=570;
+        const auto librarySurfaceChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibrarySurface);
         modalCard(mx,my,mw,mh,
-            themeIndex==1?Color{10,20,30,252}:Color{17,24,36,255},
-            themeIndex==1?Color{89,144,169,110}:Color{255,255,255,25});
-        if(desknx::ui::ThemePolicyForIndex(themeIndex).flatSurfaces) {
-            softCard(mx+18,my+14,mw-36,88,Color{15,32,46,246},
-                     Color{100,157,181,68});
-            rect(mx+18,my+14,4,88,BLUE);
-            text("SOCOMA  /  APPLICATION CONTROL",mx+36,my+20,1,BLUE,mx+mw-30);
-            text("APP LIBRARY",mx+36,my+39,3,WHITE,mx+mw-24);
+            Color{librarySurfaceChrome.fill.r,librarySurfaceChrome.fill.g,
+                  librarySurfaceChrome.fill.b,librarySurfaceChrome.fill.a},
+            Color{librarySurfaceChrome.edge.r,librarySurfaceChrome.edge.g,
+                  librarySurfaceChrome.edge.b,librarySurfaceChrome.edge.a});
+        const auto libraryHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        if(libraryHeaderChrome.drawSurface) {
+            const SDL_Rect libraryHeaderBounds{mx+18,my+14,mw-36,88};
+            if(!gUiComponents.chromeSurface(
+                libraryHeaderBounds,libraryHeaderChrome,surfaceOpacity))
+                softCard(libraryHeaderBounds.x,libraryHeaderBounds.y,
+                    libraryHeaderBounds.w,libraryHeaderBounds.h,
+                    Color{libraryHeaderChrome.fill.r,libraryHeaderChrome.fill.g,
+                          libraryHeaderChrome.fill.b,libraryHeaderChrome.fill.a},
+                    Color{libraryHeaderChrome.edge.r,libraryHeaderChrome.edge.g,
+                          libraryHeaderChrome.edge.b,libraryHeaderChrome.edge.a});
+            (void)gUiComponents.chromeAccentLine(
+                libraryHeaderBounds,libraryHeaderChrome);
+            rect(mx+18,my+14,4,88,
+                Color{libraryHeaderChrome.accent.r,libraryHeaderChrome.accent.g,
+                      libraryHeaderChrome.accent.b,libraryHeaderChrome.accent.a});
+            const char* libraryEyebrow=themeIndex==1
+                ?(languageRussian?"SOCOMA / ЦЕНТР ПРИЛОЖЕНИЙ":"SOCOMA / APPLICATION CONTROL")
+                :(languageRussian?"DESKNX / ДИСПЕТЧЕР ПРОГРАММ":"DESKNX / APP MANAGER");
+            textRole(libraryEyebrow,mx+36,my+20,
+                desknx::ui::TextRole::Caption,
+                Color{libraryHeaderChrome.accent.r,libraryHeaderChrome.accent.g,
+                      libraryHeaderChrome.accent.b,libraryHeaderChrome.accent.a},mx+mw-30);
+            textRole(languageRussian?"БИБЛИОТЕКА ПРИЛОЖЕНИЙ":"APP LIBRARY",
+                mx+36,my+39,desknx::ui::TextRole::Subheading,
+                Color{libraryHeaderChrome.primaryText.r,libraryHeaderChrome.primaryText.g,
+                      libraryHeaderChrome.primaryText.b,libraryHeaderChrome.primaryText.a},
+                mx+mw-24);
         } else {
-            text("APP LIBRARY",mx+28,my+17,3,WHITE,mx+mw-24);
-            text("Installed games, homebrew and system widgets",
-                 mx+30,my+43,1,MUTED,mx+mw-24);
+            textRole(languageRussian?"БИБЛИОТЕКА ПРИЛОЖЕНИЙ":"APP LIBRARY",
+                mx+28,my+17,desknx::ui::TextRole::Subheading,
+                Color{libraryHeaderChrome.primaryText.r,libraryHeaderChrome.primaryText.g,
+                      libraryHeaderChrome.primaryText.b,libraryHeaderChrome.primaryText.a},
+                mx+mw-24);
+            textRole(languageRussian
+                    ?"Установленные игры, homebrew и системные виджеты"
+                    :"Installed games, homebrew and system widgets",
+                 mx+30,my+43,desknx::ui::TextRole::Body,
+                 Color{libraryHeaderChrome.secondaryText.r,
+                       libraryHeaderChrome.secondaryText.g,
+                       libraryHeaderChrome.secondaryText.b,
+                       libraryHeaderChrome.secondaryText.a},mx+mw-24);
         }
-        struct DrawerChip { int x; int w; const char* label; };
-        const DrawerChip chips[]={{mx+28,96,"Y  SEARCH"},{mx+132,82,"X  SORT"},
-            {mx+222,112,"L/R  FILTER"},{mx+342,82,"-  CLEAR"},
-            {mx+432,126,"R STICK RESCAN"},{mx+566,72,"B  CLOSE"},
-            {mx+646,72,"A  ADD"}};
-        const int chipY=my+(themeIndex==1?64:52);
-        for(const auto& chip:chips) {
-            uiButton(chip.x,chipY,chip.w,25,themeIndex==1?7:9,
-                themeIndex==1?desknx::ui::ButtonVariant::Chip:
-                              desknx::ui::ButtonVariant::Solid,
-                themeIndex==1?Color{22,43,56,255}:Color{31,43,61,255},
-                Color{93,143,166,90},false,false,
-                BLUE);
-            text(chip.label,chip.x+7,chipY+8,1,WHITE,chip.x+chip.w-5);
+        const char* chipLabelsEn[]={"Y  SEARCH","X  SORT","L/R  FILTER","-  CLEAR",
+            "R3  RESCAN","B  CLOSE","A  ADD"};
+        const char* chipLabelsRu[]={"Y  ПОИСК","X  СОРТ","L/R  ФИЛЬТР","-  СБРОС",
+            "R3  СКАН","B  ЗАКРЫТЬ","A  ДОБАВИТЬ"};
+        const char** chipLabels=languageRussian?chipLabelsRu:chipLabelsEn;
+        for(int i=0;i<desknx::ui::LibraryToolbarLayout::ButtonCount;++i) {
+            const auto chip=desknx::ui::LibraryToolbarLayout::button(i,themeIndex);
+            const auto chipChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+            const Color chipFill=themeSurfaceTint(Color{chipChrome.fill.r,
+                chipChrome.fill.g,chipChrome.fill.b,chipChrome.fill.a});
+            const Color chipEdge=themeEdgeTint(Color{chipChrome.edge.r,
+                chipChrome.edge.g,chipChrome.edge.b,chipChrome.edge.a});
+            (void)gUiComponents.button(
+                SDL_Rect{chip.x,chip.y,chip.width,chip.height},
+                desknx::ui::ButtonVariant::Chip,
+                desknx::ui::ButtonState{},
+                SDL_Color{chipFill.r,chipFill.g,chipFill.b,chipFill.a},
+                SDL_Color{chipEdge.r,chipEdge.g,chipEdge.b,chipEdge.a},
+                chipChrome.radius,
+                SDL_Color{chipChrome.accent.r,chipChrome.accent.g,
+                          chipChrome.accent.b,chipChrome.accent.a});
+            text(chipLabels[i],chip.x+7,chip.y+18,1,
+                Color{chipChrome.primaryText.r,chipChrome.primaryText.g,
+                      chipChrome.primaryText.b,chipChrome.primaryText.a},
+                chip.x+chip.width-5);
         }
-        std::string viewLabel=std::string("FILTER: ")+
-            desknx::catalog_view::FilterName(catalogueFilter)+"     SORT: "+
-            desknx::catalog_view::SortName(catalogueSort);
-        if(!catalogueQuery.empty())viewLabel+="     SEARCH: "+catalogueQuery;
-        if(!catalogCompleteNow)viewLabel+="     /  UPDATING";
+        const char* filterLabel=desknx::catalog_view::FilterName(catalogueFilter);
+        const char* sortLabel=desknx::catalog_view::SortName(catalogueSort);
+        if(languageRussian) {
+            switch(catalogueFilter) {
+                case desknx::catalog_view::FilterMode::All: filterLabel="ВСЕ"; break;
+                case desknx::catalog_view::FilterMode::Games: filterLabel="ИГРЫ"; break;
+                case desknx::catalog_view::FilterMode::Homebrew: filterLabel="HOMEBREW"; break;
+                case desknx::catalog_view::FilterMode::Widgets: filterLabel="ВИДЖЕТЫ"; break;
+            }
+            switch(catalogueSort) {
+                case desknx::catalog_view::SortMode::Name: sortLabel="ИМЯ"; break;
+                case desknx::catalog_view::SortMode::Recent: sortLabel="НЕДАВНИЕ"; break;
+                case desknx::catalog_view::SortMode::Size: sortLabel="РАЗМЕР"; break;
+            }
+        }
+        std::string viewLabel=std::string(languageRussian?"ФИЛЬТР: ":"FILTER: ")+
+            filterLabel+(languageRussian?"     СОРТ: ":"     SORT: ")+sortLabel;
+        if(!catalogueQuery.empty())
+            viewLabel+=(languageRussian?"     ПОИСК: ":"     SEARCH: ")+catalogueQuery;
+        if(!catalogCompleteNow)viewLabel+=(languageRussian?"     /  ОБНОВЛЕНИЕ":"     /  UPDATING");
         if(catalogueNsErrorNow!=0) {
             char nsError[40]{};
             std::snprintf(nsError,sizeof(nsError),"     /  NS  0X%08X",
                 static_cast<unsigned int>(catalogueNsErrorNow));
             viewLabel+=nsError;
         }
-        text(viewLabel,mx+28,my+(themeIndex==1?96:82),1,
-             BLUE,mx+mw-22);
-        if(themeIndex!=1)
-            text("SELECT AN APP TO SEE DETAILS",mx+28,my+96,1,MUTED,mx+760);
+        const int toolbarBottom=desknx::ui::LibraryToolbarLayout::button(
+            0,themeIndex).y+desknx::ui::LibraryToolbarLayout::ButtonHeight;
+        const int statusY=toolbarBottom+4;
+        const Color libraryAccent{libraryHeaderChrome.accent.r,
+            libraryHeaderChrome.accent.g,libraryHeaderChrome.accent.b,
+            libraryHeaderChrome.accent.a};
+        text(viewLabel,mx+28,statusY,1,libraryAccent,mx+mw-22);
+        if(!libraryHeaderChrome.drawSurface)
+            text("SELECT AN APP TO SEE DETAILS",mx+28,my+114,1,
+                 Color{libraryHeaderChrome.secondaryText.r,
+                       libraryHeaderChrome.secondaryText.g,
+                       libraryHeaderChrome.secondaryText.b,
+                       libraryHeaderChrome.secondaryText.a},mx+760);
         if(available.empty()) { listIndex=0; listOffset=0; }
         else {
             listIndex=std::max(0,std::min(listIndex,static_cast<int>(available.size())-1));
             listOffset=desknx::library_grid::offsetForSelection(
                 listIndex,static_cast<int>(available.size()));
         }
-        roundRect(mx+20,my+110,744,410,16,Color{13,19,29,255});
+        const auto libraryListChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryListSurface);
+        const SDL_Rect libraryListBounds{mx+20,my+122,744,398};
+        if(libraryListChrome.bevel) {
+            classicPanel(libraryListBounds.x,libraryListBounds.y,
+                libraryListBounds.w,libraryListBounds.h,false,
+                Color{libraryListChrome.fill.r,libraryListChrome.fill.g,
+                      libraryListChrome.fill.b,libraryListChrome.fill.a});
+        } else if(libraryListChrome.drawSurface) {
+            if(!gUiComponents.materialSurface(libraryListBounds,
+                SDL_Color{libraryListChrome.fill.r,libraryListChrome.fill.g,
+                          libraryListChrome.fill.b,libraryListChrome.fill.a},
+                SDL_Color{libraryListChrome.edge.r,libraryListChrome.edge.g,
+                          libraryListChrome.edge.b,libraryListChrome.edge.a},
+                libraryListChrome.material,libraryListChrome.radius,true,
+                surfaceOpacity))
+                roundRect(libraryListBounds.x,libraryListBounds.y,
+                    libraryListBounds.w,libraryListBounds.h,
+                    libraryListChrome.radius,
+                    Color{libraryListChrome.fill.r,libraryListChrome.fill.g,
+                          libraryListChrome.fill.b,libraryListChrome.fill.a});
+        }
         if(!catalogCompleteNow&&available.empty()) {
-            text("PREPARING YOUR LIBRARY",mx+42,my+150,2,WHITE,mx+720);
-            text("The first scan reads installed apps and SD-card homebrew.",
-                 mx+42,my+184,1,MUTED,mx+720);
+            textRole(languageRussian?"ПОДГОТОВКА БИБЛИОТЕКИ":"PREPARING YOUR LIBRARY",
+                mx+42,my+150,desknx::ui::TextRole::Body,WHITE,mx+720);
+            textRole(languageRussian
+                    ?"Первое сканирование читает установленные игры и homebrew с SD-карты."
+                    :"The first scan reads installed apps and SD-card homebrew.",
+                 mx+42,my+181,desknx::ui::TextRole::Body,MUTED,mx+720);
         } else if(catalogCompleteNow&&available.empty()) {
             if(!catalogueNsAvailableNow) {
                 char errorText[96]{};
-                std::snprintf(errorText,sizeof(errorText),"GAME SERVICE UNAVAILABLE  0X%08X",
+                std::snprintf(errorText,sizeof(errorText),"%s  0X%08X",
+                    languageRussian?"СЛУЖБА ИГР НЕДОСТУПНА":"GAME SERVICE UNAVAILABLE",
                     static_cast<unsigned int>(catalogueNsErrorNow));
-                text(errorText,mx+42,my+150,1,RED,mx+720);
-                text("A saved library will appear here when a valid cache is available.",
-                     mx+42,my+180,1,MUTED,mx+720);
+                textRole(errorText,mx+42,my+150,desknx::ui::TextRole::Caption,RED,mx+720);
+                textRole(languageRussian
+                        ?"Сохранённая библиотека появится здесь, когда кэш станет доступен."
+                        :"A saved library will appear here when a valid cache is available.",
+                     mx+42,my+180,desknx::ui::TextRole::Body,MUTED,mx+720);
             } else {
-                text("NO MATCHING APPS",mx+42,my+150,2,WHITE,mx+720);
-                text("Change the filter or clear your search.",
-                     mx+42,my+184,1,MUTED,mx+720);
+                textRole(languageRussian?"НЕТ ПОДХОДЯЩИХ ПРИЛОЖЕНИЙ":"NO MATCHING APPS",
+                    mx+42,my+150,desknx::ui::TextRole::Body,WHITE,mx+720);
+                textRole(languageRussian
+                        ?"Измените фильтр или очистите поисковый запрос."
+                        :"Change the filter or clear your search.",
+                     mx+42,my+181,desknx::ui::TextRole::Body,MUTED,mx+720);
             }
         } else {
-            constexpr int cardX=138,cardY=180,cardW=232,cardH=120;
-            constexpr int cardStepX=242,cardStepY=130;
             for(int row=0;row<desknx::library_grid::VisibleRows;++row) {
                 for(int column=0;column<desknx::library_grid::Columns;++column) {
                     const int i=desknx::library_grid::indexAt(listOffset,row,column,
                         static_cast<int>(available.size()));
                     if(i<0)continue;
                     const Candidate& candidate=available[static_cast<size_t>(i)];
-                    const int x=cardX+column*cardStepX,y=cardY+row*cardStepY;
+                    const auto cardBounds=desknx::ui::LibraryCardGridLayout::card(row,column);
+                    const int x=cardBounds.x,y=cardBounds.y;
+                    constexpr int cardW=desknx::ui::LibraryCardGridLayout::CardWidth;
+                    constexpr int cardH=desknx::ui::LibraryCardGridLayout::CardHeight;
                     const bool selectedCard=i==listIndex;
                     Tile iconTile{candidate.kind,candidate.title,candidate.data,0,0,1,1,candidate.color};
                     std::string appBadge=typeName(candidate.kind);
@@ -5541,30 +6487,14 @@ void drawScreen() {
                         appBadge=candidate.displayVersion.empty()
                             ?(languageRussian?"ВЕРСИЯ Н/Д":"VERSION N/A")
                             :"v"+candidate.displayVersion;
-                        const auto verdict=nextendoVersionVerdict(
-                            candidate.data,candidate.displayVersion);
-                        switch(verdict.state) {
-                            case desknx::nextendo::CompatibilityState::Accepted:
-                                badgeColor=GREEN;
-                                break;
-                            case desknx::nextendo::CompatibilityState::UpdateRequired:
-                                appBadge=verdict.recommended.empty()?"UPDATE REQUIRED":
-                                    "UPDATE  v"+verdict.recommended;
-                                badgeColor=Color{255,190,82,255};
-                                break;
-                            case desknx::nextendo::CompatibilityState::Disabled:
-                                appBadge="NEXTENDO OFF";
-                                badgeColor=RED;
-                                break;
-                            case desknx::nextendo::CompatibilityState::NotListed:
-                            case desknx::nextendo::CompatibilityState::Unknown:
-                                badgeColor=MUTED;
-                                break;
-                        }
                     }
                     const bool artworkCandidate=candidate.kind==Kind::Game||
                         candidate.kind==Kind::Nro;
                     if(artworkCandidate) {
+                        const auto cardStyle=gUiComponents.componentStyle(
+                            desknx::ui::ThemeComponentRole::Tile,
+                            selectedCard,selectedCard);
+                        const int cardRadius=cardStyle.radius;
                         const Color accent=COLORS[static_cast<size_t>(candidate.color)%
                             COLORS.size()];
                         const Color cardFill=selectedCard
@@ -5576,7 +6506,7 @@ void drawScreen() {
                             SDL_Color{cardFill.r,cardFill.g,cardFill.b,cardFill.a},
                             SDL_Color{cardEdge.r,cardEdge.g,cardEdge.b,cardEdge.a},
                             SDL_Color{accent.r,accent.g,accent.b,accent.a},
-                            selectedCard,surfaceOpacity,UiCornerRadius);
+                            cardStyle.focusGlow,surfaceOpacity,cardRadius);
                         const SDL_Rect viewport{x+1,y+1,cardW-2,cardH-2};
                         SDL_Texture* cover=gIconCache.get(
                             iconTile,desknx::artwork::tileRenderPriority(selectedCard));
@@ -5585,15 +6515,15 @@ void drawScreen() {
                         const bool coverDrawn=cover&&gTileRenderer.artworkImage(
                             cover,viewport,desknx::artwork::FitMode::Cover,
                             SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},
-                            UiCornerRadius);
+                            cardRadius);
                         if(!coverDrawn)
                             drawTileIcon(iconTile,x+(cardW-58)/2,y+12,58,selectedCard);
 
                         const auto labelMetrics=desknx::ui::TileRenderer::labelLayout(
-                            viewport.w,viewport.h,true,UiCornerRadius);
+                            viewport.w,viewport.h,true,cardRadius);
                         const auto& titleLines=cachedTileTitleLines(candidate.title,
                             static_cast<size_t>(labelMetrics.maxCharacters));
-                        (void)gTileRenderer.labelScrim(viewport,true,224,UiCornerRadius);
+                        (void)gTileRenderer.labelScrim(viewport,true,224,cardRadius);
                         textCentered(titleLines[0],x+cardW/2,
                             y+cardH-labelMetrics.stripHeight+
                                 labelMetrics.firstLineOffset,
@@ -5624,7 +6554,7 @@ void drawScreen() {
                                 x+cardW-30,y+14,16,
                                 favorite?Color{255,207,112,255}:Color{183,197,215,230});
                         }
-                        (void)gTileRenderer.maskRoundedCorners(viewport,UiCornerRadius,
+                        (void)gTileRenderer.maskRoundedCorners(viewport,cardRadius,
                             SDL_Color{cardFill.r,cardFill.g,cardFill.b,cardFill.a});
                         if(selectedCard)drawSelectionFrame(x,y,cardW,cardH,focusAccent());
                     } else {
@@ -5634,112 +6564,108 @@ void drawScreen() {
                         drawTileIcon(iconTile,x+(cardW-66)/2,y+7,66,selectedCard);
                         if(selectedCard)outline(x+1,y+1,cardW-2,cardH-2,focusAccent());
                         textCentered(candidate.title,x+cardW/2,y+79,2,
-                            selectedCard?WHITE:Color{201,211,225,255},x+8,x+cardW-8);
+                            selectedCard?Color{255,255,255,255}:Color{201,211,225,255},x+8,x+cardW-8);
                         textCentered(appBadge,x+cardW/2,y+101,1,badgeColor,x+8,x+cardW-8);
                     }
                 }
             }
         }
-        sidePanelCard(mx+780,my+110,252,438,Color{22,31,45,255},Color{255,255,255,18});
+        const auto libraryDetailChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryDetailSurface);
+        const SDL_Rect libraryDetailBounds{mx+780,my+110,252,438};
+        if(!gUiComponents.chromeSurface(
+            libraryDetailBounds,libraryDetailChrome,surfaceOpacity))
+            sidePanelCard(libraryDetailBounds.x,libraryDetailBounds.y,
+                libraryDetailBounds.w,libraryDetailBounds.h,
+                Color{libraryDetailChrome.fill.r,libraryDetailChrome.fill.g,
+                      libraryDetailChrome.fill.b,libraryDetailChrome.fill.a},
+                Color{libraryDetailChrome.edge.r,libraryDetailChrome.edge.g,
+                      libraryDetailChrome.edge.b,libraryDetailChrome.edge.a});
         if(!available.empty()) {
             const Candidate& selected=available[static_cast<size_t>(
                 std::max(0,std::min(listIndex,static_cast<int>(available.size())-1)))];
             Tile preview{selected.kind,selected.title,selected.data,0,0,1,1,selected.color};
             drawTileIcon(preview,mx+866,my+128,78,true);
-            text(selected.title,mx+798,my+218,2,WHITE,mx+mw-30);
+            textRole(selected.title,mx+798,my+216,
+                desknx::ui::TextRole::Body,WHITE,mx+mw-30);
             std::string detailType=typeName(selected.kind);
             Color detailColor=BLUE;
             if(selected.kind==Kind::Game) {
                 detailType=selected.displayVersion.empty()
                     ?(languageRussian?"УСТАНОВЛЕНА: Н/Д":"INSTALLED: N/A")
                     :(languageRussian?"УСТАНОВЛЕНА: ":"INSTALLED: ")+selected.displayVersion;
-                // Do not present Nintendo's eShop update state as an online
-                // compatibility signal. Nextendo's signed catalogue will own
-                // the green/amber verdict once the app has a registered client ID.
                 detailColor=BLUE;
             }
-            text(detailType,mx+800,my+252,1,detailColor,mx+mw-30);
+            textRole(detailType,mx+800,my+249,
+                desknx::ui::TextRole::Caption,detailColor,mx+mw-30);
             if(selected.kind==Kind::Game) {
-                text("TITLE ID",mx+800,my+278,1,MUTED,mx+mw-30);
-                text(selected.data,mx+800,my+296,1,WHITE,mx+mw-30);
+                textRole(languageRussian?"ID ЗАГОЛОВКА":"TITLE ID",mx+800,my+278,
+                    desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
+                textRole(selected.data,mx+800,my+294,
+                    desknx::ui::TextRole::Body,WHITE,mx+mw-30);
                 if(selected.occupiedSizeAvailable&&selected.occupiedSizeBytes>0) {
                     char sizeLabel[64]{};
                     const double gib=static_cast<double>(selected.occupiedSizeBytes)/(1024.0*1024.0*1024.0);
-                    if(gib>=1.0)std::snprintf(sizeLabel,sizeof(sizeLabel),"INSTALLED SIZE  %.2f GB",gib);
-                    else std::snprintf(sizeLabel,sizeof(sizeLabel),"INSTALLED SIZE  %.0f MB",
+                    const char* sizePrefix=languageRussian?"РАЗМЕР":"INSTALLED SIZE";
+                    if(gib>=1.0)std::snprintf(sizeLabel,sizeof(sizeLabel),"%s  %.2f GB",sizePrefix,gib);
+                    else std::snprintf(sizeLabel,sizeof(sizeLabel),"%s  %.0f MB",sizePrefix,
                         static_cast<double>(selected.occupiedSizeBytes)/(1024.0*1024.0));
-                    text(sizeLabel,mx+800,my+318,1,MUTED,mx+mw-30);
+                    textRole(sizeLabel,mx+800,my+318,
+                        desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 } else {
-                    text("INSTALLED SIZE  --",mx+800,my+318,1,MUTED,mx+mw-30);
+                    textRole(languageRussian?"РАЗМЕР  --":"INSTALLED SIZE  --",
+                        mx+800,my+318,desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 }
-                const auto compatibility=nextendoVersionVerdict(
-                    selected.data,selected.displayVersion);
-                std::string compatibilityLabel="NEXTENDO  /  UNKNOWN";
-                Color compatibilityColor=MUTED;
-                switch(compatibility.state) {
-                    case desknx::nextendo::CompatibilityState::Accepted:
-                        compatibilityLabel="NEXTENDO  /  ONLINE VERSION";
-                        compatibilityColor=GREEN;
-                        break;
-                    case desknx::nextendo::CompatibilityState::UpdateRequired:
-                        compatibilityLabel=compatibility.recommended.empty()
-                            ?"NEXTENDO  /  UPDATE REQUIRED":
-                            "NEXTENDO  /  UPDATE TO v"+compatibility.recommended;
-                        compatibilityColor=Color{255,190,82,255};
-                        break;
-                    case desknx::nextendo::CompatibilityState::Disabled:
-                        compatibilityLabel="NEXTENDO  /  ONLINE DISABLED";
-                        compatibilityColor=RED;
-                        break;
-                    case desknx::nextendo::CompatibilityState::NotListed:
-                        compatibilityLabel="NEXTENDO  /  NOT LISTED";
-                        break;
-                    case desknx::nextendo::CompatibilityState::Unknown:
-                        break;
-                }
-                text(compatibilityLabel,mx+800,my+340,1,compatibilityColor,mx+mw-30);
-                unsigned onlinePlayers=0;
-                const bool onlineFresh=nextendoPlayersSnapshotForTitle(selected.data,onlinePlayers);
-                char onlineLabel[64]{};
-                if(onlineFresh)std::snprintf(onlineLabel,sizeof(onlineLabel),"ONLINE  %u PLAYERS",onlinePlayers);
-                else std::snprintf(onlineLabel,sizeof(onlineLabel),"ONLINE  UNKNOWN (NEXTENDO)");
-                text(onlineLabel,mx+800,my+362,1,onlineFresh?(onlinePlayers?GREEN:MUTED):MUTED,mx+mw-30);
                 if(!selected.playStatsQueried) {
-                    text("PLAY STATS NOT LOADED",mx+800,my+384,1,MUTED,mx+mw-30);
+                    textRole(languageRussian?"СТАТИСТИКА НЕ ЗАГРУЖЕНА":"PLAY STATS NOT LOADED",
+                        mx+800,my+340,desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 } else if(!selected.playStatsAvailable) {
-                    text("PLAY STATS UNAVAILABLE",mx+800,my+384,1,RED,mx+mw-30);
+                    textRole(languageRussian?"СТАТИСТИКА НЕДОСТУПНА":"PLAY STATS UNAVAILABLE",
+                        mx+800,my+340,desknx::ui::TextRole::Caption,RED,mx+mw-30);
                 } else {
                     char playLabel[48]{};
                     const unsigned long long minutes=
                         static_cast<unsigned long long>(selected.playtimeSeconds/60);
                     if(minutes<60)
-                        std::snprintf(playLabel,sizeof(playLabel),"PLAY TIME  %llu MIN",minutes);
+                        std::snprintf(playLabel,sizeof(playLabel),"%s  %llu %s",
+                            languageRussian?"ВРЕМЯ":"PLAY TIME",minutes,
+                            languageRussian?"МИН":"MIN");
                     else
-                        std::snprintf(playLabel,sizeof(playLabel),"PLAY TIME  %lluH %02lluM",
-                                      minutes/60,minutes%60);
-                    text(playLabel,mx+800,my+384,1,MUTED,mx+mw-30);
+                        std::snprintf(playLabel,sizeof(playLabel),"%s  %llu:%02llu",
+                            languageRussian?"ВРЕМЯ":"PLAY TIME",minutes/60,minutes%60);
+                    textRole(playLabel,mx+800,my+384,
+                        desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 }
                 char launchLabel[48]{};
-                std::snprintf(launchLabel,sizeof(launchLabel),"LAUNCHES  %u",selected.launchCount);
-                text(launchLabel,mx+800,my+406,1,MUTED,mx+mw-30);
+                std::snprintf(launchLabel,sizeof(launchLabel),"%s  %u",
+                    languageRussian?"ЗАПУСКИ":"LAUNCHES",selected.launchCount);
+                textRole(launchLabel,mx+800,my+406,
+                    desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 if(selected.lastPlayed!=0) {
                     const std::time_t stamp=static_cast<std::time_t>(selected.lastPlayed);
                     std::tm local{};char dateLabel[48]{};
                     if(localtime_r(&stamp,&local)&&
-                       std::strftime(dateLabel,sizeof(dateLabel),"LAST PLAYED  %d.%m.%Y",&local))
-                        text(dateLabel,mx+800,my+428,1,MUTED,mx+mw-30);
+                       std::strftime(dateLabel,sizeof(dateLabel),
+                           languageRussian?"ИГРАЛИ  %d.%m.%Y":"LAST PLAYED  %d.%m.%Y",&local))
+                        textRole(dateLabel,mx+800,my+428,
+                            desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 } else {
-                    text("NOT PLAYED YET",mx+800,my+428,1,MUTED,mx+mw-30);
+                    textRole(languageRussian?"ЕЩЁ НЕ ЗАПУСКАЛАСЬ":"NOT PLAYED YET",
+                        mx+800,my+428,desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
                 }
             } else if(selected.kind==Kind::Nro) {
                 std::string fileName=selected.data;
                 const size_t slash=fileName.find_last_of('/');
                 const std::string folder=slash==std::string::npos?std::string{}:fileName.substr(0,slash);
                 if(slash!=std::string::npos)fileName=fileName.substr(slash+1);
-                text("FILE",mx+800,my+282,1,MUTED,mx+mw-30);
-                text(fileName,mx+800,my+300,1,WHITE,mx+mw-30);
-                text("FOLDER",mx+800,my+326,1,MUTED,mx+mw-30);
-                text(folder,mx+800,my+344,1,WHITE,mx+mw-30);
+                textRole(languageRussian?"ФАЙЛ":"FILE",mx+800,my+282,
+                    desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
+                textRole(fileName,mx+800,my+298,
+                    desknx::ui::TextRole::Body,WHITE,mx+mw-30);
+                textRole(languageRussian?"ПАПКА":"FOLDER",mx+800,my+326,
+                    desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
+                textRole(folder,mx+800,my+342,
+                    desknx::ui::TextRole::Caption,WHITE,mx+mw-30);
                 const uint64_t bytes=cachedNroFileSize(selected.data);
                 if(bytes>0) {
                     char sizeLabel[48]{};
@@ -5750,36 +6676,56 @@ void drawScreen() {
                     text(sizeLabel,mx+800,my+370,1,MUTED,mx+mw-30);
                 }
             } else {
-                text("SYSTEM WIDGET",mx+800,my+282,1,MUTED,mx+mw-30);
-                text("Adds live information to your desktop.",mx+800,my+302,1,WHITE,mx+mw-30);
+                textRole(languageRussian?"СИСТЕМНЫЙ ВИДЖЕТ":"SYSTEM WIDGET",
+                    mx+800,my+282,desknx::ui::TextRole::Caption,MUTED,mx+mw-30);
+                textRole(languageRussian
+                        ?"Показывает актуальную информацию на рабочем столе."
+                        :"Adds live information to your desktop.",
+                    mx+800,my+302,desknx::ui::TextRole::Body,WHITE,mx+mw-30);
             }
             text(std::to_string(listIndex+1)+" OF "+std::to_string(available.size()),
                  mx+800,my+438,1,MUTED,mx+mw-30);
-            roundRect(mx+792,my+462,228,38,11,Color{49,119,199,255});
-            text("A  ADD TO WORKSPACE",mx+823,my+475,1,WHITE,mx+mw-30);
-            const int actionY=my+508;
+            using DetailLayout=desknx::ui::LibraryDetailLayout;
+            const auto add=DetailLayout::addButton;
+            const auto libraryAddChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{add.x,add.y,add.width,add.height},
+                libraryAddChrome,surfaceOpacity);
+            textRole("A  ADD TO WORKSPACE",add.x+24,add.y+7,
+                desknx::ui::TextRole::Body,
+                Color{libraryAddChrome.primaryText.r,libraryAddChrome.primaryText.g,
+                      libraryAddChrome.primaryText.b,libraryAddChrome.primaryText.a},
+                mx+mw-30);
             if(selected.kind==Kind::Game) {
                 const bool selectedFavorite=isFavoriteTitleId(selected.data);
-                const int starX=mx+792;
-                uiButton(starX,actionY,40,32,9,desknx::ui::ButtonVariant::Chip,
+                const auto star=DetailLayout::favoriteButton;
+                uiButton(star.x,star.y,star.width,star.height,9,
+                    desknx::ui::ButtonVariant::Chip,
                     selectedFavorite?Color{75,58,29,255}:Color{34,48,65,255},
                     selectedFavorite?Color{255,207,112,110}:Color{255,255,255,24},
                     false,false,selectedFavorite?Color{255,207,112,255}:MUTED);
                 drawSystemIcon(selectedFavorite?desknx::ui::IconId::StarFilled:
-                    desknx::ui::IconId::StarOutline,starX+11,actionY+7,18,
+                    desknx::ui::IconId::StarOutline,star.x+11,star.y+7,18,
                     selectedFavorite?Color{255,207,112,255}:Color{178,190,207,255});
                 if(editing) {
-                    uiButton(mx+838,actionY,76,32,9,desknx::ui::ButtonVariant::Chip,
+                    const auto name=DetailLayout::renameButton;
+                    uiButton(name.x,name.y,name.width,name.height,9,
+                        desknx::ui::ButtonVariant::Chip,
                         Color{43,61,85,255},Color{255,255,255,18});
-                    text("NAME",mx+858,actionY+11,1,WHITE,mx+910);
-                    uiButton(mx+920,actionY,98,32,9,desknx::ui::ButtonVariant::Chip,
-                        Color{39,83,119,255},Color{106,175,255,80},false,false,BLUE);
-                    text("COVER",mx+946,actionY+11,1,WHITE,mx+1010);
-                } else {
-                    uiButton(mx+844,actionY,174,32,9,
+                    text("NAME",name.x+20,name.y+11,1,WHITE,name.x+name.width-10);
+                    const auto cover=DetailLayout::coverButton;
+                    uiButton(cover.x,cover.y,cover.width,cover.height,9,
                         desknx::ui::ButtonVariant::Chip,
                         Color{39,83,119,255},Color{106,175,255,80},false,false,BLUE);
-                    text("EDIT MODE",mx+894,actionY+11,1,WHITE,mx+1016);
+                    text("COVER",cover.x+16,cover.y+11,1,WHITE,cover.x+cover.width-8);
+                } else {
+                    const auto editMode=DetailLayout::editModeButton;
+                    uiButton(editMode.x,editMode.y,editMode.width,editMode.height,9,
+                        desknx::ui::ButtonVariant::Chip,
+                        Color{39,83,119,255},Color{106,175,255,80},false,false,BLUE);
+                    text("EDIT MODE",editMode.x+50,editMode.y+11,1,WHITE,
+                        editMode.x+editMode.width-12);
                 }
             }
         }
@@ -5795,72 +6741,263 @@ void drawScreen() {
     if(gSurfaceManager.contains(SurfaceId::WorkspaceMenu)) {
 
         modalCard(340,176,600,370,Color{18,25,37,255},Color{255,255,255,26});
-        textRole("WORKSPACE OPTIONS",390,194,desknx::ui::TextRole::Heading,WHITE,900);
+        const auto workspaceMenuHeader=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect workspaceMenuHeaderBounds{374,184,532,46};
+        (void)gUiComponents.chromeSurface(
+            workspaceMenuHeaderBounds,workspaceMenuHeader,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(workspaceMenuHeaderBounds,workspaceMenuHeader);
+        textRole(languageRussian?"ПАРАМЕТРЫ РАБОЧЕГО СТОЛА":"WORKSPACE OPTIONS",
+            390,190,desknx::ui::TextRole::Heading,
+            Color{workspaceMenuHeader.primaryText.r,workspaceMenuHeader.primaryText.g,
+                  workspaceMenuHeader.primaryText.b,workspaceMenuHeader.primaryText.a},900);
         const Workspace& current=desks[static_cast<size_t>(deskIndex)];
         const bool canMoveTile=editing&&itemAt(current,selectedX,selectedY)>=0;
-        const char* actions[]={"OPEN WORKSPACE","MOVE ICON TO ANOTHER DESKTOP","CUSTOMIZE DESKTOP",
-                               "RENAME WORKSPACE","DELETE WORKSPACE","CANCEL"};
-        for(int i=0;i<6;++i) {
-            const int yy=238+i*44;
-            if(i==workspaceMenuIndex)roundRect(390,yy,500,38,10,Color{45,61,82,255});
-            const Color labelColor=(i==1&&!canMoveTile)?Color{91,101,118,255}:
-                                   (i==workspaceMenuIndex?WHITE:MUTED);
-            text(actions[i],412,yy+12,1,labelColor,875);
+        const char* actions[]={
+            languageRussian?"ОТКРЫТЬ РАБОЧИЙ СТОЛ":"OPEN WORKSPACE",
+            languageRussian?"ПЕРЕМЕСТИТЬ ПЛИТКУ":"MOVE TILE TO ANOTHER WORKSPACE",
+            languageRussian?"НАСТРОИТЬ РАБОЧИЙ СТОЛ":"CUSTOMIZE WORKSPACE",
+            languageRussian?"ПЕРЕИМЕНОВАТЬ":"RENAME WORKSPACE",
+            languageRussian?"УДАЛИТЬ РАБОЧИЙ СТОЛ":"DELETE WORKSPACE",
+            languageRussian?"ОТМЕНА":"CANCEL"
+        };
+        for(int i=0;i<desknx::ui::WorkspaceMenuLayout::ActionCount;++i) {
+            const auto row=desknx::ui::WorkspaceMenuLayout::row(i);
+            const bool disabled=i==1&&!canMoveTile;
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,i==workspaceMenuIndex);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y,row.width,row.height},rowChrome,surfaceOpacity);
+            const auto& labelToken=disabled?themeDesign.colors.textTertiary:
+                (i==workspaceMenuIndex?themeDesign.colors.textPrimary:
+                                      themeDesign.colors.textSecondary);
+            textRole(actions[i],row.x+22,row.y+7,desknx::ui::TextRole::Body,
+                Color{labelToken.r,labelToken.g,labelToken.b,labelToken.a},
+                row.x+row.width-12);
         }
-        text("EDIT MODE: SELECT A TILE BEFORE MOVING IT",390,512,1,MUTED,900);
-        text("D-PAD + L/R WHILE DRAGGING ALSO MOVES BETWEEN DESKTOPS",
-             390,528,1,BLUE,920);
+        textRole(languageRussian?"РЕЖИМ РЕДАКТИРОВАНИЯ: ВЫБЕРИТЕ ПЛИТКУ ДЛЯ ПЕРЕМЕЩЕНИЯ":
+             "EDIT MODE: SELECT A TILE BEFORE MOVING IT",390,514,
+             desknx::ui::TextRole::Caption,
+             Color{themeDesign.colors.textSecondary.r,themeDesign.colors.textSecondary.g,
+                   themeDesign.colors.textSecondary.b,themeDesign.colors.textSecondary.a},900);
+        textRole(languageRussian?"ПРИ ПЕРЕТАСКИВАНИИ L/R МЕНЯЮТ РАБОЧИЙ СТОЛ":
+             "D-PAD + L/R WHILE DRAGGING ALSO MOVES BETWEEN WORKSPACES",
+             390,532,desknx::ui::TextRole::Caption,
+             Color{themeDesign.colors.accent.r,themeDesign.colors.accent.g,
+                   themeDesign.colors.accent.b,themeDesign.colors.accent.a},920);
     }
     if(gSurfaceManager.contains(SurfaceId::WorkspaceSettings)) {
 
         modalCard(300,104,680,520,Color{17,24,36,255},Color{255,255,255,28});
         const Workspace& desk=desks[static_cast<size_t>(deskIndex)];
-        textRole("CUSTOMIZE DESKTOP",344,130,desknx::ui::TextRole::Heading,WHITE,930);
-        text(desk.name+"  /  PERSONAL APPEARANCE",346,168,1,MUTED,930);
-        roundRect(842,132,92,32,10,Color{54,57,66,255});
-        text("B  BACK",856,143,1,WHITE,926);
-        const char* fitNames[]={"COVER","CONTAIN","STRETCH"};
-        const char* labels[]={"CHOOSE DESKTOP BACKGROUND","BACKGROUND FIT","GAME ART FIT",
-                              "TITLE OVERLAY","ACCENT COLOR","RESET DESKTOP STYLE","DONE"};
+        const auto workspaceAppearanceHeader=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect workspaceAppearanceHeaderBounds{324,116,632,58};
+        (void)gUiComponents.chromeSurface(
+            workspaceAppearanceHeaderBounds,workspaceAppearanceHeader,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(
+            workspaceAppearanceHeaderBounds,workspaceAppearanceHeader);
+        textRole(languageRussian?"НАСТРОЙКА РАБОЧЕГО СТОЛА":"CUSTOMIZE DESKTOP",
+            344,122,desknx::ui::TextRole::Heading,
+            Color{workspaceAppearanceHeader.primaryText.r,
+                  workspaceAppearanceHeader.primaryText.g,
+                  workspaceAppearanceHeader.primaryText.b,
+                  workspaceAppearanceHeader.primaryText.a},930);
+        textRole(desk.name+(languageRussian?"  /  ОФОРМЛЕНИЕ":"  /  PERSONAL APPEARANCE"),
+            346,178,desknx::ui::TextRole::Caption,
+            Color{themeDesign.colors.textSecondary.r,themeDesign.colors.textSecondary.g,
+                  themeDesign.colors.textSecondary.b,themeDesign.colors.textSecondary.a},930);
+        const auto close=desknx::ui::WorkspaceAppearanceLayout::closeButton;
+        const auto workspaceAppearanceBack=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{close.x,close.y,close.width,close.height},
+            workspaceAppearanceBack,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",close.x+10,close.y+8,
+            desknx::ui::TextRole::Body,
+            Color{workspaceAppearanceBack.primaryText.r,
+                  workspaceAppearanceBack.primaryText.g,
+                  workspaceAppearanceBack.primaryText.b,
+                  workspaceAppearanceBack.primaryText.a},close.x+close.width-8);
+        const char* fitNames[]={languageRussian?"ЗАПОЛНИТЬ":"COVER",
+                                languageRussian?"ВПИСАТЬ":"CONTAIN",
+                                languageRussian?"РАСТЯНУТЬ":"STRETCH"};
+        const char* labels[]={
+            languageRussian?"ФОН РАБОЧЕГО СТОЛА":"CHOOSE DESKTOP BACKGROUND",
+            languageRussian?"ВПИСЫВАНИЕ ФОНА":"BACKGROUND FIT",
+            languageRussian?"ВПИСЫВАНИЕ ОБЛОЖКИ":"GAME ART FIT",
+            languageRussian?"ПРОЗРАЧНОСТЬ НАЗВАНИЯ":"TITLE OVERLAY",
+            languageRussian?"ЦВЕТ АКЦЕНТА":"ACCENT COLOR",
+            languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ":"RESET DESKTOP STYLE",
+            languageRussian?"ГОТОВО":"DONE"
+        };
         const std::string values[]={
-            desk.backgroundPath.empty()?"GLOBAL WALLPAPER":"CUSTOM IMAGE",
+            desk.backgroundPath.empty()?(languageRussian?"СИСТЕМНЫЕ ОБОИ":"GLOBAL WALLPAPER"):
+                                         (languageRussian?"СВОЁ ИЗОБРАЖЕНИЕ":"CUSTOM IMAGE"),
             fitNames[std::max(0,std::min(2,desk.backgroundFit))],
             fitNames[std::max(0,std::min(2,desk.artworkMode))],
             std::to_string(desk.labelOpacity)+" / 255",
-            desk.accentColor<0?"AUTO / TILE COLORS":"PALETTE "+std::to_string(desk.accentColor+1),
-            "RESTORE DEFAULTS","CLOSE THIS MENU"
+            desk.accentColor<0?(languageRussian?"АВТО / ЦВЕТ ПЛИТКИ":"AUTO / TILE COLORS"):
+                (languageRussian?"ПАЛИТРА ":"PALETTE ")+std::to_string(desk.accentColor+1),
+            languageRussian?"ВОССТАНОВИТЬ ПО УМОЛЧАНИЮ":"RESTORE DEFAULTS",
+            languageRussian?"ЗАКРЫТЬ МЕНЮ":"CLOSE THIS MENU"
         };
-        for(int i=0;i<7;++i) {
-            const int yy=216+i*48;
-            if(i==workspaceSettingsIndex)roundRect(340,yy,600,40,10,Color{35,61,93,255});
-            text(labels[i],360,yy+8,1,i==workspaceSettingsIndex?WHITE:MUTED,700);
-            text(values[i],710,yy+8,1,i==workspaceSettingsIndex?BLUE:MUTED,920);
+        for(int i=0;i<desknx::ui::WorkspaceAppearanceLayout::RowCount;++i) {
+            const auto row=desknx::ui::WorkspaceAppearanceLayout::row(i);
+            const bool selected=i==workspaceSettingsIndex;
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y,row.width,row.height},rowChrome,surfaceOpacity);
+            textRole(labels[i],row.x+20,row.y+8,desknx::ui::TextRole::Body,
+                Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                      rowChrome.primaryText.b,rowChrome.primaryText.a},row.x+350);
+            const Color valueColor=selected
+                ?Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                       rowChrome.primaryText.b,rowChrome.primaryText.a}
+                :Color{rowChrome.accent.r,rowChrome.accent.g,
+                       rowChrome.accent.b,rowChrome.accent.a};
+            textRole(values[i],row.x+360,row.y+8,desknx::ui::TextRole::Body,
+                valueColor,row.x+484);
+            if(i>=1&&i<=4) {
+                const auto decrease=desknx::ui::WorkspaceAppearanceLayout::decrementButton(i);
+                const auto increase=desknx::ui::WorkspaceAppearanceLayout::incrementButton(i);
+                const auto adjustChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::LibraryToolbarChip,0,selected);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{decrease.x,decrease.y,decrease.width,decrease.height},
+                    adjustChrome,surfaceOpacity);
+                textRole("−",decrease.x+12,decrease.y+4,desknx::ui::TextRole::Body,
+                    Color{adjustChrome.primaryText.r,adjustChrome.primaryText.g,
+                          adjustChrome.primaryText.b,adjustChrome.primaryText.a},
+                    decrease.x+decrease.width-2);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{increase.x,increase.y,increase.width,increase.height},
+                    adjustChrome,surfaceOpacity);
+                textRole("+",increase.x+12,increase.y+4,desknx::ui::TextRole::Body,
+                    Color{adjustChrome.primaryText.r,adjustChrome.primaryText.g,
+                          adjustChrome.primaryText.b,adjustChrome.primaryText.a},
+                    increase.x+increase.width-2);
+            }
         }
-        text("COVER FILLS THE TILE; CONTAIN SHOWS THE WHOLE IMAGE",346,568,1,MUTED,930);
-        text("UP / DOWN SELECT     A CHANGE     B CLOSE",346,606,1,BLUE,930);
+        textRole(languageRussian?"ОБЛОЖКА ЗАПОЛНЯЕТ ПЛИТКУ; ВПИСАТЬ — ПОКАЗАТЬ ИЗОБРАЖЕНИЕ ЦЕЛИКОМ":
+             "COVER FILLS THE TILE; CONTAIN SHOWS THE WHOLE IMAGE",346,568,
+             desknx::ui::TextRole::Caption,
+             Color{themeDesign.colors.textSecondary.r,themeDesign.colors.textSecondary.g,
+                   themeDesign.colors.textSecondary.b,themeDesign.colors.textSecondary.a},930);
+        textRole(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   ВЛЕВО/ВПРАВО ИЗМЕНИТЬ   A ПРИМЕНИТЬ   B НАЗАД":
+             "UP/DOWN SELECT   LEFT/RIGHT CHANGE   A APPLY   B BACK",346,606,
+             desknx::ui::TextRole::Caption,
+             Color{themeDesign.colors.accent.r,themeDesign.colors.accent.g,
+                   themeDesign.colors.accent.b,themeDesign.colors.accent.a},970);
+    }
+    if(gSurfaceManager.contains(SurfaceId::ResetWorkspaceAppearanceConfirmation)) {
+        const auto dialog=desknx::ui::WorkspaceAppearanceResetConfirmationLayout{};
+        modalCard(dialog.surface.x,dialog.surface.y,dialog.surface.width,dialog.surface.height,
+            Color{24,27,38,255},Color{255,190,85,90},true);
+        const Color resetTitleColor{themeDesign.colors.textPrimary.r,
+            themeDesign.colors.textPrimary.g,themeDesign.colors.textPrimary.b,
+            themeDesign.colors.textPrimary.a};
+        const Color resetBodyColor{themeDesign.colors.textSecondary.r,
+            themeDesign.colors.textSecondary.g,themeDesign.colors.textSecondary.b,
+            themeDesign.colors.textSecondary.a};
+        textRole(languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ?":"RESET THIS WORKSPACE'S APPEARANCE?",
+             dialog.surface.x+40,dialog.surface.y+28,desknx::ui::TextRole::Heading,
+             resetTitleColor,dialog.surface.x+dialog.surface.width-30);
+        textRole(languageRussian?"Будут сброшены только фон, вписывание, подписи и акцент.":
+             "Only this workspace's background, fit, title overlay and accent will reset.",
+             dialog.surface.x+44,dialog.surface.y+82,desknx::ui::TextRole::Body,
+             resetBodyColor,dialog.surface.x+dialog.surface.width-30);
+        const auto resetChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::DialogDestructiveAction,0,
+            workspaceAppearanceResetFocus==0);
+        const auto cancelChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton,0,
+            workspaceAppearanceResetFocus==1);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{dialog.resetButton.x,dialog.resetButton.y,
+                     dialog.resetButton.width,dialog.resetButton.height},
+            resetChrome,surfaceOpacity);
+        textRole(languageRussian?"СБРОСИТЬ":"RESET",dialog.resetButton.x+38,
+            dialog.resetButton.y+8,desknx::ui::TextRole::Body,
+            Color{resetChrome.primaryText.r,resetChrome.primaryText.g,
+                  resetChrome.primaryText.b,resetChrome.primaryText.a},
+            dialog.resetButton.x+dialog.resetButton.width-10);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{dialog.cancelButton.x,dialog.cancelButton.y,
+                     dialog.cancelButton.width,dialog.cancelButton.height},
+            cancelChrome,surfaceOpacity);
+        textRole(languageRussian?"ОТМЕНА":"CANCEL",dialog.cancelButton.x+56,
+            dialog.cancelButton.y+8,desknx::ui::TextRole::Body,
+            Color{cancelChrome.primaryText.r,cancelChrome.primaryText.g,
+                  cancelChrome.primaryText.b,cancelChrome.primaryText.a},
+            dialog.cancelButton.x+dialog.cancelButton.width-10);
+        textRole(languageRussian?"ВЛЕВО/ВПРАВО ВЫБРАТЬ   A ПОДТВЕРДИТЬ   B ОТМЕНА":
+             "LEFT/RIGHT SELECT   A CONFIRM   B CANCEL",dialog.surface.x+44,
+             dialog.surface.y+208,desknx::ui::TextRole::Caption,resetBodyColor,
+             dialog.surface.x+dialog.surface.width-24);
     }
     if(gSurfaceManager.contains(SurfaceId::WorkspacePicker)) {
 
         modalCard(320,72,640,580,Color{18,25,37,255},Color{255,255,255,26});
-        text(workspacePickerMoveTile?"MOVE TILE TO WORKSPACE":"OPEN WORKSPACE",
-             360,100,3,WHITE,920);
-        text("SELECT ANY OF YOUR "+std::to_string(desks.size())+" WORKSPACES",
-             360,136,1,MUTED,920);
-        for(size_t i=0;i<desks.size();++i) {
-            const int yy=168+static_cast<int>(i)*32;
-            const bool selected=static_cast<int>(i)==workspacePickerIndex;
-            const bool current=static_cast<int>(i)==deskIndex;
-            if(selected)roundRect(360,yy,560,29,8,Color{45,61,82,255});
-            else if(current)roundRect(360,yy,560,29,8,Color{30,43,60,255});
-            text(desks[i].name,382,yy+9,1,
-                 selected?WHITE:(current?BLUE:MUTED),760);
-            const std::string detail=current?"CURRENT":
-                std::to_string(desks[i].tiles.size())+" ITEMS";
-            text(detail,804,yy+9,1,current?BLUE:MUTED,902);
+        const auto workspaceHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect workspaceHeaderBounds{344,88,592,72};
+        (void)gUiComponents.chromeSurface(
+            workspaceHeaderBounds,workspaceHeaderChrome,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(workspaceHeaderBounds,workspaceHeaderChrome);
+        textRole(workspacePickerMoveTile
+                 ?(languageRussian?"ПЕРЕМЕСТИТЬ ПЛИТКУ":"MOVE TILE TO WORKSPACE")
+                 :(languageRussian?"ОТКРЫТЬ РАБОЧИЙ СТОЛ":"OPEN WORKSPACE"),
+             360,98,desknx::ui::TextRole::Heading,
+             Color{workspaceHeaderChrome.primaryText.r,workspaceHeaderChrome.primaryText.g,
+                   workspaceHeaderChrome.primaryText.b,workspaceHeaderChrome.primaryText.a},920);
+        textRole(languageRussian?"ВЫБЕРИТЕ ОДИН ИЗ "+std::to_string(desks.size())+" РАБОЧИХ СТОЛОВ":
+             "SELECT ANY OF YOUR "+std::to_string(desks.size())+" WORKSPACES",
+             360,136,desknx::ui::TextRole::Caption,
+             Color{workspaceHeaderChrome.secondaryText.r,workspaceHeaderChrome.secondaryText.g,
+                   workspaceHeaderChrome.secondaryText.b,workspaceHeaderChrome.secondaryText.a},920);
+        const int workspaceCount=static_cast<int>(desks.size());
+        workspacePickerIndex=workspaceCount>0?std::max(0,std::min(workspaceCount-1,workspacePickerIndex)):0;
+        const int visibleWorkspaceCount=desknx::ui::WorkspacePickerLayout::visibleCount(
+            workspacePickerOffset,workspaceCount);
+        for(int visible=0;visible<visibleWorkspaceCount;++visible) {
+            const int index=workspacePickerOffset+visible;
+            const auto row=desknx::ui::WorkspacePickerLayout::row(visible);
+            const bool selected=index==workspacePickerIndex;
+            const bool current=index==deskIndex;
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y,row.width,row.height},rowChrome,surfaceOpacity);
+            textRole(desks[static_cast<std::size_t>(index)].name,
+                row.x+22,row.y+8,desknx::ui::TextRole::Body,
+                Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                      rowChrome.primaryText.b,rowChrome.primaryText.a},row.x+390);
+            const std::string detail=current?(languageRussian?"ТЕКУЩИЙ":"CURRENT"):
+                std::to_string(desks[static_cast<std::size_t>(index)].tiles.size())+
+                (languageRussian?" ЭЛЕМ.":" ITEMS");
+            const Color detailColor=current
+                ?Color{rowChrome.accent.r,rowChrome.accent.g,rowChrome.accent.b,rowChrome.accent.a}
+                :Color{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                       rowChrome.secondaryText.b,rowChrome.secondaryText.a};
+            textRole(detail,row.x+440,row.y+8,desknx::ui::TextRole::Body,
+                detailColor,row.x+row.width-12);
         }
-        roundRect(744,590,176,38,10,Color{54,57,66,255});
-        text("CANCEL",795,603,1,WHITE,875);
-        text(workspacePickerMoveTile?"A MOVE HERE     B CANCEL":"A OPEN     B BACK",
+        const auto cancel=desknx::ui::WorkspacePickerLayout::cancelButton;
+        const auto workspaceCancelChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{cancel.x,cancel.y,cancel.width,cancel.height},
+            workspaceCancelChrome,surfaceOpacity);
+        textRole(languageRussian?"ОТМЕНА":"CANCEL",cancel.x+32,cancel.y+8,
+            desknx::ui::TextRole::Body,
+            Color{workspaceCancelChrome.primaryText.r,workspaceCancelChrome.primaryText.g,
+                  workspaceCancelChrome.primaryText.b,workspaceCancelChrome.primaryText.a},
+            cancel.x+cancel.width-12);
+        text(workspacePickerMoveTile
+                 ?(languageRussian?"A ПЕРЕМЕСТИТЬ   B ОТМЕНА":"A MOVE HERE   B CANCEL")
+                 :(languageRussian?"A ОТКРЫТЬ   B НАЗАД":"A OPEN   B BACK"),
              360,608,1,MUTED,730);
     }
     if(gSurfaceManager.contains(SurfaceId::DeleteConfirmation)) {
@@ -5869,82 +7006,223 @@ void drawScreen() {
         modalCard(dialog.surface.x,dialog.surface.y,dialog.surface.width,dialog.surface.height,
             Color{24,27,38,255},Color{255,99,112,100},true);
         const int textRight=dialog.surface.x+dialog.surface.width-30;
-        text("DELETE WORKSPACE?",dialog.titleX,dialog.titleY,3,WHITE,textRight);
-        text(desks[static_cast<size_t>(deskIndex)].name,
-            dialog.subtitleX,dialog.subtitleY,2,MUTED,textRight);
-        text(std::to_string(tileCount)+" SHORTCUTS WILL BE REMOVED; INSTALLED APPS STAY INSTALLED",
-            dialog.descriptionX,dialog.descriptionY,1,MUTED,textRight);
-        roundRect(dialog.primaryButton.x,dialog.primaryButton.y,
-            dialog.primaryButton.width,dialog.primaryButton.height,12,Color{112,38,42,255});
-        outline(dialog.primaryButton.x,dialog.primaryButton.y,
-            dialog.primaryButton.width,dialog.primaryButton.height,Color{255,69,58,130});
-        text("DELETE",dialog.primaryLabelX,dialog.primaryLabelY,2,WHITE,
+        const auto& deleteColors=gUiComponents.themeTokens();
+        const Color deletePrimaryText{deleteColors.textPrimary.r,deleteColors.textPrimary.g,
+            deleteColors.textPrimary.b,deleteColors.textPrimary.a};
+        const Color deleteSecondaryText{deleteColors.textSecondary.r,deleteColors.textSecondary.g,
+            deleteColors.textSecondary.b,deleteColors.textSecondary.a};
+        textRole(languageRussian?"УДАЛИТЬ РАБОЧИЙ СТОЛ?":"DELETE WORKSPACE?",
+             dialog.titleX,dialog.titleY,desknx::ui::TextRole::Heading,
+             deletePrimaryText,textRight);
+        textRole(desks[static_cast<size_t>(deskIndex)].name,
+            dialog.subtitleX,dialog.subtitleY,desknx::ui::TextRole::Subheading,
+            deleteSecondaryText,textRight);
+        textRole(languageRussian
+                ?std::to_string(tileCount)+" ЯРЛЫКОВ БУДУТ УДАЛЕНЫ; УСТАНОВЛЕННЫЕ ИГРЫ ОСТАНУТСЯ"
+                :std::to_string(tileCount)+" SHORTCUTS WILL BE REMOVED; INSTALLED APPS STAY INSTALLED",
+            dialog.descriptionX,dialog.descriptionY,desknx::ui::TextRole::Body,
+            deleteSecondaryText,textRight);
+        const bool deleteFocused=workspaceDeleteFocus==0;
+        const auto deleteChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::DialogDestructiveAction,0,deleteFocused);
+        const auto deleteCancelChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton,0,workspaceDeleteFocus==1);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{dialog.primaryButton.x,dialog.primaryButton.y,
+                     dialog.primaryButton.width,dialog.primaryButton.height},
+            deleteChrome,surfaceOpacity);
+        textRole(languageRussian?"УДАЛИТЬ":"DELETE",dialog.primaryButton.x+18,
+            dialog.primaryButton.y+8,desknx::ui::TextRole::Body,
+            Color{deleteChrome.primaryText.r,deleteChrome.primaryText.g,
+                  deleteChrome.primaryText.b,deleteChrome.primaryText.a},
             dialog.primaryButton.x+dialog.primaryButton.width-15);
-        roundRect(dialog.secondaryButton.x,dialog.secondaryButton.y,
-            dialog.secondaryButton.width,dialog.secondaryButton.height,12,Color{54,57,66,255});
-        text("CANCEL",dialog.secondaryLabelX,dialog.secondaryLabelY,2,WHITE,
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{dialog.secondaryButton.x,dialog.secondaryButton.y,
+                     dialog.secondaryButton.width,dialog.secondaryButton.height},
+            deleteCancelChrome,surfaceOpacity);
+        textRole(languageRussian?"ОТМЕНА":"CANCEL",dialog.secondaryButton.x+18,
+            dialog.secondaryButton.y+8,desknx::ui::TextRole::Body,
+            Color{deleteCancelChrome.primaryText.r,deleteCancelChrome.primaryText.g,
+                  deleteCancelChrome.primaryText.b,deleteCancelChrome.primaryText.a},
             dialog.secondaryButton.x+dialog.secondaryButton.width-10);
-        text("A CONFIRM     B CANCEL",dialog.footer.x,dialog.footer.y,1,MUTED,
+        textRole(languageRussian?"ВЛЕВО/ВПРАВО ВЫБРАТЬ   A ПОДТВЕРДИТЬ   B ОТМЕНА":
+             "LEFT/RIGHT SELECT   A CONFIRM   B CANCEL",dialog.footer.x,dialog.footer.y,
+            desknx::ui::TextRole::Caption,deleteSecondaryText,
             dialog.footer.x+dialog.footer.width);
     }
     // PowerMenu modal (ТЗ 6.1/6.2: "-" opens the power menu; PWR-03).
     if(gSurfaceManager.contains(SurfaceId::RecentGames)) {
         const auto entries=recentEntriesForModal();
-
+        using ListLayout=desknx::ui::ModalListLayout;
         modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,25});
-        text(recentGamesOnly?"RECENT GAMES":"RECENTLY OPENED",266,104,3,WHITE,850);
-        roundRect(838,108,78,30,9,Color{49,52,61,255});
-        text("B BACK",850,118,1,WHITE,912);
-        roundRect(924,108,88,30,9,Color{10,132,255,255});
-        text("LAUNCH",936,118,1,WHITE,1006);
-        text("TAP TO SELECT     A / LAUNCH BUTTON TO START",282,153,1,MUTED,850);
+        const char* heading=recentGamesOnly
+            ?(languageRussian?"НЕДАВНИЕ ИГРЫ":"RECENT GAMES")
+            :(languageRussian?"НЕДАВНИЕ ЗАПУСКИ":"RECENTLY OPENED");
+        const auto recentHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect recentHeaderBounds{250,92,780,60};
+        (void)gUiComponents.chromeSurface(
+            recentHeaderBounds,recentHeaderChrome,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(recentHeaderBounds,recentHeaderChrome);
+        textRole(heading,266,100,desknx::ui::TextRole::Heading,
+            Color{recentHeaderChrome.primaryText.r,recentHeaderChrome.primaryText.g,
+                  recentHeaderChrome.primaryText.b,recentHeaderChrome.primaryText.a},820);
+        const auto back=ListLayout::backButton;
+        const auto listBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            listBackChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",
+            back.x+10,back.y+8,desknx::ui::TextRole::Body,
+            Color{listBackChrome.primaryText.r,listBackChrome.primaryText.g,
+                  listBackChrome.primaryText.b,listBackChrome.primaryText.a},
+            back.x+back.width-5);
+        const auto primary=ListLayout::primaryButton;
+        const auto launchChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{primary.x,primary.y,primary.width,primary.height},
+            launchChrome,surfaceOpacity);
+        textRole(languageRussian?"ЗАПУСК":"LAUNCH",
+             primary.x+10,primary.y+8,desknx::ui::TextRole::Body,
+             Color{launchChrome.primaryText.r,launchChrome.primaryText.g,
+                   launchChrome.primaryText.b,launchChrome.primaryText.a},
+             primary.x+primary.width-6);
+        textRole(languageRussian?"ВЫБЕРИТЕ СТРОКУ И НАЖМИТЕ A ИЛИ «ЗАПУСК»":
+             "SELECT A ROW, THEN PRESS A OR LAUNCH",282,153,
+             desknx::ui::TextRole::Caption,MUTED,850);
         if(entries.empty()) {
-            text(recentGamesOnly?"NO RECENT GAMES YET":"NO RECENT LAUNCHES YET",310,245,2,WHITE,970);
-            text("LAUNCH AN APP TO SEE IT HERE",310,280,1,MUTED,970);
+            textRole(recentGamesOnly
+                 ?(languageRussian?"НЕДАВНИХ ИГР ПОКА НЕТ":"NO RECENT GAMES YET")
+                 :(languageRussian?"НЕДАВНИХ ЗАПУСКОВ ПОКА НЕТ":"NO RECENT LAUNCHES YET"),
+                 310,241,desknx::ui::TextRole::Body,WHITE,970);
+            textRole(languageRussian?"ЗАПУСТИТЕ ИГРУ ИЛИ HOMEBREW, ЧТОБЫ ОНИ ПОЯВИЛИСЬ ЗДЕСЬ":
+                 "LAUNCH A GAME OR HOMEBREW APP TO SEE IT HERE",310,276,
+                 desknx::ui::TextRole::Body,MUTED,970);
         } else {
             recentIndex=std::max(0,std::min(recentIndex,static_cast<int>(entries.size())-1));
-            const int visible=std::min(10,static_cast<int>(entries.size()));
+            recentOffset=ListLayout::offsetForSelection(recentIndex,recentOffset,
+                static_cast<int>(entries.size()));
+            const int visible=ListLayout::visibleCount(static_cast<int>(entries.size()),recentOffset);
             for(int row=0;row<visible;++row) {
-                const auto& entry=entries[static_cast<size_t>(row)];
-                const int yy=190+row*39;
-                if(row==recentIndex)roundRect(278,yy,724,35,9,Color{45,61,82,255});
-                Tile iconTile{entry.kind,entry.title,entry.data,0,0,1,1,row%12};
-                drawTileIcon(iconTile,290,yy+4,27,row==recentIndex);
-                text(entry.title,330,yy+8,2,row==recentIndex?WHITE:MUTED,850);
-                text(entry.kind==Kind::Game?"GAME":"HOMEBREW",870,yy+11,1,
-                     row==recentIndex?BLUE:MUTED,990);
+                const int index=recentOffset+row;
+                const auto& entry=entries[static_cast<std::size_t>(index)];
+                const auto bounds=ListLayout::row(row);
+                const bool selectedRow=index==recentIndex;
+                const auto rowChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::SettingsRow,0,selectedRow);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{bounds.x,bounds.y+2,bounds.width,bounds.height-4},
+                    rowChrome,surfaceOpacity);
+                Tile iconTile{entry.kind,entry.title,entry.data,0,0,1,1,index%12};
+                drawTileIcon(iconTile,bounds.x+12,bounds.y+8,28,selectedRow);
+                textRole(entry.title,bounds.x+58,bounds.y+8,
+                    desknx::ui::TextRole::Body,
+                    Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                          rowChrome.primaryText.b,rowChrome.primaryText.a},850);
+                const char* kindLabel=entry.kind==Kind::Game
+                    ?(languageRussian?"ИГРА":"GAME"):"HOMEBREW";
+                textRole(kindLabel,bounds.x+592,bounds.y+10,
+                    desknx::ui::TextRole::Caption,
+                    Color{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                          rowChrome.secondaryText.b,rowChrome.secondaryText.a},
+                    bounds.x+bounds.width-12);
             }
         }
-        text("A  LAUNCH SELECTED     B  CLOSE",282,594,1,BLUE,850);
+        text(languageRussian?"A  ЗАПУСТИТЬ     B  НАЗАД":"A  LAUNCH SELECTED     B  BACK",
+             282,594,1,BLUE,850);
     }
     if(gSurfaceManager.contains(SurfaceId::Favorites)) {
         favoritesView=favoriteTiles();
-        if(favoritesView.empty())favoritesOpen=false;
-        else {
+        using ListLayout=desknx::ui::ModalListLayout;
+        modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,25});
+        const auto favoritesHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect favoritesHeaderBounds{250,92,780,60};
+        (void)gUiComponents.chromeSurface(
+            favoritesHeaderBounds,favoritesHeaderChrome,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(favoritesHeaderBounds,favoritesHeaderChrome);
+        textRole(languageRussian?"ИЗБРАННЫЕ ИГРЫ":"FAVORITE GAMES",
+            266,100,desknx::ui::TextRole::Heading,
+            Color{favoritesHeaderChrome.primaryText.r,favoritesHeaderChrome.primaryText.g,
+                  favoritesHeaderChrome.primaryText.b,favoritesHeaderChrome.primaryText.a},820);
+        const auto back=ListLayout::backButton;
+        const auto favoritesBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            favoritesBackChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",
+            back.x+10,back.y+8,desknx::ui::TextRole::Body,
+            Color{favoritesBackChrome.primaryText.r,favoritesBackChrome.primaryText.g,
+                  favoritesBackChrome.primaryText.b,favoritesBackChrome.primaryText.a},
+            back.x+back.width-5);
+        const auto primary=ListLayout::primaryButton;
+        const bool hasFavorites=!favoritesView.empty();
+        const auto favoritesPrimaryChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{primary.x,primary.y,primary.width,primary.height},
+            favoritesPrimaryChrome,surfaceOpacity);
+        textRole(hasFavorites?(languageRussian?"ЗАПУСК":"LAUNCH"):
+             (languageRussian?"ОТКРЫТЬ":"LIBRARY"),
+             primary.x+10,primary.y+8,desknx::ui::TextRole::Body,
+             Color{favoritesPrimaryChrome.primaryText.r,
+                   favoritesPrimaryChrome.primaryText.g,
+                   favoritesPrimaryChrome.primaryText.b,
+                   favoritesPrimaryChrome.primaryText.a},
+             primary.x+primary.width-6);
+        if(!hasFavorites) {
+            textRole(favoriteTitleIds.empty()
+                 ?(languageRussian?"ЗДЕСЬ ПОКА НЕТ ИЗБРАННОГО":"NO FAVORITES YET")
+                 :(languageRussian?"ИЗБРАННЫЕ ИГРЫ ПОКА НЕ НАЙДЕНЫ В КАТАЛОГЕ":
+                   "FAVORITES ARE NOT IN THE CURRENT CATALOGUE"),
+                 310,241,desknx::ui::TextRole::Body,WHITE,970);
+            textRole(languageRussian?"ОТКРОЙТЕ БИБЛИОТЕКУ И ОТМЕТЬТЕ ИГРЫ ЗВЁЗДОЧКОЙ":
+                 "OPEN THE LIBRARY AND MARK GAMES WITH THE STAR",310,276,
+                 desknx::ui::TextRole::Body,MUTED,970);
+            text(languageRussian?"A  ОТКРЫТЬ БИБЛИОТЕКУ     B  НАЗАД":
+                 "A  OPEN LIBRARY     B  BACK",282,594,1,BLUE,850);
+        } else {
             favoritesIndex=std::max(0,std::min(favoritesIndex,
                 static_cast<int>(favoritesView.size())-1));
-    
-            modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,25});
-            textRole("FAVORITE GAMES",266,104,desknx::ui::TextRole::Heading,WHITE,850);
-            roundRect(838,108,78,30,9,Color{49,52,61,255});
-            text("B BACK",850,118,1,WHITE,912);
-            roundRect(924,108,88,30,9,Color{10,132,255,255});
-            text("LAUNCH",936,118,1,WHITE,1006);
-            text("A  LAUNCH     MINUS  REMOVE FROM FAVORITES",282,153,1,MUTED,850);
-            if(favoritesIndex<favoritesOffset)favoritesOffset=favoritesIndex;
-            if(favoritesIndex>=favoritesOffset+10)favoritesOffset=favoritesIndex-9;
-            const int visible=std::min(10,static_cast<int>(favoritesView.size())-favoritesOffset);
+            favoritesOffset=ListLayout::offsetForSelection(favoritesIndex,favoritesOffset,
+                static_cast<int>(favoritesView.size()));
+            const int visible=ListLayout::visibleCount(
+                static_cast<int>(favoritesView.size()),favoritesOffset);
             for(int row=0;row<visible;++row) {
                 const int index=favoritesOffset+row;
                 const auto& game=favoritesView[static_cast<std::size_t>(index)];
-                const int yy=190+row*39;
-                if(index==favoritesIndex)roundRect(278,yy,724,35,9,Color{45,61,82,255});
-                drawTileIcon(game,290,yy+4,27,index==favoritesIndex);
-                text(game.title,330,yy+8,2,index==favoritesIndex?WHITE:MUTED,950);
-                text("★",970,yy+8,2,GREEN,996);
+                const auto bounds=ListLayout::row(row);
+                const bool selectedRow=index==favoritesIndex;
+                const auto rowChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::SettingsRow,0,selectedRow);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{bounds.x,bounds.y+2,bounds.width,bounds.height-4},
+                    rowChrome,surfaceOpacity);
+                drawTileIcon(game,bounds.x+12,bounds.y+8,28,selectedRow);
+                const auto remove=ListLayout::favoriteRemoveTarget(row);
+                textRole(game.title,bounds.x+58,bounds.y+8,
+                    desknx::ui::TextRole::Body,
+                    Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                          rowChrome.primaryText.b,rowChrome.primaryText.a},
+                    remove.x-8);
+                const auto removeChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::DialogDestructiveAction,0,false);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{remove.x+4,remove.y+4,remove.width-8,remove.height-8},
+                    removeChrome,surfaceOpacity);
+                drawSystemIcon(desknx::ui::IconId::StarFilled,
+                    remove.x+12,remove.y+12,20,
+                    Color{removeChrome.icon.r,removeChrome.icon.g,
+                          removeChrome.icon.b,removeChrome.icon.a});
             }
-            text(std::to_string(favoritesView.size())+" FAVORITES SAVED",
-                 282,594,1,BLUE,850);
+            text(std::to_string(favoritesView.size())+
+                 (languageRussian?"  ИЗБРАННЫХ ИГР":"  FAVORITES SAVED"),
+                 282,594,1,BLUE,540);
+            text(languageRussian?"A  ЗАПУСТИТЬ     MINUS  УБРАТЬ ИЗ ИЗБРАННОГО":
+                 "A  LAUNCH     MINUS  REMOVE FROM FAVORITES",560,594,1,BLUE,1120);
         }
     }
     if(gSurfaceManager.contains(SurfaceId::WidgetEditor)) {
@@ -5974,13 +7252,29 @@ void drawScreen() {
             text("WIDGET EDITOR",300,110,3,WHITE,970);
             text(typeName(widgetEditorKind)+"  /  CHANGES SAVE AUTOMATICALLY",
                  302,150,1,MUTED,970);
-            roundRect(900,108,88,34,10,Color{52,61,74,255});
-            text("B BACK",916,119,1,WHITE,980);
+            const auto closeButton=desknx::ui::WidgetEditorLayout::closeButton();
+            const auto widgetEditorBackChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsBackButton);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{closeButton.x,closeButton.y,
+                         closeButton.width,closeButton.height},
+                widgetEditorBackChrome,surfaceOpacity);
+            textRole("B BACK",closeButton.x+10,closeButton.y+8,
+                desknx::ui::TextRole::Body,
+                Color{widgetEditorBackChrome.primaryText.r,
+                      widgetEditorBackChrome.primaryText.g,
+                      widgetEditorBackChrome.primaryText.b,
+                      widgetEditorBackChrome.primaryText.a},
+                closeButton.x+closeButton.width-6);
             for(int row=0;row<rowCount;++row) {
-                const int y=188+row*52;
+                const auto rowBounds=desknx::ui::WidgetEditorLayout::row(row);
+                const int y=rowBounds.y;
                 const bool selected=row==widgetEditorRow;
-                roundRect(294,y,692,44,10,selected?
-                    Color{39,69,103,255}:Color{24,34,49,255});
+                const auto rowChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{rowBounds.x,rowBounds.y,rowBounds.width,rowBounds.height},
+                    rowChrome,surfaceOpacity);
                 std::string label;
                 if(row==0)label="SIZE";
                 else if(row==1)label="STYLE";
@@ -5989,184 +7283,406 @@ void drawScreen() {
                 else if(row==refreshRow)label="REFRESH RATE";
                 else if(row==itemCountRow)label="ITEM COUNT";
                 else label="FINISH";
-                text(label,316,y+15,1,selected?WHITE:MUTED,660);
-                text(values[row],700,y+14,1,selected?GREEN:BLUE,876);
+                textRole(label,316,y+9,desknx::ui::TextRole::Body,
+                    Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                          rowChrome.primaryText.b,rowChrome.primaryText.a},660);
+                const Color valueColor=selected
+                    ?Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                           rowChrome.primaryText.b,rowChrome.primaryText.a}
+                    :Color{rowChrome.accent.r,rowChrome.accent.g,
+                           rowChrome.accent.b,rowChrome.accent.a};
+                textRole(values[row],700,y+9,desknx::ui::TextRole::Body,
+                    valueColor,876);
                 if(row<finishRow) {
-                    roundRect(896,y+6,38,32,8,Color{46,58,75,255});
-                    text("−",908,y+13,2,WHITE,932);
-                    roundRect(940,y+6,38,32,8,Color{46,58,75,255});
-                    text("+",952,y+13,2,WHITE,976);
+                    const auto decrease=desknx::ui::WidgetEditorLayout::decrementButton(row);
+                    const auto increase=desknx::ui::WidgetEditorLayout::incrementButton(row);
+                    const auto adjustChrome=themeChrome(
+                        desknx::ui::ThemeChromeRole::LibraryToolbarChip,0,selected);
+                    (void)gUiComponents.chromeSurface(
+                        SDL_Rect{decrease.x,decrease.y,decrease.width,decrease.height},
+                        adjustChrome,surfaceOpacity);
+                    textRole("−",decrease.x+12,decrease.y+4,
+                        desknx::ui::TextRole::Body,
+                        Color{adjustChrome.primaryText.r,adjustChrome.primaryText.g,
+                              adjustChrome.primaryText.b,adjustChrome.primaryText.a},
+                        decrease.x+decrease.width-2);
+                    (void)gUiComponents.chromeSurface(
+                        SDL_Rect{increase.x,increase.y,increase.width,increase.height},
+                        adjustChrome,surfaceOpacity);
+                    textRole("+",increase.x+12,increase.y+4,
+                        desknx::ui::TextRole::Body,
+                        Color{adjustChrome.primaryText.r,adjustChrome.primaryText.g,
+                              adjustChrome.primaryText.b,adjustChrome.primaryText.a},
+                        increase.x+increase.width-2);
                 }
             }
             text("UP / DOWN  ROW     LEFT / RIGHT  CHANGE     A  APPLY",
                  302,600,1,BLUE,970);
         }
     }
-    if(gSurfaceManager.contains(SurfaceId::Nextendo)) {
-        const auto popular=nextendoPopularSnapshot();
-
-        modalCard(230,78,820,544,Color{17,24,36,255},Color{255,255,255,30});
-        text(languageRussian?"NEXTENDO  /  ПОПУЛЯРНЫЕ ИГРЫ":
-            "NEXTENDO  /  POPULAR GAMES",266,104,3,WHITE,850);
-        text(popular.available?std::to_string(popular.totalPlayers)+" PLAYERS ONLINE":
-            (languageRussian?"НЕТ СВЕЖИХ ДАННЫХ":"NO LIVE DATA"),
-            268,149,1,popular.available?GREEN:MUTED,850);
-        roundRect(926,108,86,32,9,Color{49,52,61,255});
-        text("B BACK",940,119,1,WHITE,1003);
-        if(!popular.available) {
-            text(languageRussian?"ПОДКЛЮЧЕНИЕ К NEXTENDO...":
-                "CONNECTING TO NEXTENDO...",290,238,2,MUTED,980);
-        } else if(popular.count==0) {
-            text(languageRussian?"НЕТ ИГР С АКТИВНЫМ ОНЛАЙНОМ":
-                "NO SUPPORTED GAMES ARE ONLINE",290,238,2,MUTED,980);
-        } else {
-            for(std::size_t i=0;i<popular.count;++i) {
-                const int yy=184+static_cast<int>(i)*36;
-                const bool selected=static_cast<int>(i)==nextendoSelected;
-                if(selected)roundRect(270,yy-4,740,32,9,Color{39,61,88,255});
-                roundRect(284,yy+2,26,24,8,Color{32,66,91,255});
-                text(std::to_string(i+1),292,yy+9,1,BLUE,305);
-                text(popular.games[i].title?popular.games[i].title:"Unknown game",
-                     326,yy+8,2,selected?WHITE:MUTED,900);
-                text(std::to_string(popular.games[i].players)+" ONLINE",
-                     908,yy+10,1,GREEN,996);
-            }
-        }
-        const std::string catalogStatus=nextendoCatalogStatusText();
-        text("CATALOG  /  "+catalogStatus,270,574,1,MUTED,990);
-        text("Y  CLIENT ID     A / B  CLOSE     UP / DOWN  SELECT",
-            270,590,1,BLUE,990);
-        // The friends endpoint is account-scoped; never show a fabricated
-        // zero or an anonymous list until OAuth PKCE + friends scope is granted.
-        text("FRIENDS ONLINE  /  OAUTH FRIENDS SCOPE REQUIRED",
-            270,608,1,MUTED,990);
-    }
     if(gSurfaceManager.contains(SurfaceId::SystemMenu)) {
-
+        using ToolLayout=desknx::ui::ToolsMenuLayout;
         modalCard(110,104,1060,512,Color{17,24,36,255},Color{255,255,255,25});
-        textRole("TOOLS",146,130,desknx::ui::TextRole::Heading,WHITE,1020);
-        textBlock("Library, recent apps, widgets and system actions.",
+        textRole(languageRussian?"ИНСТРУМЕНТЫ":"TOOLS",146,130,
+            desknx::ui::TextRole::Heading,WHITE,1020);
+        textBlock(languageRussian?"Библиотека, недавние приложения, избранное и системные действия.":
+             "Library, recent apps, favorites and system actions.",
              148,168,desknx::ui::TextRole::Caption,MUTED,1020);
-        struct SystemTool { int x,y,icon; const char* title; const char* subtitle; };
+        struct SystemTool { desknx::ui::IconId icon; const char* title; const char* subtitle; };
         const SystemTool tools[]={
-            {156,218,4,"APP LIBRARY","INSTALLED GAMES AND HOMEBREW"},
-            {496,218,6,"RECENT","RECENTLY LAUNCHED APPS"},
-            {836,218,3,"POWER","SLEEP, REBOOT OR SHUT DOWN"},
-            {156,382,5,"EDIT MODE","MOVE AND RESIZE DESKTOP TILES"},
-            {496,382,0,"WIDGETS","ADD CLOCK, STORAGE AND SYSTEM INFO"},
-            {836,382,4,"NETWORK QUICK SETTINGS","WI-FI / AIRPLANE / BLUETOOTH"}
+            {desknx::ui::IconId::Library,languageRussian?"БИБЛИОТЕКА":"APP LIBRARY",
+             languageRussian?"ИГРЫ И HOMEBREW":"GAMES & HOMEBREW"},
+            {desknx::ui::IconId::Recent,languageRussian?"НЕДАВНИЕ":"RECENT",
+             languageRussian?"ПОСЛЕДНИЕ ЗАПУСКИ":"RECENT LAUNCHES"},
+            {desknx::ui::IconId::Power,languageRussian?"ПИТАНИЕ":"POWER",
+             languageRussian?"СОН, ПЕРЕЗАПУСК":"SLEEP, REBOOT, SHUTDOWN"},
+            {desknx::ui::IconId::Home,languageRussian?"РЕДАКТИРОВАТЬ":"ARRANGE MODE",
+             languageRussian?"ПЛИТКИ И ИХ РАЗМЕР":"MOVE / RESIZE TILES"},
+            {desknx::ui::IconId::Sliders,languageRussian?"ВИДЖЕТЫ":"WIDGETS",
+             languageRussian?"ДОБАВИТЬ И НАСТРОИТЬ":"ADD / CONFIGURE"},
+            {desknx::ui::IconId::Network,languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",
+             languageRussian?"СЕТЬ, ЗВУК, ЯРКОСТЬ":"NETWORK, SOUND, BRIGHTNESS"},
+            {desknx::ui::IconId::Heart,languageRussian?"ИЗБРАННОЕ":"FAVORITES",
+             languageRussian?"СОХРАНЁННЫЕ ИГРЫ":"SAVED GAMES"},
+            {desknx::ui::IconId::Monitor,languageRussian?"ДИАГНОСТИКА":"DIAGNOSTICS",
+             languageRussian?"СОСТОЯНИЕ СИСТЕМЫ":"SYSTEM STATUS & METRICS"}
         };
-        for(size_t toolIndex=0;toolIndex<sizeof(tools)/sizeof(tools[0]);++toolIndex) {
-            const auto& item=tools[toolIndex];
-            softCard(item.x,item.y,288,136,systemMenuIndex==static_cast<int>(toolIndex)?
-                Color{34,63,98,255}:Color{23,32,46,255},
-                systemMenuIndex==static_cast<int>(toolIndex)?
-                Color{91,157,238,115}:Color{255,255,255,18});
-            roundRect(item.x+14,item.y+14,54,54,16,
-                systemMenuIndex==static_cast<int>(toolIndex)?
-                Color{54,108,171,255}:Color{38,51,71,255});
-            drawSystemIcon(item.icon,item.x+25,item.y+25,32,WHITE);
-            text(item.title,item.x+82,item.y+23,2,WHITE,item.x+278);
-            text(item.subtitle,item.x+16,item.y+91,1,MUTED,item.x+278);
+        for(int index=0;index<ToolLayout::CardCount;++index) {
+            const auto& item=tools[index];
+            const auto bounds=ToolLayout::card(index);
+            const bool selected=systemMenuIndex==index;
+            const auto cardChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuCard,0,selected);
+            const auto badgeChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuIconBadge,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+                cardChrome,surfaceOpacity);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x+12,bounds.y+14,54,54},
+                badgeChrome,surfaceOpacity);
+            drawSystemIcon(item.icon,bounds.x+23,bounds.y+25,32,
+                Color{badgeChrome.icon.r,badgeChrome.icon.g,
+                      badgeChrome.icon.b,badgeChrome.icon.a});
+            textRole(item.title,bounds.x+76,bounds.y+18,
+                desknx::ui::TextRole::Body,
+                Color{cardChrome.primaryText.r,cardChrome.primaryText.g,
+                      cardChrome.primaryText.b,cardChrome.primaryText.a},
+                bounds.x+bounds.width-10);
+            text(item.subtitle,bounds.x+14,bounds.y+90,1,
+                Color{cardChrome.secondaryText.r,cardChrome.secondaryText.g,
+                      cardChrome.secondaryText.b,cardChrome.secondaryText.a},
+                bounds.x+bounds.width-10);
         }
-        roundRect(1058,136,82,34,10,Color{54,57,66,255});
-        text("B BACK",1074,147,1,WHITE,1130);
-        text("L3 OPEN TOOLS     A SELECT     TOUCH ANY CARD",148,568,1,BLUE,1120);
+        const auto back=ToolLayout::backButton;
+        const auto backChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},backChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",back.x+14,back.y+10,
+            desknx::ui::TextRole::Body,
+            Color{backChrome.primaryText.r,backChrome.primaryText.g,
+                  backChrome.primaryText.b,backChrome.primaryText.a},
+            back.x+back.width-6);
+        text(languageRussian?"L3 ИНСТРУМЕНТЫ     A ВЫБРАТЬ     КАСАНИЕ — ОТКРЫТЬ":
+             "L3 OPEN TOOLS     A SELECT     TOUCH A CARD",
+             148,568,1,BLUE,1120);
     }
     if(gSurfaceManager.contains(SurfaceId::LauncherSettings)) {
+        using SettingsLayout=desknx::ui::SettingsCategoryLayout;
+        const int category=std::max(0,std::min(SettingsLayout::CategoryCount-1,
+            appSettingsCategory));
+        const int categoryCount=SettingsLayout::itemCount(category);
+        int selectedLocal=SettingsLayout::localIndex(category,appSettingsIndex);
+        if(selectedLocal<0)selectedLocal=0;
+        selectedLocal=std::max(0,std::min(categoryCount-1,selectedLocal));
+        appSettingsIndex=SettingsLayout::settingIndex(category,selectedLocal);
+        appSettingsOffset=SettingsLayout::offsetForSelection(
+            selectedLocal,appSettingsOffset,category);
+
         modalCard(200,38,880,644,Color{17,24,36,255},Color{255,255,255,42});
-        textRole("LAUNCHER SETTINGS",244,68,desknx::ui::TextRole::Heading,WHITE,920);
-        text("PERSONALIZE  /  APPEARANCE, WIDGETS AND WORKSPACES",
-             246,112,2,MUTED,970);
-        roundRect(948,64,92,38,12,Color{48,59,76,255});
-        text("B BACK",964,77,2,WHITE,1032);
-        const char* actions[]={"CHOOSE BACKGROUND IMAGE","CHOOSE CUSTOM FONT","CHOOSE ICON PACK",
-            "COLOR THEME","ACCENT COLOUR","STEAMGRIDDB API KEY",
-            "ADD WIDGET TO WORKSPACE","WORKSPACE MANAGEMENT","TOGGLE EDIT / ARRANGE MODE",
-            "RESCAN GAME LIBRARY","RESET APPEARANCE",
-            languageRussian?"LANGUAGE: RUSSIAN":"LANGUAGE: ENGLISH",
-            "ICON STYLE","RUNTIME DIAGNOSTICS","HEADER STYLE","DOCK STYLE",
-            "SURFACE OPACITY","SELECTION EFFECT","MOTION MODE"};
-        const char* iconStyles[]={"CLEAN SVG","SOFT SVG","SVG BADGE"};
-        const char* headerStyles[]={"GLASS BAR","TACTICAL RAIL","MINIMAL FLOAT"};
-        const char* dockStyles[]={"GLASS DOCK","SEGMENTED RAIL","FLOATING DOCK"};
-        const char* selectionStyles[]={"OUTLINE","ACCENT RAIL","PULSE","CORNER BRACKETS"};
-        const char* motionModes[]={"FULL","REDUCED","LOW POWER"};
-        constexpr int VisibleSettingsRows=8;
-        appSettingsIndex=std::max(0,std::min(18,appSettingsIndex));
-        appSettingsOffset=std::max(0,std::min(11,appSettingsOffset));
-        if(appSettingsIndex<appSettingsOffset)appSettingsOffset=appSettingsIndex;
-        if(appSettingsIndex>=appSettingsOffset+VisibleSettingsRows)
-            appSettingsOffset=appSettingsIndex-VisibleSettingsRows+1;
-        for(int row=0;row<VisibleSettingsRows;++row) {
-            const int i=appSettingsOffset+row;
-            if(i>=19)break;
-            const int yy=170+row*47;
-            const bool selected=i==appSettingsIndex;
-            if(selected)roundRect(242,yy,796,42,11,Color{35,61,93,255});
-            else softCard(242,yy,796,42,Color{23,33,48,190},Color{255,255,255,10});
-            text(actions[i],264,yy+12,2,selected?WHITE:MUTED,765);
-            if(i==3)text(themeName(themeIndex),800,yy+14,1,BLUE,1024);
-            if(i==4)text(accentColorName(accentColorIndex),800,yy+14,1,BLUE,1024);
-            if(i==5)text(steamGridDbApiKey.empty()?"NOT CONFIGURED":"CONFIGURED",
-                800,yy+14,1,steamGridDbApiKey.empty()?MUTED:GREEN,1024);
-            if(i==12)text(iconStyles[static_cast<size_t>(iconStyle)],800,yy+14,1,BLUE,1024);
-            if(i==14)text(headerStyles[static_cast<size_t>(headerStyle)],800,yy+14,1,BLUE,1024);
-            if(i==15)text(dockStyles[static_cast<size_t>(dockStyle)],800,yy+14,1,BLUE,1024);
-            if(i==16)text(std::to_string(surfaceOpacity*100/255)+"%",800,yy+14,1,BLUE,1024);
-            if(i==17)text(selectionStyles[static_cast<size_t>(selectionStyle)],800,yy+14,1,BLUE,1024);
-            if(i==18) {
-                const int motionIndex=std::max(0,std::min(2,static_cast<int>(gMotionController.mode())));
-                text(motionModes[motionIndex],800,yy+14,1,motionIndex==1?MUTED:BLUE,1024);
+        textRole(languageRussian?"НАСТРОЙКИ DESKNX":"DESKNX SETTINGS",
+            244,68,desknx::ui::TextRole::Heading,WHITE,900);
+        textRole(languageRussian?"КАТЕГОРИИ НАСТРОЕК":"SETTINGS CATEGORIES",
+            246,108,desknx::ui::TextRole::Body,MUTED,890);
+        const auto back=SettingsLayout::backButton;
+        const auto backChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},backChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",back.x+16,back.y+13,
+            desknx::ui::TextRole::Body,
+            Color{backChrome.primaryText.r,backChrome.primaryText.g,
+                  backChrome.primaryText.b,backChrome.primaryText.a},
+            back.x+back.width-8);
+
+        const char* categoryNamesRu[]={"ОФОРМЛЕНИЕ","РАБОЧИЕ СТОЛЫ","БИБЛИОТЕКА","СИСТЕМА"};
+        const char* categoryNamesEn[]={"APPEARANCE","WORKSPACES","LIBRARY","SYSTEM"};
+        const char* categoryNavRu[]={"ТЕМА","СТОЛЫ","ИГРЫ","СИСТЕМА"};
+        const char* categoryNavEn[]={"THEME","DESKTOPS","LIBRARY","SYSTEM"};
+        const char* categoryHintsRu[]={"ТЕМА И ЗНАЧКИ","ПЛИТКИ",
+            "ИГРЫ И ОБЛОЖКИ","ЯЗЫК И СТАТУС"};
+        const char* categoryHintsEn[]={"THEME & ICONS","TILES",
+            "GAMES & ART","LANGUAGE"};
+        const desknx::ui::IconId categoryIcons[]={
+            desknx::ui::IconId::Settings,desknx::ui::IconId::Home,
+            desknx::ui::IconId::Library,desknx::ui::IconId::Monitor
+        };
+        for(int index=0;index<SettingsLayout::CategoryCount;++index) {
+            const auto bounds=SettingsLayout::categoryTab(index);
+            const bool selected=index==category;
+            const auto categoryChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsCategory,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+                categoryChrome,surfaceOpacity);
+            const Color categoryIcon{categoryChrome.icon.r,categoryChrome.icon.g,
+                categoryChrome.icon.b,categoryChrome.icon.a};
+            const Color categoryPrimary{categoryChrome.primaryText.r,
+                categoryChrome.primaryText.g,categoryChrome.primaryText.b,
+                categoryChrome.primaryText.a};
+            const Color categorySecondary{categoryChrome.secondaryText.r,
+                categoryChrome.secondaryText.g,categoryChrome.secondaryText.b,
+                categoryChrome.secondaryText.a};
+            drawSystemIcon(categoryIcons[index],bounds.x+12,bounds.y+20,30,
+                categoryIcon);
+            textRole(languageRussian?categoryNavRu[index]:categoryNavEn[index],
+                bounds.x+52,bounds.y+10,desknx::ui::TextRole::Body,
+                categoryPrimary,bounds.x+bounds.width-8);
+            text(languageRussian?categoryHintsRu[index]:categoryHintsEn[index],
+                bounds.x+52,bounds.y+39,1,categorySecondary,bounds.x+bounds.width-8);
+        }
+
+        const char* categoryDescriptionsRu[]={
+            "ОБОИ, ТЕМА И ВИЗУАЛЬНЫЕ ЭФФЕКТЫ",
+            "РАБОЧИЕ СТОЛЫ, ПЛИТКИ И ВИДЖЕТЫ",
+            "СКАНИРОВАНИЕ И ОБЛОЖКИ ИГР",
+            "ЯЗЫК, ДИАГНОСТИКА И СБРОС ОФОРМЛЕНИЯ"
+        };
+        const char* categoryDescriptionsEn[]={
+            "GLOBAL LAUNCHER APPEARANCE AND MOTION",
+            "WORKSPACES, TILES AND WIDGETS",
+            "LIBRARY SCANNING AND GAME ARTWORK",
+            "LANGUAGE, DIAGNOSTICS AND APPEARANCE RESET"
+        };
+        textRole(languageRussian?categoryNamesRu[category]:categoryNamesEn[category],
+            424,122,desknx::ui::TextRole::Subheading,WHITE,1028);
+        textRole(languageRussian?categoryDescriptionsRu[category]:categoryDescriptionsEn[category],
+            426,147,desknx::ui::TextRole::Body,MUTED,1028);
+
+        const char* actionsEn[]={
+            "GLOBAL WALLPAPER","CUSTOM FONT","ICON PACK","THEME","ACCENT COLOUR",
+            "STEAMGRIDDB API KEY","ADD WIDGET","WORKSPACE MANAGEMENT","ARRANGE MODE",
+            "RESCAN LIBRARY","RESET APPEARANCE","LANGUAGE","ICON STYLE",
+            "RUNTIME DIAGNOSTICS","HEADER STYLE","DOCK STYLE","SURFACE OPACITY",
+            "SELECTION EFFECT","MOTION MODE","CURRENT WORKSPACE"
+        };
+        const char* actionsRu[]={
+            "ОБОИ ЛАУНЧЕРА","ПОЛЬЗОВАТЕЛЬСКИЙ ШРИФТ","НАБОР ЗНАЧКОВ","ТЕМА",
+            "ЦВЕТ АКЦЕНТА","КЛЮЧ STEAMGRIDDB","ДОБАВИТЬ ВИДЖЕТ",
+            "УПРАВЛЕНИЕ РАБОЧИМИ СТОЛАМИ","РЕЖИМ РЕДАКТИРОВАНИЯ",
+            "ОБНОВИТЬ БИБЛИОТЕКУ","СБРОСИТЬ ОФОРМЛЕНИЕ","ЯЗЫК",
+            "СТИЛЬ ЗНАЧКОВ","ДИАГНОСТИКА","СТИЛЬ ШАПКИ","СТИЛЬ ДОКА",
+            "ПРОЗРАЧНОСТЬ","ЭФФЕКТ ВЫДЕЛЕНИЯ","РЕЖИМ АНИМАЦИИ",
+            "ТЕКУЩИЙ РАБОЧИЙ СТОЛ"
+        };
+        const char* iconStylesEn[]={"CLEAN SVG","SOFT SVG","SVG BADGE"};
+        const char* iconStylesRu[]={"ЧИСТЫЕ SVG","МЯГКИЕ SVG","SVG С ПОДЛОЖКОЙ"};
+        const char* motionModesEn[]={"FULL","REDUCED","LOW POWER"};
+        const char* motionModesRu[]={"ПОЛНЫЙ","СНИЖЕННЫЙ","ЭКОНОМИЯ"};
+        auto valueForSetting=[&](int setting)->std::string {
+            switch(setting) {
+                case 0:return wallpaperPath.empty()
+                    ?(languageRussian?"СИСТЕМНЫЕ":"SYSTEM DEFAULT")
+                    :(languageRussian?"СВОИ ОБОИ":"CUSTOM WALLPAPER");
+                case 1:return fontPath.empty()
+                    ?(languageRussian?"СТАНДАРТНЫЙ":"DEFAULT FONT")
+                    :(languageRussian?"СВОЙ ШРИФТ":"CUSTOM FONT");
+                case 2:return iconPackPath.empty()
+                    ?(languageRussian?"ВСТРОЕННЫЙ":"BUILT-IN")
+                    :(languageRussian?"СВОЙ НАБОР":"CUSTOM PACK");
+                case 3:return themeName(themeIndex);
+                case 4:return accentColorName(accentColorIndex);
+                case 5:return steamGridDbApiKey.empty()
+                    ?(languageRussian?"НЕ НАСТРОЕН":"NOT CONFIGURED")
+                    :(languageRussian?"НАСТРОЕН":"CONFIGURED");
+                case 6:return languageRussian?"ВЫБРАТЬ":"OPEN PICKER";
+                case 7:return languageRussian?"ОТКРЫТЬ МЕНЮ":"OPEN MENU";
+                case 8:return editing
+                    ?(languageRussian?"ВКЛЮЧЁН":"ENABLED")
+                    :(languageRussian?"ВЫКЛЮЧЕН":"DISABLED");
+                case 9:
+                    if(!catalogReadyNow&&!catalogCompleteNow)
+                        return languageRussian?"ЗАПУСК":"INITIALIZING";
+                    if(!catalogueNsAvailableNow)
+                        return languageRussian?"СЛУЖБА НЕДОСТУПНА":"SERVICE OFFLINE";
+                    return languageRussian?"ГОТОВО":"READY";
+                case 10:return languageRussian?"ТРЕБУЕТ ПОДТВЕРЖДЕНИЯ":"CONFIRM REQUIRED";
+                case 11:return languageRussian?"РУССКИЙ":"ENGLISH";
+                case 12:return languageRussian
+                    ?iconStylesRu[static_cast<std::size_t>(iconStyle)]
+                    :iconStylesEn[static_cast<std::size_t>(iconStyle)];
+                case 13:return languageRussian?"ОТКРЫТЬ":"OPEN";
+                case 14:return languageRussian
+                    ?(themeDesign.classicChrome?"КЛАССИЧЕСКАЯ":"ТЕХНИЧЕСКАЯ")
+                    :(themeDesign.classicChrome?"CLASSIC CHROME":"TECHNICAL RAIL");
+                case 15:return languageRussian
+                    ?(themeDesign.classicChrome?"КЛАССИЧЕСКАЯ":"СЕГМЕНТИРОВАННЫЙ")
+                    :(themeDesign.classicChrome?"CLASSIC TASKBAR":"SEGMENTED DOCK");
+                case 16:return themeDesign.classicChrome
+                    ?(languageRussian?"ФИКСИРОВАНО":"FIXED")
+                    :std::to_string(surfaceOpacity*100/255)+"%";
+                case 17:return selectionStyleName(selectionStyle);
+                case 18: {
+                    const int index=std::max(0,std::min(2,
+                        static_cast<int>(gMotionController.mode())));
+                    return languageRussian?motionModesRu[index]:motionModesEn[index];
+                }
+                case 19:
+                    if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))
+                        return languageRussian?"НЕДОСТУПЕН":"UNAVAILABLE";
+                    return desks[static_cast<std::size_t>(deskIndex)].name;
+                default:return {};
+            }
+        };
+        for(int row=0;row<SettingsLayout::VisibleRows;++row) {
+            const int local=appSettingsOffset+row;
+            if(local>=categoryCount)break;
+            const int setting=SettingsLayout::settingIndex(category,local);
+            const auto bounds=SettingsLayout::row(row);
+            const bool selected=local==selectedLocal;
+            const bool themeOwned=(setting==14||setting==15||
+                (setting==16&&themeDesign.classicChrome));
+            const bool destructive=setting==10;
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height},
+                rowChrome,surfaceOpacity);
+            const auto& themeColors=gUiComponents.themeTokens();
+            const Color danger{themeColors.danger.r,themeColors.danger.g,
+                themeColors.danger.b,themeColors.danger.a};
+            const Color rowPrimary{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                rowChrome.primaryText.b,rowChrome.primaryText.a};
+            const Color rowSecondary{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                rowChrome.secondaryText.b,rowChrome.secondaryText.a};
+            const Color rowAccent{rowChrome.accent.r,rowChrome.accent.g,
+                rowChrome.accent.b,rowChrome.accent.a};
+            if(destructive)
+                roundRect(bounds.x+2,bounds.y+2,4,bounds.height-4,2,danger);
+            textRole(languageRussian?actionsRu[setting]:actionsEn[setting],
+                bounds.x+16,bounds.y+10,desknx::ui::TextRole::Body,
+                destructive?danger:rowPrimary,bounds.x+284);
+            const std::string value=valueForSetting(setting);
+            textRole(value,bounds.x+302,bounds.y+10,
+                desknx::ui::TextRole::Body,
+                destructive?danger:(themeOwned?rowSecondary:
+                    (selected?rowAccent:rowPrimary)),
+                SettingsLayout::ValueTextRight);
+            if(setting==19) {
+                const auto& accent=rowChrome.accent;
+                text(">",1002,bounds.y+13,2,
+                    Color{accent.r,accent.g,accent.b,accent.a},1028);
+            }
+            if(SettingsLayout::hasCarousel(setting,themeIndex)) {
+                const auto previous=SettingsLayout::decrementButton(row);
+                const auto next=SettingsLayout::incrementButton(row);
+                uiButton(previous.x,previous.y,previous.width,previous.height,8,
+                    desknx::ui::ButtonVariant::Chip,Color{34,46,64,255},
+                    Color{255,255,255,18},false,selected,BLUE);
+                uiButton(next.x,next.y,next.width,next.height,8,
+                    desknx::ui::ButtonVariant::Chip,Color{34,46,64,255},
+                    Color{255,255,255,18},false,selected,BLUE);
+                const Color arrowColor=selected?BLUE:MUTED;
+                text("<",previous.x+14,previous.y+12,2,arrowColor,
+                     previous.x+previous.width-3);
+                text(">",next.x+14,next.y+12,2,arrowColor,
+                     next.x+next.width-3);
             }
         }
-        uiButton(1040,170,36,42,9,desknx::ui::ButtonVariant::Chip,
-            Color{34,46,64,255},Color{255,255,255,18});
-        text("UP",1045,184,1,WHITE,1074);
-        uiButton(1040,499,36,42,9,desknx::ui::ButtonVariant::Chip,
-            Color{34,46,64,255},Color{255,255,255,18});
-        text("DN",1045,513,1,WHITE,1074);
-        char nsInfo[112]{};
-        if(!catalogReadyNow&&!catalogCompleteNow)
-            std::snprintf(nsInfo,sizeof(nsInfo),"LIBRARY INITIALIZING");
-        else if(!catalogueNsAvailableNow)
-            std::snprintf(nsInfo,sizeof(nsInfo),"GAME SERVICE OFFLINE  0X%08X",
-                          static_cast<unsigned int>(catalogueNsErrorNow));
-        else std::snprintf(nsInfo,sizeof(nsInfo),"LIBRARY READY");
-        text(nsInfo,246,570,1,catalogueNsAvailableNow?GREEN:RED,690);
-        text("ITEMS  "+std::to_string(appSettingsOffset+1)+"–"+
-             std::to_string(std::min(19,appSettingsOffset+VisibleSettingsRows))+" / 19",
-             790,570,1,MUTED,1034);
-        text("UP / DOWN SCROLL     LEFT / RIGHT CHANGE     A SELECT     B CLOSE",
-             246,620,1,BLUE,1036);
+
+        std::string statusLine;
+        if(category==static_cast<int>(desknx::ui::SettingsCategory::LibraryArtwork)) {
+            if(!catalogReadyNow&&!catalogCompleteNow)statusLine=
+                languageRussian?"БИБЛИОТЕКА ЗАГРУЖАЕТСЯ":"LIBRARY INITIALIZING";
+            else if(!catalogueNsAvailableNow)statusLine=
+                languageRussian?"СЛУЖБА ИГР НЕДОСТУПНА":"GAME SERVICE OFFLINE";
+            else statusLine=languageRussian?"БИБЛИОТЕКА ГОТОВА":"LIBRARY READY";
+        } else if(category==static_cast<int>(desknx::ui::SettingsCategory::Workspace)) {
+            const std::string activeName=
+                deskIndex>=0&&deskIndex<static_cast<int>(desks.size())
+                    ?desks[static_cast<std::size_t>(deskIndex)].name
+                    :(languageRussian?"НЕДОСТУПЕН":"UNAVAILABLE");
+            statusLine=(languageRussian?"АКТИВЕН: ":"ACTIVE: ")+activeName+" / "+
+                std::to_string(desks.size())+
+                (languageRussian?" РАБОЧИХ СТОЛОВ":" WORKSPACES");
+        } else if(category==static_cast<int>(desknx::ui::SettingsCategory::Appearance)) {
+            statusLine=languageRussian?"НАСТРОЙКИ ОФОРМЛЕНИЯ":"APPEARANCE OPTIONS";
+        } else {
+            statusLine=languageRussian?"ЯЗЫК И ОБСЛУЖИВАНИЕ":"LANGUAGE AND MAINTENANCE";
+        }
+        text(statusLine,426,574,1,MUTED,780);
+        text((languageRussian?"ПУНКТЫ ":"ITEMS ")+std::to_string(selectedLocal+1)+"–"+
+             std::to_string(std::min(categoryCount,appSettingsOffset+SettingsLayout::VisibleRows))+
+             " / "+std::to_string(categoryCount),
+             820,574,1,MUTED,1032);
+        text(languageRussian
+                ?"L/R КАТЕГОРИЯ   ↑/↓ ВЫБОР   ←/→ ЗНАЧЕНИЕ   A ОТКРЫТЬ   B НАЗАД"
+                :"L/R CATEGORY   UP/DOWN SELECT   LEFT/RIGHT CHANGE   A OPEN   B BACK",
+            426,620,1,BLUE,1036);
     }
     if(gSurfaceManager.contains(SurfaceId::Diagnostics)) {
         refreshDiagnosticsSnapshot();
         const auto iconStats=gIconCache.stats();
         const auto backgroundStats=gWorkspaceBackgroundCache.stats();
         const auto fontStats=gFontRenderer.lastFrameStats();
-        const Uint32 lastNetworkSuccess=static_cast<Uint32>(
-            SDL_AtomicGet(&nextendoLastSuccessTick));
-        const Uint32 networkAge=lastNetworkSuccess==0
-            ?0:SDL_GetTicks()-lastNetworkSuccess;
-        bool ready=false,complete=false,truncated=false,nsAvailable=false;
+        const bool localNetworkFresh=quickSettingsSnapshotLoaded&&quickSettingsSnapshotTick!=0&&
+            static_cast<Uint32>(SDL_GetTicks()-quickSettingsSnapshotTick)<=15000;
+        bool ready=false,complete=false,truncated=false,nsAvailable=false,catalogueStale=false;
         std::uint32_t nsError=0;
         size_t games=0,nros=0;
-        readCatalogueState(ready,complete,truncated,&nsAvailable,&nsError,&games,&nros);
-        const int failures=SDL_AtomicGet(&nextendoConsecutiveFailures);
-        const bool networkReady=SDL_AtomicGet(&nextendoNetworkReady)!=0;
+        readCatalogueState(ready,complete,truncated,&nsAvailable,&nsError,
+                           &games,&nros,&catalogueStale);
 
-        modalCard(120,48,1040,624,Color{17,24,36,255},Color{255,255,255,35});
-        textRole("RUNTIME DIAGNOSTICS",158,72,desknx::ui::TextRole::Heading,WHITE,920);
-        text("B BACK",1010,84,1,BLUE,1140);
-        text("X / A REFRESH",880,84,1,MUTED,1000);
+        const auto& layout=desknx::ui::DiagnosticsLayout{};
+        modalCard(layout.surface.x,layout.surface.y,layout.surface.width,layout.surface.height,
+            Color{17,24,36,255},Color{255,255,255,35});
+        textRole("RUNTIME DIAGNOSTICS",158,72,desknx::ui::TextRole::Heading,WHITE,820);
+        const auto diagnosticsBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        const auto diagnosticsRefreshChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+        const SDL_Rect diagnosticsBackBounds{layout.backButton.x,layout.backButton.y,
+            layout.backButton.width,layout.backButton.height};
+        const SDL_Rect diagnosticsRefreshBounds{layout.refreshButton.x,layout.refreshButton.y,
+            layout.refreshButton.width,layout.refreshButton.height};
+        (void)gUiComponents.chromeSurface(
+            diagnosticsBackBounds,diagnosticsBackChrome,surfaceOpacity);
+        (void)gUiComponents.chromeSurface(
+            diagnosticsRefreshBounds,diagnosticsRefreshChrome,surfaceOpacity);
+        textRole("B BACK",layout.backButton.x+10,layout.backButton.y+12,
+            desknx::ui::TextRole::Body,
+            Color{diagnosticsBackChrome.primaryText.r,
+                  diagnosticsBackChrome.primaryText.g,
+                  diagnosticsBackChrome.primaryText.b,
+                  diagnosticsBackChrome.primaryText.a},
+            layout.backButton.x+layout.backButton.width-6);
+        textRole("X / A REFRESH",layout.refreshButton.x+18,layout.refreshButton.y+12,
+            desknx::ui::TextRole::Body,
+            Color{diagnosticsRefreshChrome.primaryText.r,
+                  diagnosticsRefreshChrome.primaryText.g,
+                  diagnosticsRefreshChrome.primaryText.b,
+                  diagnosticsRefreshChrome.primaryText.a},
+            layout.refreshButton.x+layout.refreshButton.width-6);
         const Color okColor=Color{52,211,153,255};
         const Color warnColor=Color{255,177,74,255};
         const Color badColor=Color{255,99,112,255};
         // Storage and catalogue/cache health.
         softCard(152,126,452,132,Color{23,34,49,255},Color{255,255,255,18});
         text("SD CARD",176,146,2,WHITE,580);
-        text(sdMounted?(storageStatsAvailable?"MOUNTED / READABLE":"MOUNTED / SPACE UNKNOWN"):"NOT MOUNTED",
+        text(sdMounted?(storageStatsAvailable
+                ?(storageStatsFresh?"MOUNTED / READABLE":"MOUNTED / STATS STALE")
+                :"MOUNTED / SPACE UNKNOWN"):"NOT MOUNTED",
              176,178,1,sdMounted?okColor:badColor,580);
         if(storageStatsAvailable) {
             char storageText[96]{};
@@ -6182,18 +7698,18 @@ void drawScreen() {
         text(cacheText,176,226,1,BLUE,580);
 
         softCard(628,126,452,132,Color{23,34,49,255},Color{255,255,255,18});
-        text("NETWORK / NEXTENDO",652,146,2,WHITE,1050);
-        text(networkReady?"NETWORK SESSION READY":"NETWORK SESSION OFFLINE",
-             652,178,1,networkReady?okColor:warnColor,1050);
+        text("LOCAL NETWORK",652,146,2,WHITE,1050);
+        text(localNetworkFresh?quickNetworkStatus:
+             (languageRussian?"НЕТ СВЕЖЕГО СНИМКА":"NO FRESH SNAPSHOT"),
+             652,178,1,localNetworkFresh?(quickInternetConnected?okColor:warnColor):MUTED,1050);
         char networkText[96]{};
-        if(lastNetworkSuccess!=0)
-            std::snprintf(networkText,sizeof(networkText),
-                "LAST UPDATE %u SEC AGO  /  FAILURES %d",networkAge/1000,failures);
-        else
-            std::snprintf(networkText,sizeof(networkText),
-                "NO SUCCESSFUL UPDATE YET  /  FAILURES %d",failures);
-        text(networkText,652,202,1,MUTED,1050);
-        text(nextendoTotalLabel(),652,226,1,BLUE,1050);
+        std::snprintf(networkText,sizeof(networkText),"WI-FI %s  /  INTERNET %s",
+            quickWifiAvailable?(quickWifiEnabled?"ON":"OFF"):"N/A",
+            quickInternetAvailable?(quickInternetConnected?"CONNECTED":"DISCONNECTED"):"UNKNOWN");
+        text(localNetworkFresh?networkText:(languageRussian?"СОСТОЯНИЕ НЕИЗВЕСТНО":"STATE UNKNOWN"),
+             652,202,1,MUTED,1050);
+        text(quickSettingsSnapshotLoaded?quickNetworkStatus:
+             (languageRussian?"СЕТЬ НЕДОСТУПНА":"NETWORK UNAVAILABLE"),652,226,1,BLUE,1050);
 
         softCard(152,278,452,132,Color{23,34,49,255},Color{255,255,255,18});
         text("APPLICATION CATALOGUE",176,298,2,WHITE,580);
@@ -6207,7 +7723,9 @@ void drawScreen() {
             nsAvailable?"ONLINE":"OFFLINE",static_cast<unsigned int>(nsError),
             truncated?"YES":"NO");
         text(nsText,176,356,1,MUTED,580);
-        text("INCREMENTAL METADATA CACHE ACTIVE",176,382,1,BLUE,580);
+        text(catalogueStale?"LAST GOOD SNAPSHOT RETAINED - RESCAN REQUIRED":
+                             "INCREMENTAL METADATA CACHE ACTIVE",
+             176,382,1,catalogueStale?warnColor:BLUE,580);
 
         softCard(628,278,452,160,Color{23,34,49,255},Color{255,255,255,18});
         text("IMAGE / GPU CACHE",652,298,2,WHITE,1050);
@@ -6251,8 +7769,8 @@ void drawScreen() {
         text("BACKGROUND TASKS",176,462,2,WHITE,580);
         char workerText[112]{};
         std::snprintf(workerText,sizeof(workerText),
-            "CATALOGUE %s  /  NEXTENDO %s",
-            catalogueThread?"STARTED":"OFF",nextendoThread?"RUNNING":"OFF");
+            "CATALOGUE %s  /  STORAGE %s",
+            catalogueThread?"STARTED":"OFF",storageStatsThread?"RUNNING":"OFF");
         text(workerText,176,494,1,catalogueThread?okColor:warnColor,580);
         std::snprintf(workerText,sizeof(workerText),
             "STORAGE %s  /  PDM %s",
@@ -6318,95 +7836,192 @@ void drawScreen() {
             fontStats.rasterizationMs);
         text(perfText,176,628,1,BLUE,1060);
         std::snprintf(perfText,sizeof(perfText),
-            "UPLOAD %.2F / DESTROY %.2F / CLEAR %.2F / EVICT %u / OLD %u",
+            "UPLOAD %.2F / DESTROY %.2F / CLEAR %.2F / EVICT %u / OLD %u / FAIL R%u U%u C%u / HOLD %u",
             fontStats.textureUploadMs,fontStats.textureDestroyMs,
             gFontRenderer.lastCacheClearMs(),fontStats.cacheEvictions,
-            fontStats.obsoleteTexturesPruned);
+            fontStats.obsoleteTexturesPruned,fontStats.rasterFailures,
+            fontStats.uploadFailures,fontStats.copyFailures,
+            fontStats.retryDeferred);
         text(perfText,176,652,1,MUTED,1060);
     }
     if(gSurfaceManager.contains(SurfaceId::MediaPicker)) {
-
+        const auto title=languageRussian
+            ?(mediaPickerType==MediaPickerType::Wallpaper?"ВЫБРАТЬ ОБОИ":
+              mediaPickerType==MediaPickerType::WorkspaceBackground?"ВЫБРАТЬ ФОН РАБОЧЕГО СТОЛА":
+              mediaPickerType==MediaPickerType::Font?"ВЫБРАТЬ ШРИФТ":
+              mediaPickerType==MediaPickerType::GameIcon?"ВЫБРАТЬ ИКОНКУ ИГРЫ":"ВЫБРАТЬ НАБОР ИКОНОК")
+            :(mediaPickerType==MediaPickerType::Wallpaper?"CHOOSE WALLPAPER":
+              mediaPickerType==MediaPickerType::WorkspaceBackground?"CHOOSE DESKTOP BACKGROUND":
+              mediaPickerType==MediaPickerType::Font?"CHOOSE FONT":
+              mediaPickerType==MediaPickerType::GameIcon?"CHOOSE GAME ICON":"CHOOSE ICON PACK");
         modalCard(220,58,840,604,Color{17,24,36,255},Color{255,255,255,25});
-        text(mediaPickerType==MediaPickerType::Wallpaper?"CHOOSE WALLPAPER":
-             mediaPickerType==MediaPickerType::WorkspaceBackground?"CHOOSE DESKTOP BACKGROUND":
-             mediaPickerType==MediaPickerType::Font?"CHOOSE FONT":
-             mediaPickerType==MediaPickerType::GameIcon?"CHOOSE GAME ICON":"CHOOSE ICON PACK",
-             264,88,3,WHITE,1000);
+        text(title,264,88,3,WHITE,1000);
         const bool browsingAlbum=mediaPickerDirectory.compare(
             0,std::string(ALBUM_ROOT).size(),ALBUM_ROOT)==0;
-        text(browsingAlbum?"NINTENDO ALBUM":"MEDIA LIBRARY",266,128,1,MUTED,1000);
+        text(browsingAlbum?(languageRussian?"АЛЬБОМ NINTENDO":"NINTENDO ALBUM"):
+             (languageRussian?"МЕДИАТЕКА":"MEDIA LIBRARY"),266,128,1,MUTED,1000);
         if(mediaPickerType==MediaPickerType::WorkspaceBackground) {
-            roundRect(782,86,132,34,10,Color{38,76,119,255});
-            text(browsingAlbum?"MEDIA":"ALBUM",808,98,1,WHITE,908);
+            const auto album=desknx::ui::MediaPickerLayout::albumButton;
+            const auto albumChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip,0,browsingAlbum);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{album.x,album.y,album.width,album.height},
+                albumChrome,surfaceOpacity);
+            textRole(browsingAlbum?(languageRussian?"МЕДИА":"MEDIA"):"ALBUM",
+                album.x+18,album.y+10,desknx::ui::TextRole::Body,
+                Color{albumChrome.primaryText.r,albumChrome.primaryText.g,
+                      albumChrome.primaryText.b,albumChrome.primaryText.a},
+                album.x+album.width-8);
         }
-        roundRect(930,86,92,34,10,Color{54,57,66,255});
-        text("B  BACK",944,98,1,WHITE,1012);
+        const auto back=desknx::ui::MediaPickerLayout::backButton;
+        const auto mediaBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            mediaBackChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",
+            back.x+12,back.y+10,desknx::ui::TextRole::Body,
+            Color{mediaBackChrome.primaryText.r,mediaBackChrome.primaryText.g,
+                  mediaBackChrome.primaryText.b,mediaBackChrome.primaryText.a},
+            back.x+back.width-8);
         if(mediaPickerEntries.empty()) {
-            text("NO SUPPORTED FILES FOUND",286,220,2,WHITE,980);
+            text(languageRussian?"ПОДХОДЯЩИЕ ФАЙЛЫ НЕ НАЙДЕНЫ":"NO SUPPORTED FILES FOUND",
+                286,220,2,WHITE,980);
             text(mediaPickerType==MediaPickerType::IconPack
-                 ?"CREATE A FOLDER HERE FOR YOUR ICON PACK"
-                 :"COPY JPG / PNG OR TTF / OTF FILES INTO THIS FOLDER",
+                 ?(languageRussian?"СОЗДАЙТЕ ЗДЕСЬ ПАПКУ С НАБОРОМ ИКОНОК":
+                                   "CREATE A FOLDER HERE FOR YOUR ICON PACK")
+                 :(languageRussian?"СКОПИРУЙТЕ СЮДА JPG / PNG ИЛИ TTF / OTF":
+                                   "COPY JPG / PNG OR TTF / OTF FILES INTO THIS FOLDER"),
                  286,256,1,MUTED,1000);
         }
-        for(int row=0;row<12;++row) {
-            const int index=mediaPickerOffset+row;
-            if(index>=static_cast<int>(mediaPickerEntries.size()))break;
-            const auto& entry=mediaPickerEntries[static_cast<size_t>(index)];
-            const int yy=166+row*34;
-            if(index==mediaPickerIndex)roundRect(260,yy,760,30,8,Color{35,61,93,255});
-            const char* entryType=entry.directory?"FOLDER":
-                (mediaPickerType==MediaPickerType::Font?"FONT":"IMAGE");
-            text(entryType,278,yy+10,1,entry.directory?BLUE:MUTED,370);
-            text(entry.name,388,yy+10,1,index==mediaPickerIndex?WHITE:MUTED,1004);
+        const int entryCount=static_cast<int>(mediaPickerEntries.size());
+        mediaPickerIndex=entryCount>0?std::max(0,std::min(entryCount-1,mediaPickerIndex)):0;
+        mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+            mediaPickerIndex,mediaPickerOffset,entryCount);
+        const int visible=desknx::ui::MediaPickerLayout::visibleCount(mediaPickerOffset,entryCount);
+        for(int rowIndex=0;rowIndex<visible;++rowIndex) {
+            const int index=mediaPickerOffset+rowIndex;
+            const auto& entry=mediaPickerEntries[static_cast<std::size_t>(index)];
+            const auto row=desknx::ui::MediaPickerLayout::row(rowIndex);
+            const bool rowSelected=index==mediaPickerIndex;
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,rowSelected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y,row.width,row.height},rowChrome,surfaceOpacity);
+            const char* entryType=entry.directory
+                ?(languageRussian?"ПАПКА":"FOLDER")
+                :(mediaPickerType==MediaPickerType::Font
+                    ?(languageRussian?"ШРИФТ":"FONT"):(languageRussian?"ИЗОБРАЖЕНИЕ":"IMAGE"));
+            textRole(entryType,row.x+18,row.y+10,desknx::ui::TextRole::Caption,
+                Color{rowChrome.accent.r,rowChrome.accent.g,
+                      rowChrome.accent.b,rowChrome.accent.a},row.x+108);
+            textRole(entry.name,row.x+132,row.y+10,desknx::ui::TextRole::Body,
+                Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                      rowChrome.primaryText.b,rowChrome.primaryText.a},
+                row.x+row.width-14);
         }
-        text(std::to_string(mediaPickerIndex+1)+" / "+std::to_string(mediaPickerEntries.size())+
-             "    A OPEN / APPLY",266,590,1,MUTED,650);
+        text((entryCount==0?"0":std::to_string(mediaPickerIndex+1))+" / "+
+             std::to_string(entryCount)+(languageRussian?"    A ОТКРЫТЬ / ВЫБРАТЬ":
+                                                   "    A OPEN / APPLY"),
+             266,590,1,MUTED,650);
         text(mediaPickerType==MediaPickerType::WorkspaceBackground
-             ?"UP/DOWN SELECT   A OPEN/APPLY   X ALBUM   B BACK"
-             :"UP / DOWN SELECT     B BACK",
+             ?(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   A ОТКРЫТЬ/ВЫБРАТЬ   X АЛЬБОМ   B НАЗАД":
+                               "UP/DOWN SELECT   A OPEN/APPLY   X ALBUM   B BACK")
+             :(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   A ВЫБРАТЬ   B НАЗАД":
+                               "UP/DOWN SELECT   A SELECT   B BACK"),
              682,590,1,BLUE,1018);
     }
     if(gSurfaceManager.contains(SurfaceId::PowerMenu)) {
+        using PowerLayout=desknx::ui::PowerMenuLayout;
         static const char* kPowerItems[]={"SLEEP","REBOOT","SHUTDOWN"};
+        const auto surface=PowerLayout::surface;
+        const auto back=PowerLayout::backButton;
+        const auto execute=PowerLayout::executeButton;
 
-        modalCard(410,210,460,300,Color{18,25,37,255},Color{255,255,255,24},true);
+        modalCard(surface.x,surface.y,surface.width,surface.height,
+            Color{18,25,37,255},Color{255,255,255,24},true);
         textRole("POWER",454,238,desknx::ui::TextRole::Heading,WHITE,820);
-        roundRect(780,238,52,30,9,Color{54,57,66,255});
-        text("B",798,247,1,WHITE,828);
-        for(int i=0;i<3;++i){
-            int yy=294+i*44;
-            if(i==powerIndex)roundRect(442,yy-5,396,38,9,Color{45,61,82,255});
-            text(kPowerItems[i],460,yy+2,2,i==powerIndex?WHITE:MUTED,810);
+        const auto powerBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            powerBackChrome,surfaceOpacity);
+        textRole("B",back.x+18,back.y+10,desknx::ui::TextRole::Body,
+            Color{powerBackChrome.primaryText.r,powerBackChrome.primaryText.g,
+                  powerBackChrome.primaryText.b,powerBackChrome.primaryText.a},
+            back.x+back.width-4);
+        for(int i=0;i<PowerLayout::RowCount;++i) {
+            const auto row=PowerLayout::row(i);
+            const bool selected=i==powerIndex;
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y+3,row.width,row.height-6},
+                rowChrome,surfaceOpacity);
+            textRole(kPowerItems[i],row.x+18,row.y+2,
+                desknx::ui::TextRole::Body,
+                Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                      rowChrome.primaryText.b,rowChrome.primaryText.a},
+                row.x+368);
         }
-        roundRect(590,432,248,42,11,Color{10,132,255,255});
-        text("EXECUTE",674,445,2,WHITE,820);
+        const auto executeChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{execute.x,execute.y,execute.width,execute.height},
+            executeChrome,surfaceOpacity);
+        textRole("EXECUTE",execute.x+40,execute.y+10,
+            desknx::ui::TextRole::Body,
+            Color{executeChrome.primaryText.r,executeChrome.primaryText.g,
+                  executeChrome.primaryText.b,executeChrome.primaryText.a},
+            execute.x+execute.width-20);
         text("SELECT AN ACTION FIRST",440,478,1,MUTED,820);
     }
     if(gSurfaceManager.contains(SurfaceId::UserPicker)) {
-
-        modalCard(330,116,620,508,Color{17,24,36,255},Color{255,255,255,32});
+        using UserLayout=desknx::ui::UserPickerLayout;
+        const auto surface=UserLayout::surface;
+        const auto back=UserLayout::backButton;
+        modalCard(surface.x,surface.y,surface.width,surface.height,
+            Color{17,24,36,255},Color{255,255,255,32});
         textRole("SELECT PLAYER",374,142,desknx::ui::TextRole::Heading,WHITE,900);
         textBlock("The selected profile is used for games that request a player account.",
              376,180,desknx::ui::TextRole::Caption,MUTED,914);
-        roundRect(844,136,76,34,10,Color{54,57,66,255});
-        text("B BACK",856,147,1,WHITE,912);
+        const auto userPickerBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            userPickerBackChrome,surfaceOpacity);
+        textRole("B BACK",back.x+12,back.y+10,
+            desknx::ui::TextRole::Body,
+            Color{userPickerBackChrome.primaryText.r,
+                  userPickerBackChrome.primaryText.g,
+                  userPickerBackChrome.primaryText.b,
+                  userPickerBackChrome.primaryText.a},
+            back.x+back.width-8);
         if(consoleUsers.empty()) {
             text("NO NINTENDO ACCOUNT PROFILES FOUND",382,268,2,WHITE,906);
             text("Create a user in System Settings, then reopen this menu.",
                  382,306,1,MUTED,906);
         } else {
             for(size_t i=0;i<consoleUsers.size();++i) {
-                const int yy=214+static_cast<int>(i)*46;
+                const auto row=UserLayout::row(static_cast<int>(i));
                 const bool active=uiHasSelectedUser&&
                     sameAccountUid(consoleUsers[i].uid,uiSelectedUser);
-                if(static_cast<int>(i)==userPickerIndex)
-                    roundRect(370,yy,540,40,10,Color{42,74,111,255});
-                else if(active)
-                    roundRect(370,yy,540,40,10,Color{28,47,66,255});
-                drawSystemIcon(desknx::ui::IconId::User,386,yy+8,24,active?BLUE:MUTED);
-                text(consoleUsers[i].nickname,424,yy+13,2,
-                     static_cast<int>(i)==userPickerIndex?WHITE:MUTED,790);
-                if(active)text("ACTIVE",816,yy+14,1,GREEN,898);
+                const bool selectedRow=static_cast<int>(i)==userPickerIndex;
+                const auto rowChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::SettingsRow,0,selectedRow);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{row.x,row.y,row.width,40},rowChrome,surfaceOpacity);
+                drawSystemIcon(desknx::ui::IconId::User,row.x+16,row.y+8,24,
+                    active?Color{rowChrome.accent.r,rowChrome.accent.g,
+                                rowChrome.accent.b,rowChrome.accent.a}:
+                           Color{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                                rowChrome.secondaryText.b,rowChrome.secondaryText.a});
+                textRole(consoleUsers[i].nickname,row.x+54,row.y+8,
+                    desknx::ui::TextRole::Body,
+                    Color{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                          rowChrome.primaryText.b,rowChrome.primaryText.a},
+                    row.x+420);
+                if(active)text("ACTIVE",row.x+446,row.y+14,1,GREEN,row.x+528);
             }
         }
         text("UP / DOWN SELECT     A USE PROFILE     B CLOSE",374,588,1,BLUE,914);
@@ -6416,99 +8031,211 @@ void drawScreen() {
         const auto sgdb=gSteamGridDbService.snapshot();
 
         modalCard(64,34,1152,652,Color{15,23,36,255},Color{255,255,255,38});
-        text("STEAMGRIDDB  /  GAME ARTWORK",108,62,3,WHITE,900);
+        const auto sgdbHeaderChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::LibraryHeader);
+        const SDL_Rect sgdbHeaderBounds{88,48,1048,74};
+        (void)gUiComponents.chromeSurface(
+            sgdbHeaderBounds,sgdbHeaderChrome,surfaceOpacity);
+        (void)gUiComponents.chromeAccentLine(sgdbHeaderBounds,sgdbHeaderChrome);
+        textRole(languageRussian?"STEAMGRIDDB  /  ОБЛОЖКИ ИГР":"STEAMGRIDDB  /  GAME ARTWORK",
+            108,62,desknx::ui::TextRole::Heading,
+            Color{sgdbHeaderChrome.primaryText.r,sgdbHeaderChrome.primaryText.g,
+                  sgdbHeaderChrome.primaryText.b,sgdbHeaderChrome.primaryText.a},900);
         text(steamGridDbCurrentTitle,110,105,2,MUTED,820);
         char sgdbIdText[48]{};
         std::snprintf(sgdbIdText,sizeof(sgdbIdText),"TITLE ID  %016llX",
             static_cast<unsigned long long>(steamGridDbCurrentTitleId));
         text(sgdbIdText,110,133,1,MUTED,650);
-        roundRect(1082,62,94,38,10,Color{52,61,74,255});
-        text("B  BACK",1098,75,1,WHITE,1168);
+        const auto sgdbClose=desknx::ui::SteamGridDbLayout::closeButton;
+        const auto sgdbBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{sgdbClose.x,sgdbClose.y,sgdbClose.width,sgdbClose.height},
+            sgdbBackChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",
+            sgdbClose.x+12,sgdbClose.y+8,desknx::ui::TextRole::Body,
+            Color{sgdbBackChrome.primaryText.r,sgdbBackChrome.primaryText.g,
+                  sgdbBackChrome.primaryText.b,sgdbBackChrome.primaryText.a},
+            sgdbClose.x+sgdbClose.width-8);
 
         if(steamGridDbPickerView==SteamGridDbPickerView::Matches) {
-            text("CHOOSE THE CORRECT GAME ENTRY",112,171,1,BLUE,850);
+            text(languageRussian?"ВЫБЕРИТЕ ПОДХОДЯЩУЮ ИГРУ":"CHOOSE THE CORRECT GAME ENTRY",112,171,1,BLUE,850);
             if(sgdb.status==desknx::steamgriddb::ServiceStatus::Searching) {
-                roundRect(132,235,1016,86,14,Color{24,38,56,255});
-                text("SEARCHING STEAMGRIDDB...",164,266,2,WHITE,1090);
+                const auto searchStateChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::LibraryDetailSurface);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{132,235,1016,86},searchStateChrome,surfaceOpacity);
+                textRole(languageRussian?"ПОИСК В STEAMGRIDDB...":"SEARCHING STEAMGRIDDB...",
+                    164,260,desknx::ui::TextRole::Body,
+                    Color{searchStateChrome.primaryText.r,searchStateChrome.primaryText.g,
+                          searchStateChrome.primaryText.b,searchStateChrome.primaryText.a},1090);
             } else if(sgdb.games.empty()) {
-                roundRect(132,235,1016,86,14,Color{24,38,56,255});
-                text(sgdb.message.empty()?"NO MATCHES FOUND":sgdb.message,164,266,2,WHITE,1100);
+                const auto emptyStateChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::LibraryDetailSurface);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{132,235,1016,86},emptyStateChrome,surfaceOpacity);
+                textRole(sgdb.message.empty()?(languageRussian?"СОВПАДЕНИЙ НЕТ":"NO MATCHES FOUND"):sgdb.message,
+                    164,260,desknx::ui::TextRole::Body,
+                    Color{emptyStateChrome.primaryText.r,emptyStateChrome.primaryText.g,
+                          emptyStateChrome.primaryText.b,emptyStateChrome.primaryText.a},1100);
             } else {
                 const int count=std::min(8,static_cast<int>(sgdb.games.size())-steamGridDbMatchOffset);
                 for(int row=0;row<count;++row) {
                     const int index=steamGridDbMatchOffset+row;
-                    const int y=198+row*47;
+                    const auto matchRow=desknx::ui::SteamGridDbLayout::matchRow(row);
                     const bool selected=index==steamGridDbMatchIndex;
-                    roundRect(126,y,1028,40,10,selected?Color{40,72,111,255}:Color{25,35,49,255});
-                    text(sgdb.games[static_cast<size_t>(index)].name,150,y+12,1,
-                        selected?WHITE:MUTED,880);
+                    const auto matchChrome=themeChrome(
+                        desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+                    (void)gUiComponents.chromeSurface(
+                        SDL_Rect{matchRow.x,matchRow.y,matchRow.width,matchRow.height},
+                        matchChrome,surfaceOpacity);
+                    textRole(sgdb.games[static_cast<size_t>(index)].name,
+                        matchRow.x+24,matchRow.y+8,desknx::ui::TextRole::Body,
+                        Color{matchChrome.primaryText.r,matchChrome.primaryText.g,
+                              matchChrome.primaryText.b,matchChrome.primaryText.a},
+                        matchRow.x+754);
                     char score[24]{};
                     std::snprintf(score,sizeof(score),"%u%%",
                         static_cast<unsigned>(std::max(0.0f,std::min(1.0f,
                             sgdb.games[static_cast<size_t>(index)].matchScore))*100.0f));
-                    text(score,1046,y+12,1,selected?GREEN:BLUE,1126);
+                    textRole(score,1046,matchRow.y+8,
+                        desknx::ui::TextRole::Body,
+                        selected?Color{matchChrome.primaryText.r,matchChrome.primaryText.g,
+                                       matchChrome.primaryText.b,matchChrome.primaryText.a}:
+                                 Color{matchChrome.accent.r,matchChrome.accent.g,
+                                       matchChrome.accent.b,matchChrome.accent.a},1126);
                 }
             }
             text(sgdb.message,130,590,1,MUTED,780);
-            roundRect(842,574,160,42,11,Color{37,80,128,255});
-            text("A  SELECT",878,588,1,WHITE,990);
-            roundRect(1016,574,136,42,11,Color{34,45,62,255});
-            text("Y  SEARCH",1040,588,1,WHITE,1140);
-            text("UP / DOWN  SELECT MATCH",132,635,1,BLUE,520);
+            const auto selectMatch=desknx::ui::SteamGridDbLayout::matchSelectButton;
+            const auto selectMatchChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{selectMatch.x,selectMatch.y,selectMatch.width,selectMatch.height},
+                selectMatchChrome,surfaceOpacity);
+            textRole(languageRussian?"A ВЫБРАТЬ":"A SELECT",
+                selectMatch.x+24,selectMatch.y+10,desknx::ui::TextRole::Body,
+                Color{selectMatchChrome.primaryText.r,selectMatchChrome.primaryText.g,
+                      selectMatchChrome.primaryText.b,selectMatchChrome.primaryText.a},
+                selectMatch.x+selectMatch.width-10);
+            const auto searchMatch=desknx::ui::SteamGridDbLayout::matchSearchButton;
+            const auto searchMatchChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{searchMatch.x,searchMatch.y,searchMatch.width,searchMatch.height},
+                searchMatchChrome,surfaceOpacity);
+            textRole(languageRussian?"Y ПОИСК":"Y SEARCH",
+                searchMatch.x+18,searchMatch.y+10,desknx::ui::TextRole::Body,
+                Color{searchMatchChrome.primaryText.r,searchMatchChrome.primaryText.g,
+                      searchMatchChrome.primaryText.b,searchMatchChrome.primaryText.a},
+                searchMatch.x+searchMatch.width-10);
+            text(languageRussian?"ВВЕРХ/ВНИЗ  ВЫБРАТЬ ИГРУ":"UP / DOWN  SELECT MATCH",132,635,1,BLUE,650);
         } else {
-            text(steamGridDbOfflineFallback?"OFFLINE LIBRARY  /  CACHED ARTWORK":
-                (sgdb.message.empty()?"CHOOSE ARTWORK TYPE AND IMAGE":sgdb.message),
+            text(steamGridDbOfflineFallback
+                    ?(languageRussian?"ОФЛАЙН-БИБЛИОТЕКА  /  СОХРАНЁННЫЕ ОБЛОЖКИ":"OFFLINE LIBRARY  /  CACHED ARTWORK")
+                    :(sgdb.message.empty()
+                        ?(languageRussian?"ВЫБЕРИТЕ ТИП ИЗОБРАЖЕНИЯ":"CHOOSE ARTWORK TYPE AND IMAGE"):sgdb.message),
                 112,164,1,steamGridDbOfflineFallback?GREEN:BLUE,900);
-            static const int tabX[]={116,374,632,890};
             for(int i=0;i<4;++i) {
-                const int x=tabX[i];
+                const auto tab=desknx::ui::SteamGridDbLayout::artworkTab(i);
                 const auto kind=steamGridDbCacheKind(i);
-                const bool cached=gSteamGridDbService.cache().hasArtwork(steamGridDbCurrentTitleId,kind);
-                roundRect(x,188,238,38,10,i==steamGridDbKindIndex?
-                    Color{42,82,126,255}:Color{29,39,54,255});
-                text(steamGridDbKindLabel(i),x+18,200,1,
-                    i==steamGridDbKindIndex?WHITE:(cached?GREEN:MUTED),x+220);
-                if(cached)roundRect(x+208,202,8,8,4,GREEN);
+                const bool cached=steamGridDbCacheSnapshot.titleId==steamGridDbCurrentTitleId&&
+                    steamGridDbCacheSnapshot.hasArtwork(kind);
+                const bool selectedTab=i==steamGridDbKindIndex;
+                const auto tabChrome=themeChrome(
+                    desknx::ui::ThemeChromeRole::LibraryToolbarChip,0,selectedTab);
+                (void)gUiComponents.chromeSurface(
+                    SDL_Rect{tab.x,tab.y,tab.width,tab.height},tabChrome,surfaceOpacity);
+                textRole(steamGridDbKindLabel(i),tab.x+18,tab.y+10,
+                    desknx::ui::TextRole::Body,
+                    Color{tabChrome.primaryText.r,tabChrome.primaryText.g,
+                          tabChrome.primaryText.b,tabChrome.primaryText.a},
+                    tab.x+tab.width-18);
+                if(cached) {
+                    const auto& success=themeDesign.colors.success;
+                    const int markerRadius=themeDesign.classicChrome?0:4;
+                    roundRect(tab.x+tab.width-22,tab.y+17,8,8,markerRadius,
+                        Color{success.r,success.g,success.b,success.a});
+                }
             }
-            sidePanelCard(108,238,382,316,Color{22,31,45,255},Color{255,255,255,18});
+            const auto sgdbListChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryListSurface);
+            if(!gUiComponents.chromeSurface(SDL_Rect{108,238,382,316},
+                sgdbListChrome,surfaceOpacity))
+                sidePanelCard(108,238,382,316,Color{22,31,45,255},Color{255,255,255,18});
             if(steamGridDbOfflineFallback) {
-                text("CACHED FILES",132,260,1,BLUE,465);
+                textRole(languageRussian?"СОХРАНЁННЫЕ ФАЙЛЫ":"CACHED FILES",
+                    132,254,desknx::ui::TextRole::Body,
+                    Color{sgdbListChrome.accent.r,sgdbListChrome.accent.g,
+                          sgdbListChrome.accent.b,sgdbListChrome.accent.a},465);
                 for(int i=0;i<4;++i) {
-                    const bool cached=gSteamGridDbService.cache().hasArtwork(
-                        steamGridDbCurrentTitleId,steamGridDbCacheKind(i));
-                    const int y=295+i*48;
-                    if(i==steamGridDbKindIndex)
-                        roundRect(126,y-5,340,38,9,Color{40,68,101,255});
-                    text(steamGridDbKindLabel(i),148,y+7,1,
-                        i==steamGridDbKindIndex?WHITE:(cached?GREEN:MUTED),290);
-                    text(cached?"DOWNLOADED":"NOT CACHED",312,y+7,1,
-                        cached?GREEN:MUTED,456);
+                    const bool cached=steamGridDbCacheSnapshot.titleId==steamGridDbCurrentTitleId&&
+                        steamGridDbCacheSnapshot.hasArtwork(steamGridDbCacheKind(i));
+                    const auto row=desknx::ui::SteamGridDbLayout::cachedTypeRow(i);
+                    const bool selectedCacheRow=i==steamGridDbKindIndex;
+                    const auto cacheRowChrome=themeChrome(
+                        desknx::ui::ThemeChromeRole::SettingsRow,0,selectedCacheRow);
+                    (void)gUiComponents.chromeSurface(
+                        SDL_Rect{row.x,row.y,row.width,row.height},
+                        cacheRowChrome,surfaceOpacity);
+                    textRole(steamGridDbKindLabel(i),row.x+22,row.y+8,
+                        desknx::ui::TextRole::Body,
+                        Color{cacheRowChrome.primaryText.r,cacheRowChrome.primaryText.g,
+                              cacheRowChrome.primaryText.b,cacheRowChrome.primaryText.a},row.x+164);
+                    const auto& cacheStatus=cached?themeDesign.colors.success:
+                                                     themeDesign.colors.textSecondary;
+                    textRole(cached?(languageRussian?"ЗАГРУЖЕНО":"DOWNLOADED"):
+                        (languageRussian?"НЕТ В КЭШЕ":"NOT CACHED"),row.x+184,row.y+8,
+                        desknx::ui::TextRole::Caption,
+                        Color{cacheStatus.r,cacheStatus.g,cacheStatus.b,cacheStatus.a},
+                        row.x+row.width-10);
                 }
-                text("SELECT A TYPE TO USE ITS SAVED IMAGE",132,512,1,MUTED,470);
+                text(languageRussian?"ВЫБЕРИТЕ ТИП ДЛЯ ИСПОЛЬЗОВАНИЯ СОХРАНЁННОГО ФАЙЛА":
+                    "SELECT A TYPE TO USE ITS SAVED IMAGE",132,512,1,MUTED,480);
             } else if(sgdb.status==desknx::steamgriddb::ServiceStatus::LoadingAssets) {
-                text("LOADING ARTWORK...",138,365,2,WHITE,460);
+                textRole(languageRussian?"ЗАГРУЗКА ОБЛОЖЕК...":"LOADING ARTWORK...",
+                    138,365,desknx::ui::TextRole::Body,
+                    Color{sgdbListChrome.primaryText.r,sgdbListChrome.primaryText.g,
+                          sgdbListChrome.primaryText.b,sgdbListChrome.primaryText.a},460);
             } else if(sgdb.assets.empty()) {
-                text(sgdb.message.empty()?"NO ARTWORK FOUND":sgdb.message,132,360,1,MUTED,466);
+                textRole(sgdb.message.empty()?(languageRussian?"ИЗОБРАЖЕНИЙ НЕТ":"NO ARTWORK FOUND"):sgdb.message,
+                    132,354,desknx::ui::TextRole::Body,
+                    Color{sgdbListChrome.secondaryText.r,sgdbListChrome.secondaryText.g,
+                          sgdbListChrome.secondaryText.b,sgdbListChrome.secondaryText.a},466);
             } else {
-                text("AVAILABLE IMAGES",132,260,1,BLUE,465);
-                const int count=std::min(7,static_cast<int>(sgdb.assets.size())-steamGridDbAssetOffset);
-                for(int row=0;row<count;++row) {
-                    const int index=steamGridDbAssetOffset+row;
+                textRole(languageRussian?"ДОСТУПНЫЕ ИЗОБРАЖЕНИЯ":"AVAILABLE IMAGES",
+                    132,254,desknx::ui::TextRole::Body,
+                    Color{sgdbListChrome.accent.r,sgdbListChrome.accent.g,
+                          sgdbListChrome.accent.b,sgdbListChrome.accent.a},465);
+                const int count=std::min(desknx::ui::SteamGridDbLayout::AssetVisibleRows,
+                    static_cast<int>(sgdb.assets.size())-steamGridDbAssetOffset);
+                for(int rowIndex=0;rowIndex<count;++rowIndex) {
+                    const int index=steamGridDbAssetOffset+rowIndex;
                     const auto& asset=sgdb.assets[static_cast<size_t>(index)];
-                    const int y=289+row*36;
+                    const auto row=desknx::ui::SteamGridDbLayout::assetRow(rowIndex);
                     const bool selected=index==sgdb.selectedAsset;
-                    roundRect(124,y,350,31,8,selected?
-                        Color{40,72,111,255}:Color{28,38,52,255});
+                    const auto assetChrome=themeChrome(
+                        desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+                    (void)gUiComponents.chromeSurface(
+                        SDL_Rect{row.x,row.y,row.width,row.height},assetChrome,surfaceOpacity);
                     char dimensions[48]{};
-                    std::snprintf(dimensions,sizeof(dimensions),"%dx%d",
-                        asset.width,asset.height);
-                    text(dimensions,141,y+9,1,selected?WHITE:MUTED,225);
-                    text(std::to_string(asset.score),385,y+9,1,
-                        selected?GREEN:MUTED,458);
+                    std::snprintf(dimensions,sizeof(dimensions),"%dx%d",asset.width,asset.height);
+                    textRole(dimensions,row.x+17,row.y+8,desknx::ui::TextRole::Body,
+                        Color{assetChrome.primaryText.r,assetChrome.primaryText.g,
+                              assetChrome.primaryText.b,assetChrome.primaryText.a},row.x+104);
+                    textRole(std::to_string(asset.score),row.x+260,row.y+8,
+                        desknx::ui::TextRole::Body,
+                        Color{assetChrome.accent.r,assetChrome.accent.g,
+                              assetChrome.accent.b,assetChrome.accent.a},
+                        row.x+row.width-10);
                 }
-                text("UP / DOWN TO BROWSE",132,542,1,MUTED,470);
+                text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,556,1,MUTED,470);
             }
-            sidePanelCard(510,238,662,316,Color{22,31,45,255},Color{255,255,255,18});
+            const auto sgdbPreviewChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryDetailSurface);
+            if(!gUiComponents.chromeSurface(SDL_Rect{510,238,662,316},
+                sgdbPreviewChrome,surfaceOpacity))
+                sidePanelCard(510,238,662,316,Color{22,31,45,255},Color{255,255,255,18});
             if(steamGridDbPreviewTexture) {
                 int width=0,height=0;
                 if(SDL_QueryTexture(steamGridDbPreviewTexture,nullptr,nullptr,&width,&height)==0&&width>0&&height>0) {
@@ -6518,8 +8245,14 @@ void drawScreen() {
                     SDL_RenderCopy(renderer,steamGridDbPreviewTexture,nullptr,&target);
                 }
             } else {
-                text("LARGE PREVIEW",714,372,2,MUTED,970);
-                text("SELECT AN IMAGE TO PREVIEW",682,410,1,MUTED,970);
+                textRole(languageRussian?"ПРЕДПРОСМОТР":"LARGE PREVIEW",714,362,
+                    desknx::ui::TextRole::Subheading,
+                    Color{sgdbPreviewChrome.secondaryText.r,sgdbPreviewChrome.secondaryText.g,
+                          sgdbPreviewChrome.secondaryText.b,sgdbPreviewChrome.secondaryText.a},970);
+                textRole(languageRussian?"ВЫБЕРИТЕ ИЗОБРАЖЕНИЕ":"SELECT AN IMAGE TO PREVIEW",
+                    682,410,desknx::ui::TextRole::Body,
+                    Color{sgdbPreviewChrome.secondaryText.r,sgdbPreviewChrome.secondaryText.g,
+                          sgdbPreviewChrome.secondaryText.b,sgdbPreviewChrome.secondaryText.a},970);
             }
             if(!steamGridDbOfflineFallback&&sgdb.selectedAsset>=0&&
                sgdb.selectedAsset<static_cast<int>(sgdb.assets.size())) {
@@ -6527,31 +8260,73 @@ void drawScreen() {
                 text(std::to_string(asset.width)+" x "+std::to_string(asset.height)+
                     "   /   SCORE "+std::to_string(asset.score),530,526,1,BLUE,1150);
             } else if(steamGridDbOfflineFallback) {
-                text("SAVED ON SD CARD  /  AVAILABLE WITHOUT INTERNET",530,526,1,GREEN,1150);
+                text(languageRussian?"СОХРАНЕНО НА SD  /  ДОСТУПНО БЕЗ ИНТЕРНЕТА":
+                    "SAVED ON SD CARD  /  AVAILABLE WITHOUT INTERNET",530,526,1,GREEN,1150);
             }
-            roundRect(108,574,236,42,11,Color{48,52,65,255});
-            text("Y  RESTORE SYSTEM",126,588,1,WHITE,330);
-            roundRect(358,574,178,42,11,Color{34,45,62,255});
-            text("X  SEARCH TITLE",374,588,1,WHITE,525);
-            roundRect(854,574,318,42,11,
-                steamGridDbOfflineFallback?Color{30,105,79,255}:Color{37,80,128,255});
-            text(steamGridDbOfflineFallback?"A  USE CACHED TYPE":"A  APPLY SELECTED",
-                steamGridDbOfflineFallback?886:884,588,1,WHITE,1150);
-            text("LEFT / RIGHT  ART TYPE     UP / DOWN  IMAGE",112,635,1,BLUE,700);
+            const auto restore=desknx::ui::SteamGridDbLayout::restoreButton;
+            const auto restoreChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{restore.x,restore.y,restore.width,restore.height},
+                restoreChrome,surfaceOpacity);
+            textRole(languageRussian?"Y  СИСТЕМНАЯ":"Y  RESTORE SYSTEM",
+                restore.x+16,restore.y+10,desknx::ui::TextRole::Body,
+                Color{restoreChrome.primaryText.r,restoreChrome.primaryText.g,
+                      restoreChrome.primaryText.b,restoreChrome.primaryText.a},
+                restore.x+restore.width-8);
+            const auto search=desknx::ui::SteamGridDbLayout::titleSearchButton;
+            const auto searchChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::LibraryToolbarChip);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{search.x,search.y,search.width,search.height},
+                searchChrome,surfaceOpacity);
+            textRole(languageRussian?"X  ПОИСК":"X  SEARCH TITLE",
+                search.x+14,search.y+10,desknx::ui::TextRole::Body,
+                Color{searchChrome.primaryText.r,searchChrome.primaryText.g,
+                      searchChrome.primaryText.b,searchChrome.primaryText.a},
+                search.x+search.width-8);
+            const auto apply=desknx::ui::SteamGridDbLayout::applyButton;
+            const auto applyChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{apply.x,apply.y,apply.width,apply.height},
+                applyChrome,surfaceOpacity);
+            textRole(steamGridDbOfflineFallback
+                    ?(languageRussian?"A  ИСПОЛЬЗОВАТЬ ИЗ КЭША":"A  USE CACHED TYPE")
+                    :(languageRussian?"A  ПРИМЕНИТЬ":"A  APPLY SELECTED"),
+                apply.x+22,apply.y+10,desknx::ui::TextRole::Body,
+                Color{applyChrome.primaryText.r,applyChrome.primaryText.g,
+                      applyChrome.primaryText.b,applyChrome.primaryText.a},
+                apply.x+apply.width-10);
+            text(languageRussian?"ВЛЕВО/ВПРАВО  ТИП  /  ВВЕРХ/ВНИЗ  ИЗОБРАЖЕНИЕ":
+                "LEFT / RIGHT  ART TYPE     UP / DOWN  IMAGE",112,635,1,BLUE,760);
         }
     }
 
     if(gSurfaceManager.contains(SurfaceId::QuickSettings)) {
+        using QuickLayout=desknx::ui::QuickSettingsLayout;
         refreshQuickSettingsSnapshot();
-        modalCard(292,72,696,576,Color{16,26,40,255},Color{135,174,216,74});
-        text(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",332,102,3,WHITE,920);
+        const auto surface=QuickLayout::surface;
+        const auto back=QuickLayout::backButton;
+        modalCard(surface.x,surface.y,surface.width,surface.height,
+            Color{16,26,40,255},Color{135,174,216,74});
+        textRole(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",
+            332,102,desknx::ui::TextRole::Subheading,WHITE,860);
         text(!quickSettingsSnapshotLoaded
                 ?(languageRussian?"ЧТЕНИЕ СИСТЕМНОГО СОСТОЯНИЯ...":"READING SYSTEM STATUS...")
                 :quickNetworkStatus,
             334,148,2,
             quickInternetConnected?GREEN:(quickAirplaneMode?Color{255,190,96,255}:MUTED),934);
-        roundRect(878,94,84,36,10,Color{48,59,76,255});
-        text(languageRussian?"B НАЗАД":"B BACK",891,105,1,WHITE,950);
+        const auto quickBackChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{back.x,back.y,back.width,back.height},
+            quickBackChrome,surfaceOpacity);
+        textRole(languageRussian?"B НАЗАД":"B BACK",back.x+13,back.y+8,
+            desknx::ui::TextRole::Body,
+            Color{quickBackChrome.primaryText.r,quickBackChrome.primaryText.g,
+                  quickBackChrome.primaryText.b,quickBackChrome.primaryText.a},
+            back.x+back.width-8);
         const std::string labels[]={languageRussian?"ВЫХОД ЗВУКА":"SOUND OUTPUT",
             languageRussian?"АВИАРЕЖИМ":"AIRPLANE MODE","WI-FI","BLUETOOTH",
             languageRussian?"ЯРКОСТЬ ЭКРАНА":"SCREEN BRIGHTNESS"};
@@ -6563,32 +8338,107 @@ void drawScreen() {
             quickBrightnessAvailable?std::to_string(static_cast<int>(std::lround(
                 std::max(0.0f,std::min(1.0f,quickBrightness))*100.0f)))+"%":(languageRussian?"НЕДОСТУПНО":"UNAVAILABLE")
         };
-        for(int i=0;i<5;++i) {
-            const int y=194+i*68;
+        for(int i=0;i<QuickLayout::RowCount;++i) {
+            const auto row=QuickLayout::row(i);
+            const int y=row.y;
             const bool selected=i==quickSettingsIndex;
-            roundRect(326,y,628,58,12,selected?Color{40,72,111,255}:Color{24,37,54,255});
-            text(labels[i],348,y+10,1,MUTED,680);
-            text(values[i],348,y+29,2,selected?WHITE:
-                (i==1&&quickAirplaneMode?Color{255,190,96,255}:
-                 (i==0&&!quickSoundMuted?GREEN:BLUE)),748);
+            const auto rowChrome=themeChrome(
+                desknx::ui::ThemeChromeRole::SettingsRow,0,selected);
+            (void)gUiComponents.chromeSurface(
+                SDL_Rect{row.x,row.y,row.width,row.height},
+                rowChrome,surfaceOpacity);
+            const Color rowPrimary{rowChrome.primaryText.r,rowChrome.primaryText.g,
+                rowChrome.primaryText.b,rowChrome.primaryText.a};
+            const Color rowSecondary{rowChrome.secondaryText.r,rowChrome.secondaryText.g,
+                rowChrome.secondaryText.b,rowChrome.secondaryText.a};
+            textRole(labels[i],row.x+22,y+4,desknx::ui::TextRole::Body,
+                rowPrimary,680);
+            const Color valueColor=selected?rowPrimary:
+                (i==1&&quickAirplaneMode?Color{themeDesign.colors.warning.r,
+                    themeDesign.colors.warning.g,themeDesign.colors.warning.b,
+                    themeDesign.colors.warning.a}:
+                 (i==0&&!quickSoundMuted?Color{themeDesign.colors.success.r,
+                    themeDesign.colors.success.g,themeDesign.colors.success.b,
+                    themeDesign.colors.success.a}:rowSecondary));
+            textRole(values[i],row.x+22,y+30,desknx::ui::TextRole::Body,
+                valueColor,748);
             if(i==4&&quickBrightnessAvailable) {
                 const int percent=static_cast<int>(std::lround(quickBrightness*100.0f));
-                roundRect(770,y+20,150,12,6,Color{8,15,25,255});
-                roundRect(770,y+20,std::max(1,percent*150/100),12,6,BLUE);
+                const auto track=QuickLayout::brightnessTrack;
+                const auto& inset=themeDesign.colors.surfaceInset;
+                const auto& accent=themeDesign.colors.accent;
+                const int radius=themeDesign.classicChrome?0:6;
+                roundRect(track.x,track.y,track.width,track.height,radius,
+                    Color{inset.r,inset.g,inset.b,inset.a});
+                roundRect(track.x,track.y,std::max(1,percent*track.width/100),
+                    track.height,radius,Color{accent.r,accent.g,accent.b,accent.a});
             } else if(i<4) {
-                roundRect(912,y+18,18,18,9,
-                    ((i==0&&!quickSoundMuted)||(i==1&&quickAirplaneMode)||
-                     (i==2&&quickWifiEnabled&&!quickAirplaneMode)||
-                     (i==3&&quickBluetoothEnabled))?GREEN:MUTED);
+                const bool enabled=(i==0&&!quickSoundMuted)||(i==1&&quickAirplaneMode)||
+                    (i==2&&quickWifiEnabled&&!quickAirplaneMode)||
+                    (i==3&&quickBluetoothEnabled);
+                const auto& status=enabled?themeDesign.colors.success:
+                                           themeDesign.colors.textTertiary;
+                const int radius=themeDesign.classicChrome?0:9;
+                roundRect(912,y+18,18,18,radius,
+                    Color{status.r,status.g,status.b,status.a});
             }
         }
-        text("A TOGGLE    LEFT / RIGHT ADJUST BRIGHTNESS    UP / DOWN SELECT",
-             334,560,1,BLUE,930);
-        text("BLUETOOTH IS KEPT ENABLED WHILE DOCKED TO PROTECT CONTROLLER LINKS",
-             334,592,1,MUTED,952);
+        textRole(languageRussian
+                ?"A ПЕРЕКЛЮЧИТЬ   ←/→ ЯРКОСТЬ   ↑/↓ ВЫБОР"
+                :"A TOGGLE   LEFT/RIGHT BRIGHTNESS   UP/DOWN SELECT",
+             334,556,desknx::ui::TextRole::Caption,BLUE,930);
+        textRole(languageRussian
+                ?"Bluetooth остаётся включённым в док-режиме для связи с контроллерами."
+                :"Bluetooth stays enabled while docked to protect controller links.",
+             334,586,desknx::ui::TextRole::Caption,MUTED,952);
     }
 
-    if(motionEffects&&uiTransitionStart!=0) {
+if(gSurfaceManager.contains(SurfaceId::ResetAppearanceConfirmation)) {
+        using ResetLayout=desknx::ui::ResetAppearanceConfirmationLayout;
+        const auto surface=ResetLayout::surface;
+        const auto confirm=ResetLayout::confirmButton;
+        const auto cancel=ResetLayout::cancelButton;
+        modalCard(surface.x,surface.y,surface.width,surface.height,
+            Color{23,25,34,255},Color{255,255,255,38},true);
+        const auto& resetColors=themeDesign.colors;
+        const Color resetPrimary{resetColors.textPrimary.r,resetColors.textPrimary.g,
+            resetColors.textPrimary.b,resetColors.textPrimary.a};
+        const Color resetSecondary{resetColors.textSecondary.r,resetColors.textSecondary.g,
+            resetColors.textSecondary.b,resetColors.textSecondary.a};
+        textRole(languageRussian?"СБРОСИТЬ ОФОРМЛЕНИЕ?":"RESET APPEARANCE?",
+            surface.x+42,surface.y+28,desknx::ui::TextRole::Heading,
+            resetPrimary,surface.x+surface.width-34);
+        textBlock(languageRussian
+            ?"Будут сброшены обои, шрифт, набор значков, тема, акцент и визуальные эффекты. Рабочие столы и их раскладка, установленные игры, история запусков, избранное и пользовательские файлы останутся без изменений."
+            :"This resets wallpaper, font, icon pack, theme, accent and visual effects. Workspaces and layout, installed games, launch history, favorites and user files will remain unchanged.",
+            surface.x+42,surface.y+88,desknx::ui::TextRole::Body,
+            resetSecondary,surface.x+surface.width-34);
+        const auto confirmChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::DialogDestructiveAction,0,
+            resetAppearanceFocus==0);
+        const auto cancelChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::SettingsBackButton,0,
+            resetAppearanceFocus==1);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{confirm.x,confirm.y,confirm.width,confirm.height},
+            confirmChrome,surfaceOpacity);
+        textRole(languageRussian?"СБРОСИТЬ":"RESET",confirm.x+20,confirm.y+8,
+            desknx::ui::TextRole::Body,
+            Color{confirmChrome.primaryText.r,confirmChrome.primaryText.g,
+                  confirmChrome.primaryText.b,confirmChrome.primaryText.a},
+            confirm.x+confirm.width-10);
+        (void)gUiComponents.chromeSurface(
+            SDL_Rect{cancel.x,cancel.y,cancel.width,cancel.height},
+            cancelChrome,surfaceOpacity);
+        textRole(languageRussian?"ОТМЕНА":"CANCEL",cancel.x+24,cancel.y+8,
+            desknx::ui::TextRole::Body,
+            Color{cancelChrome.primaryText.r,cancelChrome.primaryText.g,
+                  cancelChrome.primaryText.b,cancelChrome.primaryText.a},
+            cancel.x+cancel.width-12);
+        text(languageRussian?"A ВЫБРАТЬ    B НАЗАД":"A SELECT    B BACK",
+            surface.x+42,surface.y+282,1,BLUE,surface.x+surface.width-28);
+    }
+        if(motionEffects&&uiTransitionStart!=0) {
         const Uint32 elapsed=SDL_GetTicks()-uiTransitionStart;
         const Uint32 transitionDuration=gMotionController.resolveDuration(150);
         if(transitionDuration>0&&elapsed<transitionDuration) {
@@ -6599,6 +8449,7 @@ void drawScreen() {
             uiTransitionStart=0;
         }
     }
+    gFontRenderer.endFrame();
     gVisualEngine.endFrame();
     diagnoseAndRestoreRendererFrameState("before_present");
     const Uint64 presentStarted=SDL_GetPerformanceCounter();
@@ -6635,6 +8486,56 @@ bool finishTileDrag(const char* message="POSITION SAVED") {
     const bool saved=saveNow();
     if(saved&&message&&*message)setStatus(message);
     return saved;
+}
+
+void cancelTouchCapturesForFocusLoss() {
+    // A tile may already have moved in memory during the drag. Commit the
+    // current, collision-checked location rather than rolling it back silently.
+    if(touchDragging&&dragging) {
+        (void)finishTileDrag(nullptr);
+    } else {
+        touchPressActive=false;
+        touchPressFingerId=0;
+        touchDragOffsetX=touchDragOffsetY=0;
+        touchDragTabStart=-1;
+        touchDragging=false;
+    }
+
+    catalogueTouchActive=false;
+    catalogueTouchMoved=false;
+    catalogueTouchFingerId=0;
+    catalogueTouchStartY=0;
+    catalogueTouchRow=0;
+    lastCatalogueTap=-1;
+
+    modalListTouchTracking=false;
+    modalListTouchMoved=false;
+    modalListTouchFingerId=0;
+    modalListTouchStartX=modalListTouchStartY=modalListTouchStartIndex=0;
+    modalListTouchMode=ModalListTouchMode::None;
+
+    settingsTouchTracking=false;
+    settingsTouchMoved=false;
+    settingsTouchFingerId=0;
+    settingsTouchStartX=settingsTouchStartY=settingsTouchStartLocal=0;
+    settingsTouchSetting=-1;
+    settingsTouchMode=SettingsTouchMode::None;
+
+    steamGridDbTouchTracking=false;
+    steamGridDbTouchDragged=false;
+    steamGridDbTouchFingerId=0;
+    steamGridDbTouchStartX=steamGridDbTouchStartY=0;
+
+    // Immediate one-tap controls do not have a local gesture tracker. Retire
+    // the global pointer owner as part of the same focus/background cleanup.
+    gUiPointerCapture.cancel();
+
+    // Avoid interpreting a post-resume tap as the second half of a double tap
+    // or a dock rename gesture. The first deliberate tap after resume is fresh.
+    lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
+    lastHomeTapTick=0;
+    lastWorkspaceTabTap=-1;
+    gInputFocusResetPending=true;
 }
 void updateCursor(int dx,int dy) {
     if(desks.empty() || (dx==0 && dy==0)) return;
@@ -6709,8 +8610,9 @@ bool isWidgetKind(Kind kind) {
     switch(kind) {
         case Kind::Clock: case Kind::Battery: case Kind::System:
         case Kind::Recent: case Kind::Storage: case Kind::Calendar:
-        case Kind::Nextendo: case Kind::Favorites: case Kind::GameLibrary:
-        case Kind::QuickSettings:
+        case Kind::Favorites: case Kind::GameLibrary:
+        case Kind::QuickSettings: case Kind::NetworkStatus:
+        case Kind::ControllerStatus:
             return true;
         default:return false;
     }
@@ -6746,10 +8648,11 @@ std::string widgetEditorStyleLabel(Kind kind,int style) {
         case Kind::Recent:return style==0?"LIST":style==1?"COVERS":"COMPACT";
         case Kind::Storage:return style==0?"FREE SPACE":style==1?"SPACE USAGE":"CAPACITY";
         case Kind::Calendar:return style==0?"MONTH":style==1?"DAY CARD":"AGENDA";
-        case Kind::Nextendo:return style==0?"ONLINE SUMMARY":style==1?"ACTIVITY FIRST":"NETWORK STATUS";
         case Kind::Favorites:return style==0?"LIST":style==1?"COVER STRIP":"COMPACT";
         case Kind::GameLibrary:return style==0?"LIST":style==1?"COVER STRIP":"COMPACT";
         case Kind::QuickSettings:return style==0?"TOGGLE GRID":style==1?"COMPACT GRID":"STATUS GRID";
+        case Kind::NetworkStatus:return style==0?"CONNECTION STATUS":style==1?"SIGNAL FIRST":"DETAILS";
+        case Kind::ControllerStatus:return style==0?"SUMMARY":style==1?"PLAYER LIST":"DEVICE DETAILS";
         default:return generic[std::max(0,std::min(2,style))];
     }
 }
@@ -6761,11 +8664,12 @@ std::string widgetEditorDataLabel(unsigned bit) {
         case Kind::Recent: return bit==0?"MORE ENTRIES":"GAME COVERS";
         case Kind::Storage: return bit==0?"FREE OR USED":"USAGE BAR";
         case Kind::Calendar: return bit==0?"SHOW WEEKDAY":"SHOW TIME";
-        case Kind::Nextendo: return bit==0?"ONLINE TOTAL":"TOP ACTIVITY";
         case Kind::Favorites: return bit==0?"SHOW COVER ICONS":"SAVED COUNT";
         case Kind::GameLibrary:
             return bit==0?"RECENT FIRST":bit==1?"SHOW COVER ICONS":"RANDOM GAME ON OPEN";
         case Kind::QuickSettings: return bit==0?"SHOW BRIGHTNESS":"SHOW NETWORK STATE";
+        case Kind::NetworkStatus: return bit==0?"SHOW WI-FI SIGNAL":"SHOW LINK / AIRPLANE STATE";
+        case Kind::ControllerStatus: return bit==0?"SHOW PLAYER NUMBERS":"SHOW HANDHELD STATUS";
         default:return bit==0?"DATA A":"DATA B";
     }
 }
@@ -6833,8 +8737,6 @@ void adjustWidgetEditor(int direction) {
             break;
     }
     tile->data=desknx::widgets::serialize(config);
-    if(tile->kind==Kind::Nextendo)
-        SDL_AtomicSet(&nextendoConfiguredRefreshMs,configuredWidgetRefresh(Kind::Nextendo)*1000);
     layoutUserModified=true;
     saveNow();
 }
@@ -7130,12 +9032,26 @@ void renameDesk() {
     layoutUserModified=true;
     if(saveNow())setStatus("WORKSPACE RENAMED");
 }
+void cancelDeleteWorkspace() { deletePrompt=false; }
+void confirmDeleteWorkspace() {
+    if(deskIndex<0||deskIndex>=static_cast<int>(desks.size())) {
+        deletePrompt=false; return;
+    }
+    if(!desknx::workspace_ops::deleteWorkspace(desks,deskIndex,deskIndex)) {
+        deletePrompt=false; setStatus("AT LEAST ONE WORKSPACE IS REQUIRED"); return;
+    }
+    deletePrompt=false; layoutUserModified=true; selectedX=selectedY=0;
+    dragging=false;touchDragging=false;touchPressActive=false;touchPressFingerId=0;
+    touchDragOffsetX=touchDragOffsetY=0;touchDragTabStart=-1;
+    if(saveNow())setStatus("WORKSPACE DELETED");
+}
 void deleteDesk() {
     if(dragging || touchDragging) {
         setStatus("DROP THE MOVING TILE BEFORE DELETING A WORKSPACE");
         return;
     }
     if(desks.size()<=1){setStatus("AT LEAST ONE WORKSPACE IS REQUIRED");return;}
+    workspaceDeleteFocus=desknx::ui::WorkspaceDeleteConfirmationInitialFocus;
     deletePrompt=true;
 }
 void openWorkspacePicker(bool moveTile) {
@@ -7148,6 +9064,8 @@ void openWorkspacePicker(bool moveTile) {
     }
     workspacePickerMoveTile=moveTile;
     workspacePickerIndex=deskIndex;
+    workspacePickerOffset=desknx::ui::WorkspacePickerLayout::offsetForSelection(
+        workspacePickerIndex,workspacePickerOffset,static_cast<int>(desks.size()));
     workspacePicker=true;
 }
 void selectWorkspace(int target) {
@@ -7172,6 +9090,29 @@ void selectWorkspace(int target) {
     deskIndex=target;
     scheduleActiveWorkspaceSave();
     setStatus(targetName);
+}
+bool canMoveSelectedTileToWorkspace() {
+    if(!editing||deskIndex<0||deskIndex>=static_cast<int>(desks.size()))return false;
+    const Workspace& current=desks[static_cast<std::size_t>(deskIndex)];
+    return itemAt(current,selectedX,selectedY)>=0;
+}
+void activateWorkspaceMenuAction(desknx::ui::WorkspaceMenuAction action) {
+    using Action=desknx::ui::WorkspaceMenuAction;
+    if(action==Action::None)return;
+    if(action==Action::MoveSelectedTile&&!canMoveSelectedTileToWorkspace()) {
+        setStatus(languageRussian?"СНАЧАЛА ВЫБЕРИТЕ ПЛИТКУ В РЕЖИМЕ РЕДАКТИРОВАНИЯ":"SELECT A TILE IN EDIT MODE FIRST");
+        return;
+    }
+    workspaceMenu=false;
+    switch(action) {
+        case Action::OpenWorkspace:openWorkspacePicker(false);break;
+        case Action::MoveSelectedTile:openWorkspacePicker(true);break;
+        case Action::CustomizeWorkspace:workspaceSettingsMenu=true;workspaceSettingsIndex=0;break;
+        case Action::RenameWorkspace:renameDesk();break;
+        case Action::DeleteWorkspace:deleteDesk();break;
+        case Action::Cancel:break;
+        case Action::None:break;
+    }
 }
 bool sameAccountUid(const AccountUid& a,const AccountUid& b) {
     return a.uid[0]==b.uid[0]&&a.uid[1]==b.uid[1];
@@ -7325,35 +9266,132 @@ void openUserProfile() {
     userPickerOpen=true;
 #endif
 }
-void activateWorkspaceAppearance(int action) {
+void closeWorkspaceSettingsMenu() {
+    workspaceSettingsMenu=false;
+    if(workspaceSettingsReturnToLauncher) {
+        workspaceSettingsReturnToLauncher=false;
+        appSettingsMenu=true;
+    }
+}
+
+void activateWorkspaceAppearance(int action,int direction=1) {
     if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))return;
     Workspace& desk=desks[static_cast<size_t>(deskIndex)];
     switch(action) {
         case 0: openMediaPicker(MediaPickerType::WorkspaceBackground); return;
-        case 1: desk.backgroundFit=(desk.backgroundFit+1)%3; break;
-        case 2: desk.artworkMode=(desk.artworkMode+1)%3; break;
+        case 1: desk.backgroundFit=(desk.backgroundFit+direction+3)%3; break;
+        case 2: desk.artworkMode=(desk.artworkMode+direction+3)%3; break;
         case 3: {
             static const int steps[]={0,96,160,196,232};
-            int next=0;
-            for(int i=0;i<5;++i)if(steps[i]==desk.labelOpacity)next=(i+1)%5;
-            desk.labelOpacity=steps[next];
+            int position=3;
+            for(int i=0;i<5;++i)if(steps[i]==desk.labelOpacity){position=i;break;}
+            position=(position+direction+5)%5;
+            desk.labelOpacity=steps[position];
             break;
         }
-        case 4: desk.accentColor=desk.accentColor>=static_cast<int>(COLORS.size())-1?-1:desk.accentColor+1; break;
+        case 4: {
+            const int count=static_cast<int>(COLORS.size())+1;
+            const int current=desk.accentColor+1;
+            desk.accentColor=(current+direction+count)%count-1;
+            break;
+        }
         case 5:
-            desk.backgroundPath.clear();desk.backgroundFit=0;desk.artworkMode=0;
-            desk.labelOpacity=196;desk.accentColor=-1;break;
-        case 6: workspaceSettingsMenu=false;return;
+            workspaceAppearanceResetFocus=desknx::ui::WorkspaceAppearanceResetConfirmationLayout::initialFocus;
+            workspaceAppearanceResetPrompt=true;
+            return;
+        case 6: closeWorkspaceSettingsMenu();return;
         default:return;
     }
     layoutUserModified=true;
-    if(saveNow())setStatus("DESKTOP APPEARANCE SAVED");
+    if(saveNow())setStatus(languageRussian?"ОФОРМЛЕНИЕ СОХРАНЕНО":"DESKTOP APPEARANCE SAVED");
+}
+void applyWorkspaceAppearanceReset() {
+    if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))return;
+    Workspace& desk=desks[static_cast<std::size_t>(deskIndex)];
+    desk.backgroundPath.clear();desk.backgroundFit=0;desk.artworkMode=0;
+    desk.labelOpacity=196;desk.accentColor=-1;
+    workspaceAppearanceResetPrompt=false;
+    layoutUserModified=true;
+    if(saveNow())setStatus(languageRussian?"ОФОРМЛЕНИЕ РАБОЧЕГО СТОЛА СБРОШЕНО":"WORKSPACE APPEARANCE RESET");
+}
+
+void adjustAppSettingsRow(int action,int direction) {
+    switch(action) {
+        case 3: cycleTheme(direction); return;
+        case 4: cycleAccent(direction); return;
+        case 12:
+            iconStyle=(iconStyle+direction+3)%3;
+            break;
+        case 14: case 15:
+            setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
+            return;
+        case 16: {
+            if(!gUiComponents.designSystem().glassSurfaces) {
+                setStatus(languageRussian
+                    ? "В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ"
+                    : "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
+                return;
+            }
+            const int levels[]={64,112,160,208,255};
+            int pos=0;
+            while(pos<5&&levels[pos]!=surfaceOpacity)++pos;
+            if(pos>=5)pos=4;
+            surfaceOpacity=levels[(pos+direction+5)%5];
+            break;
+        }
+        case 17:
+            selectionStyle=(selectionStyle+direction+4)%4;
+            break;
+        case 18:
+            changeMotionMode(direction);
+            break;
+        default:
+            return;
+    }
+    applyThemePalette();
+    scheduleLauncherSettingsSave();
+}
+
+void applyAppearanceReset() {
+    const bool fontLoadInProgress=gFontRenderer.isLoadingCustomFont();
+    bool fontResetSucceeded=false;
+    wallpaperPath.clear();
+    if(!fontLoadInProgress) {
+        fontResetSucceeded=gFontRenderer.setCustomFont("");
+        if(fontResetSucceeded)fontPath.clear();
+    }
+    iconPackPath.clear();
+    themeIndex=0;accentColorIndex=-1;iconStyle=0;
+    headerStyle=0;dockStyle=0;surfaceOpacity=255;
+    selectionStyle=0;motionEffects=false;
+    gMotionController.setMode(desknx::ui::MotionMode::Reduced);
+    (void)loadWallpaperTexture("");
+    gIconCache.setCustomIconPackDir("");
+    applyThemePalette();
+    scheduleLauncherSettingsSave(0);
+    if(fontLoadInProgress)
+        setStatus(languageRussian
+            ?"ОФОРМЛЕНИЕ СБРОШЕНО; ДОЖДИТЕСЬ ЗАГРУЗКИ ШРИФТА И ПОВТОРИТЕ СБРОС"
+            :"APPEARANCE RESET; WAIT FOR FONT LOAD AND REPEAT TO RESET FONT",5000);
+    else if(!fontResetSucceeded)
+        setStatus(languageRussian
+            ?"ОФОРМЛЕНИЕ СБРОШЕНО; НЕ УДАЛОСЬ СБРОСИТЬ ШРИФТ"
+            :"APPEARANCE RESET; FONT RESET FAILED",5000);
+    else
+        setStatus(languageRussian?"ОФОРМЛЕНИЕ СБРОШЕНО":"APPEARANCE RESET");
+}
+
+void selectAppSettingsCategory(int category) {
+    const int safeCategory=std::max(0,std::min(
+        desknx::ui::SettingsCategoryLayout::CategoryCount-1,category));
+    appSettingsCategory=safeCategory;
+    appSettingsIndex=desknx::ui::SettingsCategoryLayout::settingIndex(
+        appSettingsCategory,0);
+    appSettingsOffset=0;
 }
 
 void activateAppSettings(int action) {
-    if(action!=3&&action!=4&&action!=5&&action!=12&&
-       (action<14||action>18))
-        appSettingsMenu=false;
+    if(action==6||action==7||action==19)appSettingsMenu=false;
     switch(action) {
         case 0: openMediaPicker(MediaPickerType::Wallpaper); break;
         case 1: openMediaPicker(MediaPickerType::Font); break;
@@ -7384,21 +9422,8 @@ void activateAppSettings(int action) {
             break;
         case 9: restartCatalogueScan(); break;
         case 10:
-            wallpaperPath.clear();
-            if(!gFontRenderer.isLoadingCustomFont()) {
-                fontPath.clear();
-                (void)gFontRenderer.setCustomFont("");
-            }
-            iconPackPath.clear();
-            themeIndex=0;accentColorIndex=-1;iconStyle=0;
-            headerStyle=0;dockStyle=0;surfaceOpacity=255;
-            selectionStyle=0;motionEffects=false;
-            gMotionController.setMode(desknx::ui::MotionMode::Reduced);
-            (void)loadWallpaperTexture("");
-            gIconCache.setCustomIconPackDir("");
-            applyThemePalette();
-            scheduleLauncherSettingsSave(0);
-            setStatus("APPEARANCE RESET TO V0.1");
+            resetAppearanceFocus=1;
+            resetAppearancePrompt=true;
             break;
         case 11:
             languageRussian=!languageRussian;
@@ -7413,9 +9438,15 @@ void activateAppSettings(int action) {
         case 18: {
             switch(action) {
                 case 12: iconStyle=(iconStyle+1)%3; break;
-                case 14: headerStyle=(headerStyle+1)%3; break;
-                case 15: dockStyle=(dockStyle+1)%3; break;
+                case 14: case 15:
+                    setStatus(languageRussian?"СТИЛЬ ОПРЕДЕЛЯЕТСЯ ТЕМОЙ":"STYLE IS DEFINED BY THEME");
+                    break;
                 case 16: {
+                    if(!gUiComponents.designSystem().glassSurfaces) {
+                        setStatus(languageRussian?"В WINDOWS 98 ПРОЗРАЧНОСТЬ НЕ ИСПОЛЬЗУЕТСЯ":
+                            "WINDOWS 98 USES OPAQUE CLASSIC SURFACES");
+                        break;
+                    }
                     const int levels[]={64,112,160,208,255};
                     int pos=0;while(pos<4&&levels[pos]!=surfaceOpacity)++pos;
                     surfaceOpacity=levels[(pos+1)%5];
@@ -7430,9 +9461,16 @@ void activateAppSettings(int action) {
             break;
         }
         case 13:
-            appSettingsMenu=false;
             diagnosticsOpen=true;
             refreshDiagnosticsSnapshot(true);
+            break;
+        case 19:
+            workspaceSettingsReturnToLauncher=true;
+            workspaceSettingsMenu=true;
+            workspaceSettingsIndex=0;
+            setStatus(languageRussian
+                ?"НАСТРОЙКИ ТЕКУЩЕГО РАБОЧЕГО СТОЛА"
+                :"CURRENT WORKSPACE SETTINGS");
             break;
         default: break;
     }
@@ -7443,12 +9481,6 @@ void activateWidget(const Tile& t) {
         "kind=%s title=%s width=%d height=%d",
         typeName(t.kind).c_str(),t.title.c_str(),t.w,t.h);
     switch(t.kind) {
-        case Kind::Nextendo:
-            nextendoSelected=0;
-            nextendoOpen=true;
-            setStatus(languageRussian?"ПОПУЛЯРНЫЕ ИГРЫ NEXTENDO":
-                "NEXTENDO POPULAR GAMES");
-            break;
         case Kind::Battery:
             refreshBattery();
             diagnosticsOpen=true;
@@ -7471,6 +9503,7 @@ void activateWidget(const Tile& t) {
             setStatus(clockText(true),3500);
             break;
         case Kind::QuickSettings:
+        case Kind::NetworkStatus:
             openQuickSettings();
             break;
         case Kind::Recent:
@@ -7514,7 +9547,7 @@ void activateWidget(const Tile& t) {
             break;
     }
     desknx::diag::Write("widgets","activate_end","kind=%s modal=%d",
-        typeName(t.kind).c_str(),nextendoOpen?1:0);
+        typeName(t.kind).c_str(),gSurfaceManager.hasBlockingSurface()?1:0);
 }
 
 void launch(const Tile& t) {
@@ -7690,20 +9723,19 @@ void launch(const Tile& t) {
         openFavorites();
     } else if(t.kind==Kind::GameLibrary) {
         openGameLibraryCatalogue();
-    } else if(t.kind==Kind::Nextendo) {
-        const auto snapshot=nextendoWidgetSnapshot();
-        setStatus(snapshot.fresh?"NEXTENDO: "+std::to_string(snapshot.total)+
-            " ONLINE / "+std::to_string(snapshot.activeTitles)+" ACTIVE GAMES":
-            "NEXTENDO STATUS UNKNOWN",3000);
     } else setStatus(lastLaunched);
 }
 void keyInput(u64 keys, bool fromRepeat) {
     using desknx::ui::SurfaceId;
     refreshSurfaceManager();
+    cancelStaleModalTouchCaptures();
     // A live touch gesture owns focus until its initiating finger is released.
-    // This prevents controller buttons from closing the menu or mutating the
-    // workspace midway through a touch selection/drag.
-    if(touchPressActive||catalogueTouchActive)return;
+    // Keep this policy centralized: missing one modal's tracker here allows a
+    // controller event to race a still-active pointer gesture.
+    if(!desknx::input::controllerInputAllowed({
+        touchPressActive, catalogueTouchActive, modalListTouchTracking,
+        settingsTouchTracking, steamGridDbTouchTracking, gUiPointerCapture.active()
+    }))return;
     if(gSurfaceManager.isTop(SurfaceId::QuickSettings)) {
         if(keys&HidNpadButton_B){closeQuickSettings();return;}
         if(keys&HidNpadButton_Up)quickSettingsIndex=(quickSettingsIndex+4)%5;
@@ -7729,19 +9761,23 @@ void keyInput(u64 keys, bool fromRepeat) {
         if(keys&HidNpadButton_B){favoritesOpen=false;return;}
         favoritesView=favoriteTiles();
         const int count=static_cast<int>(favoritesView.size());
-        if(count<=0){favoritesOpen=false;return;}
+        if(count<=0) {
+            if(keys&HidNpadButton_A){favoritesOpen=false;openList();}
+            return;
+        }
         favoritesIndex=std::max(0,std::min(favoritesIndex,count-1));
         if(keys&HidNpadButton_Up)favoritesIndex=(favoritesIndex-1+count)%count;
         if(keys&HidNpadButton_Down)favoritesIndex=(favoritesIndex+1)%count;
-        if(favoritesIndex<favoritesOffset)favoritesOffset=favoritesIndex;
-        if(favoritesIndex>=favoritesOffset+10)favoritesOffset=favoritesIndex-9;
+        favoritesOffset=desknx::ui::ModalListLayout::offsetForSelection(
+            favoritesIndex,favoritesOffset,count);
         if(keys&HidNpadButton_Minus) {
             const Tile selected=favoritesView[static_cast<std::size_t>(favoritesIndex)];
             (void)toggleFavorite(selected);
             favoritesView=favoriteTiles();
-            favoritesIndex=std::min(favoritesIndex,std::max(0,static_cast<int>(favoritesView.size())-1));
-            if(favoritesIndex<favoritesOffset)favoritesOffset=favoritesIndex;
-            if(favoritesIndex>=favoritesOffset+10)favoritesOffset=favoritesIndex-9;
+            const int remaining=static_cast<int>(favoritesView.size());
+            favoritesIndex=remaining>0?std::min(favoritesIndex,remaining-1):0;
+            favoritesOffset=desknx::ui::ModalListLayout::offsetForSelection(
+                favoritesIndex,favoritesOffset,remaining);
             return;
         }
         if(keys&HidNpadButton_A&&favoritesIndex<count) {
@@ -7764,8 +9800,10 @@ void keyInput(u64 keys, bool fromRepeat) {
             }
             if(count>0&&(keys&HidNpadButton_Down)) {
                 steamGridDbMatchIndex=(steamGridDbMatchIndex+1)%count;
-                if(steamGridDbMatchIndex>=steamGridDbMatchOffset+8)
-                    steamGridDbMatchOffset=steamGridDbMatchIndex-7;
+                if(steamGridDbMatchIndex>=steamGridDbMatchOffset+
+                   desknx::ui::SteamGridDbLayout::MatchVisibleRows)
+                    steamGridDbMatchOffset=steamGridDbMatchIndex-
+                        desknx::ui::SteamGridDbLayout::MatchVisibleRows+1;
             }
             if(keys&HidNpadButton_A)steamGridDbChooseMatch(steamGridDbMatchIndex);
             if(keys&HidNpadButton_Y)steamGridDbEditSearchTitle();
@@ -7789,23 +9827,6 @@ void keyInput(u64 keys, bool fromRepeat) {
             if(keys&HidNpadButton_Y)steamGridDbRestoreSystem();
             if(keys&HidNpadButton_X)steamGridDbEditSearchTitle();
         }
-        return;
-    }
-    if(gSurfaceManager.isTop(SurfaceId::Nextendo)) {
-        if(keys&HidNpadButton_Y) {
-            editNextendoClientId();
-            return;
-        }
-        if(keys&HidNpadButton_B || keys&HidNpadButton_A) {
-            nextendoOpen=false;
-            return;
-        }
-        const auto popular=nextendoPopularSnapshot();
-        const int count=static_cast<int>(popular.count);
-        if(count>0&&keys&HidNpadButton_Up)
-            nextendoSelected=(nextendoSelected-1+count)%count;
-        if(count>0&&keys&HidNpadButton_Down)
-            nextendoSelected=(nextendoSelected+1)%count;
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::UserPicker)) {
@@ -7835,46 +9856,57 @@ void keyInput(u64 keys, bool fromRepeat) {
             if(keys&HidNpadButton_Up) {
                 mediaPickerIndex=(mediaPickerIndex-1+static_cast<int>(mediaPickerEntries.size()))%
                     static_cast<int>(mediaPickerEntries.size());
-                if(mediaPickerIndex<mediaPickerOffset)mediaPickerOffset=mediaPickerIndex;
+                mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+                    mediaPickerIndex,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
             }
             if(keys&HidNpadButton_Down) {
                 mediaPickerIndex=(mediaPickerIndex+1)%static_cast<int>(mediaPickerEntries.size());
-                if(mediaPickerIndex>=mediaPickerOffset+12)mediaPickerOffset=mediaPickerIndex-11;
+                mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+                    mediaPickerIndex,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
             }
             if(keys&HidNpadButton_A)applyMediaPickerSelection(mediaPickerIndex);
         }
         return;
     }
+    if(gSurfaceManager.isTop(SurfaceId::ResetAppearanceConfirmation)) {
+        if(keys&HidNpadButton_B) {
+            resetAppearancePrompt=false;
+            return;
+        }
+        if(keys&HidNpadButton_Left||keys&HidNpadButton_Right)
+            resetAppearanceFocus=1-resetAppearanceFocus;
+        if(keys&HidNpadButton_A) {
+            const bool confirm=resetAppearanceFocus==0;
+            resetAppearancePrompt=false;
+            if(confirm)applyAppearanceReset();
+        }
+        return;
+    }
     if(gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
         if(keys&HidNpadButton_B){appSettingsMenu=false;return;}
-        appSettingsIndex=std::max(0,std::min(18,appSettingsIndex));
-        if(keys&HidNpadButton_Up)appSettingsIndex=(appSettingsIndex+18)%19;
-        if(keys&HidNpadButton_Down)appSettingsIndex=(appSettingsIndex+1)%19;
-        if(appSettingsIndex<appSettingsOffset)appSettingsOffset=appSettingsIndex;
-        if(appSettingsIndex>=appSettingsOffset+8)appSettingsOffset=appSettingsIndex-7;
-        appSettingsOffset=std::max(0,std::min(11,appSettingsOffset));
-        auto adjustSettingsRow=[&](int direction) {
-            switch(appSettingsIndex) {
-                case 3: cycleTheme(direction); break;
-                case 4: cycleAccent(direction); break;
-                case 12: iconStyle=(iconStyle+direction+3)%3; break;
-                case 14: headerStyle=(headerStyle+direction+3)%3; break;
-                case 15: dockStyle=(dockStyle+direction+3)%3; break;
-                case 16: {
-                    const int levels[]={64,112,160,208,255};
-                    int pos=0;while(pos<4&&levels[pos]!=surfaceOpacity)++pos;
-                    surfaceOpacity=levels[(pos+direction+5)%5];
-                    break;
-                }
-                case 17: selectionStyle=(selectionStyle+direction+4)%4; break;
-                case 18: changeMotionMode(direction); break;
-                default: return;
-            }
-            applyThemePalette();
-            scheduleLauncherSettingsSave();
-        };
-        if(keys&HidNpadButton_Left)adjustSettingsRow(-1);
-        if(keys&HidNpadButton_Right)adjustSettingsRow(1);
+        if(keys&HidNpadButton_L) {
+            selectAppSettingsCategory((appSettingsCategory+
+                desknx::ui::SettingsCategoryLayout::CategoryCount-1)%
+                desknx::ui::SettingsCategoryLayout::CategoryCount);
+            return;
+        }
+        if(keys&HidNpadButton_R) {
+            selectAppSettingsCategory((appSettingsCategory+1)%
+                desknx::ui::SettingsCategoryLayout::CategoryCount);
+            return;
+        }
+        const int count=desknx::ui::SettingsCategoryLayout::itemCount(appSettingsCategory);
+        int local=desknx::ui::SettingsCategoryLayout::localIndex(
+            appSettingsCategory,appSettingsIndex);
+        if(local<0)local=0;
+        if(keys&HidNpadButton_Up)local=(local+count-1)%count;
+        if(keys&HidNpadButton_Down)local=(local+1)%count;
+        appSettingsIndex=desknx::ui::SettingsCategoryLayout::settingIndex(
+            appSettingsCategory,local);
+        appSettingsOffset=desknx::ui::SettingsCategoryLayout::offsetForSelection(
+            local,appSettingsOffset,appSettingsCategory);
+        if(keys&HidNpadButton_Left)adjustAppSettingsRow(appSettingsIndex,-1);
+        if(keys&HidNpadButton_Right)adjustAppSettingsRow(appSettingsIndex,1);
         if(keys&HidNpadButton_A)activateAppSettings(appSettingsIndex);
         return;
     }
@@ -7884,34 +9916,61 @@ void keyInput(u64 keys, bool fromRepeat) {
             refreshDiagnosticsSnapshot(true);
         return;
     }
+    if(gSurfaceManager.isTop(SurfaceId::ResetWorkspaceAppearanceConfirmation)) {
+        if(keys&HidNpadButton_B){workspaceAppearanceResetPrompt=false;return;}
+        if(keys&(HidNpadButton_Left|HidNpadButton_Right|HidNpadButton_Up|HidNpadButton_Down))
+            workspaceAppearanceResetFocus=1-workspaceAppearanceResetFocus;
+        if(keys&HidNpadButton_A) {
+            const bool confirm=workspaceAppearanceResetFocus==0;
+            workspaceAppearanceResetPrompt=false;
+            if(confirm)applyWorkspaceAppearanceReset();
+        }
+        return;
+    }
     if(gSurfaceManager.isTop(SurfaceId::WorkspaceSettings)) {
-        if(keys&HidNpadButton_B){workspaceSettingsMenu=false;return;}
-        if(keys&HidNpadButton_Up)workspaceSettingsIndex=(workspaceSettingsIndex+6)%7;
-        if(keys&HidNpadButton_Down)workspaceSettingsIndex=(workspaceSettingsIndex+1)%7;
-        if(keys&HidNpadButton_A)activateWorkspaceAppearance(workspaceSettingsIndex);
+        if(keys&HidNpadButton_B){closeWorkspaceSettingsMenu();return;}
+        if(keys&HidNpadButton_Up)workspaceSettingsIndex=
+            (workspaceSettingsIndex+desknx::ui::WorkspaceAppearanceLayout::RowCount-1)%desknx::ui::WorkspaceAppearanceLayout::RowCount;
+        if(keys&HidNpadButton_Down)workspaceSettingsIndex=
+            (workspaceSettingsIndex+1)%desknx::ui::WorkspaceAppearanceLayout::RowCount;
+        if(keys&HidNpadButton_Left&&workspaceSettingsIndex>=1&&workspaceSettingsIndex<=4)
+            activateWorkspaceAppearance(workspaceSettingsIndex,-1);
+        if(keys&HidNpadButton_Right&&workspaceSettingsIndex>=1&&workspaceSettingsIndex<=4)
+            activateWorkspaceAppearance(workspaceSettingsIndex,1);
+        if(keys&HidNpadButton_A)activateWorkspaceAppearance(workspaceSettingsIndex,1);
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::SystemMenu)) {
         if(keys&HidNpadButton_B){systemMenu=false;return;}
-        if(systemMenuIndex<0||systemMenuIndex>5)systemMenuIndex=0;
-        int row=systemMenuIndex/3;
-        int column=systemMenuIndex%3;
-        if(keys&HidNpadButton_Left)column=(column+2)%3;
-        if(keys&HidNpadButton_Right)column=(column+1)%3;
+        if(systemMenuIndex<0||systemMenuIndex>=desknx::ui::ToolsMenuLayout::CardCount)
+            systemMenuIndex=0;
+        int row=systemMenuIndex/4;
+        int column=systemMenuIndex%4;
+        if(keys&HidNpadButton_Left)column=(column+3)%4;
+        if(keys&HidNpadButton_Right)column=(column+1)%4;
         if(keys&HidNpadButton_Up||keys&HidNpadButton_Down)row=(row+1)%2;
-        systemMenuIndex=row*3+column;
+        systemMenuIndex=row*4+column;
         if(keys&HidNpadButton_A) {
             const int action=systemMenuIndex;
             systemMenu=false;
-            if(action==0)openList();
-            else if(action==1)openRecentAll();
-            else if(action==2){powerMenu=true;powerIndex=0;}
-            else if(action==3) {
-                editing=!editing;
-                if(!editing&&dragging){dragging=false;saveNow();}
-                setStatus(editing?"EDIT MODE ENABLED":"EDIT MODE CLOSED");
-            } else if(action==4)activateAppSettings(6);
-            else if(action==5)openQuickSettings();
+            switch(action) {
+                case 0: openList(); break;
+                case 1: openRecentAll(); break;
+                case 2: powerMenu=true;powerIndex=0;break;
+                case 3:
+                    editing=!editing;
+                    if(!editing&&dragging){dragging=false;saveNow();}
+                    setStatus(editing?"EDIT MODE ENABLED":"EDIT MODE CLOSED");
+                    break;
+                case 4: activateAppSettings(6); break;
+                case 5: openQuickSettings(); break;
+                case 6: openFavorites(); break;
+                case 7:
+                    diagnosticsOpen=true;
+                    refreshDiagnosticsSnapshot(true);
+                    break;
+                default: break;
+            }
         }
         return;
     }
@@ -7922,35 +9981,31 @@ void keyInput(u64 keys, bool fromRepeat) {
             workspacePickerIndex=(workspacePickerIndex-1+count)%count;
         if(count>0&&keys&HidNpadButton_Down)
             workspacePickerIndex=(workspacePickerIndex+1)%count;
+        workspacePickerOffset=desknx::ui::WorkspacePickerLayout::offsetForSelection(workspacePickerIndex,workspacePickerOffset,count);
         if(keys&HidNpadButton_A)selectWorkspace(workspacePickerIndex);
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::WorkspaceMenu)) {
         if(keys&HidNpadButton_B){workspaceMenu=false;return;}
-        if(keys&HidNpadButton_Up)
-            workspaceMenuIndex=(workspaceMenuIndex+5)%6;
-        if(keys&HidNpadButton_Down)
-            workspaceMenuIndex=(workspaceMenuIndex+1)%6;
-        if(keys&HidNpadButton_A) {
-            const int action=workspaceMenuIndex;
-            workspaceMenu=false;
-            if(action==0)openWorkspacePicker(false);
-            else if(action==1)openWorkspacePicker(true);
-            else if(action==2){workspaceSettingsMenu=true;workspaceSettingsIndex=0;}
-            else if(action==3)renameDesk();
-            else if(action==4)deleteDesk();
-        }
+        if(keys&HidNpadButton_Up)workspaceMenuIndex=
+            (workspaceMenuIndex+desknx::ui::WorkspaceMenuLayout::ActionCount-1)%desknx::ui::WorkspaceMenuLayout::ActionCount;
+        if(keys&HidNpadButton_Down)workspaceMenuIndex=
+            (workspaceMenuIndex+1)%desknx::ui::WorkspaceMenuLayout::ActionCount;
+        if(keys&HidNpadButton_A)
+            activateWorkspaceMenuAction(static_cast<desknx::ui::WorkspaceMenuAction>(workspaceMenuIndex+1));
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::RecentGames)) {
         if(keys&HidNpadButton_B){recentOpen=false;recentGamesOnly=false;return;}
         const auto entries=recentEntriesForModal();
-        if(entries.empty()){recentOpen=false;recentGamesOnly=false;return;}
+        if(entries.empty())return;
         recentIndex=std::max(0,std::min(recentIndex,static_cast<int>(entries.size())-1));
         if(keys&HidNpadButton_Up)
             recentIndex=(recentIndex-1+static_cast<int>(entries.size()))%static_cast<int>(entries.size());
         if(keys&HidNpadButton_Down)
             recentIndex=(recentIndex+1)%static_cast<int>(entries.size());
+        recentOffset=desknx::ui::ModalListLayout::offsetForSelection(
+            recentIndex,recentOffset,static_cast<int>(entries.size()));
         if(keys&HidNpadButton_A) {
             const HistoryEntry entry=entries[static_cast<size_t>(recentIndex)];
             recentOpen=false;
@@ -7989,21 +10044,12 @@ void keyInput(u64 keys, bool fromRepeat) {
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::DeleteConfirmation)) {
-        if(keys&HidNpadButton_B){deletePrompt=false;return;}
+        if(keys&HidNpadButton_B){cancelDeleteWorkspace();return;}
+        if(keys&(HidNpadButton_Left|HidNpadButton_Right|HidNpadButton_Up|HidNpadButton_Down))
+            workspaceDeleteFocus=1-workspaceDeleteFocus;
         if(keys&HidNpadButton_A) {
-            deletePrompt=false;
-            if(deskIndex<0||deskIndex>=static_cast<int>(desks.size()))return;
-            if(!desknx::workspace_ops::deleteWorkspace(desks,deskIndex,deskIndex)) {
-                setStatus("AT LEAST ONE WORKSPACE IS REQUIRED");
-                return;
-            }
-            layoutUserModified=true;
-            selectedX=selectedY=0;
-            dragging=false;touchDragging=false;touchPressActive=false;
-            touchPressFingerId=0;
-            touchDragOffsetX=touchDragOffsetY=0;
-            touchDragTabStart=-1;
-            if(saveNow())setStatus("WORKSPACE DELETED");
+            if(workspaceDeleteFocus==0)confirmDeleteWorkspace();
+            else cancelDeleteWorkspace();
         }
         return;
     }
@@ -8196,25 +10242,170 @@ void openControllerSupport() {
         "rc=0x%08X elapsed_ms=%llu",
         static_cast<unsigned int>(rc),
         static_cast<unsigned long long>(SDL_GetTicks64()-started));
+    cancelTouchCapturesForFocusLoss();
     if(R_FAILED(rc))setStatus("PADS MENU UNAVAILABLE",3000);
 }
 
 void touchInput(const SDL_Event&e) {
     using desknx::ui::SurfaceId;
     refreshSurfaceManager();
-    if(gSurfaceManager.isTop(SurfaceId::Nextendo)) {
+    cancelStaleModalTouchCaptures();
+    const bool isFingerEvent=e.type==SDL_FINGERDOWN||
+        e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP;
+    if(isFingerEvent) {
+        // Even a simple one-tap control (for example a modal Back button) owns
+        // the pointer until its matching release. This prevents a second finger
+        // from activating another control while the first action is still held.
+        const SDL_FingerID incoming=e.tfinger.fingerId;
         if(e.type==SDL_FINGERDOWN) {
-            const int x=static_cast<int>(e.tfinger.x*SW);
-            const int y=static_cast<int>(e.tfinger.y*SH);
-            if(x>=920&&x<=1020&&y>=100&&y<=152) {
-                nextendoOpen=false;
-            } else if(x>=270&&x<=490&&y>=582&&y<=620) {
-                editNextendoClientId();
-            } else if(y>=180&&y<540) {
-                const int row=(y-180)/36;
-                const auto popular=nextendoPopularSnapshot();
-                if(row>=0&&static_cast<std::size_t>(row)<popular.count)
-                    nextendoSelected=row;
+            if(!gUiPointerCapture.begin(incoming))return;
+        } else if(!gUiPointerCapture.allows(incoming)) {
+            return;
+        }
+        // Release before dispatching FINGERUP. The event loop is single-threaded,
+        // while the per-gesture checks below still verify their own owner IDs.
+        if(e.type==SDL_FINGERUP)(void)gUiPointerCapture.release(incoming);
+        const std::array captures={
+            desknx::input::FingerCapture<SDL_FingerID>{touchPressActive,touchPressFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{catalogueTouchActive,catalogueTouchFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{modalListTouchTracking,modalListTouchFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{settingsTouchTracking,settingsTouchFingerId},
+            desknx::input::FingerCapture<SDL_FingerID>{steamGridDbTouchTracking,steamGridDbTouchFingerId}
+        };
+        if(!desknx::input::fingerEventAllowed(e.tfinger.fingerId,captures))return;
+    }
+    if(e.type==SDL_FINGERUP&&settingsTouchTracking&&
+       e.tfinger.fingerId==settingsTouchFingerId) {
+        const SettingsTouchMode mode=settingsTouchMode;
+        const int setting=settingsTouchSetting;
+        const bool moved=settingsTouchMoved;
+        settingsTouchTracking=false;
+        settingsTouchMoved=false;
+        settingsTouchMode=SettingsTouchMode::None;
+        settingsTouchSetting=-1;
+        const int releaseX=static_cast<int>(e.tfinger.x*SW);
+        const int releaseY=static_cast<int>(e.tfinger.y*SH);
+        const int startRow=desknx::ui::SettingsCategoryLayout::visibleRowAt(
+            settingsTouchStartX,settingsTouchStartY);
+        const int releaseRow=desknx::ui::SettingsCategoryLayout::visibleRowAt(
+            releaseX,releaseY);
+        const bool sameRow=startRow>=0&&startRow==releaseRow;
+        if(!moved&&sameRow&&gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
+            const bool hasCarousel=desknx::ui::SettingsCategoryLayout::hasCarousel(
+                setting,themeIndex);
+            if(mode==SettingsTouchMode::Decrease&&hasCarousel&&
+               desknx::ui::SettingsCategoryLayout::decrementTarget(releaseRow)
+                   .contains(releaseX,releaseY))
+                adjustAppSettingsRow(setting,-1);
+            else if(mode==SettingsTouchMode::Increase&&hasCarousel&&
+                    desknx::ui::SettingsCategoryLayout::incrementTarget(releaseRow)
+                        .contains(releaseX,releaseY))
+                adjustAppSettingsRow(setting,1);
+            else if(mode==SettingsTouchMode::Row&&
+                    (!hasCarousel||
+                     (!desknx::ui::SettingsCategoryLayout::decrementTarget(releaseRow)
+                          .contains(releaseX,releaseY)&&
+                      !desknx::ui::SettingsCategoryLayout::incrementTarget(releaseRow)
+                          .contains(releaseX,releaseY))))
+                activateAppSettings(setting);
+        }
+        return;
+    }
+    if(e.type==SDL_FINGERMOTION&&settingsTouchTracking&&
+       e.tfinger.fingerId==settingsTouchFingerId) {
+        const int x=static_cast<int>(e.tfinger.x*SW);
+        const int y=static_cast<int>(e.tfinger.y*SH);
+        const int delta=settingsTouchStartY-y;
+        const int horizontalDelta=settingsTouchStartX-x;
+        if(std::abs(delta)>=14||std::abs(horizontalDelta)>=14)
+            settingsTouchMoved=true;
+        if(settingsTouchMoved&&gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
+            const int count=desknx::ui::SettingsCategoryLayout::itemCount(appSettingsCategory);
+            const int steps=delta/desknx::ui::SettingsCategoryLayout::RowStep;
+            const int local=std::max(0,std::min(count-1,settingsTouchStartLocal+steps));
+            appSettingsIndex=desknx::ui::SettingsCategoryLayout::settingIndex(
+                appSettingsCategory,local);
+            appSettingsOffset=desknx::ui::SettingsCategoryLayout::offsetForSelection(
+                local,appSettingsOffset,appSettingsCategory);
+        }
+        return;
+    }
+    // The finger that began a list gesture exclusively owns touch input until
+    // release. A second finger must not activate a toolbar or another row.
+    if(e.type==SDL_FINGERUP&&modalListTouchTracking&&
+       e.tfinger.fingerId==modalListTouchFingerId) {
+        const bool removeFavorite=modalListTouchMode==ModalListTouchMode::RemoveFavorite&&
+            !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::Favorites);
+        const bool chooseWorkspace=modalListTouchMode==ModalListTouchMode::WorkspacePicker&&
+            !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::WorkspacePicker);
+        const bool chooseMedia=modalListTouchMode==ModalListTouchMode::MediaPicker&&
+            !modalListTouchMoved&&gSurfaceManager.isTop(SurfaceId::MediaPicker);
+        const int removeIndex=modalListTouchStartIndex;
+        const int workspaceIndex=modalListTouchStartIndex;
+        const int mediaIndex=modalListTouchStartIndex;
+        modalListTouchTracking=false;
+        modalListTouchMoved=false;
+        modalListTouchMode=ModalListTouchMode::None;
+        if(chooseWorkspace) {
+            const int rx=static_cast<int>(e.tfinger.x*SW),ry=static_cast<int>(e.tfinger.y*SH);
+            const int released=desknx::ui::WorkspacePickerLayout::indexAt(rx,ry,workspacePickerOffset,static_cast<int>(desks.size()));
+            if(released==workspaceIndex)selectWorkspace(workspaceIndex);
+        }
+        if(chooseMedia) {
+            const int rx=static_cast<int>(e.tfinger.x*SW),ry=static_cast<int>(e.tfinger.y*SH);
+            const int released=desknx::ui::MediaPickerLayout::indexAt(
+                rx,ry,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
+            if(released==mediaIndex)applyMediaPickerSelection(mediaIndex);
+        }
+        if(removeFavorite) {
+            favoritesView=favoriteTiles();
+            if(removeIndex>=0&&static_cast<std::size_t>(removeIndex)<favoritesView.size()) {
+                (void)toggleFavorite(favoritesView[static_cast<std::size_t>(removeIndex)]);
+                favoritesView=favoriteTiles();
+                const int count=static_cast<int>(favoritesView.size());
+                favoritesIndex=count>0?std::min(removeIndex,count-1):0;
+                favoritesOffset=desknx::ui::ModalListLayout::offsetForSelection(
+                    favoritesIndex,favoritesOffset,count);
+            }
+        }
+        return;
+    }
+    if(e.type==SDL_FINGERMOTION&&modalListTouchTracking&&
+       e.tfinger.fingerId==modalListTouchFingerId) {
+        const int x=static_cast<int>(e.tfinger.x*SW);
+        const int y=static_cast<int>(e.tfinger.y*SH);
+        const int delta=modalListTouchStartY-y;
+        const int horizontalDelta=modalListTouchStartX-x;
+        if(std::abs(delta)>=14||std::abs(horizontalDelta)>=14)
+            modalListTouchMoved=true;
+        if(modalListTouchMoved) {
+            const int steps=delta/desknx::ui::ModalListLayout::RowStep;
+            if(modalListTouchMode==ModalListTouchMode::Recent&&
+               gSurfaceManager.isTop(SurfaceId::RecentGames)) {
+                const int count=static_cast<int>(recentEntriesForModal().size());
+                recentIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+steps)):0;
+                recentOffset=desknx::ui::ModalListLayout::offsetForSelection(
+                    recentIndex,recentOffset,count);
+            } else if((modalListTouchMode==ModalListTouchMode::Favorites||
+                      modalListTouchMode==ModalListTouchMode::RemoveFavorite)&&
+                      gSurfaceManager.isTop(SurfaceId::Favorites)) {
+                const int count=static_cast<int>(favoriteTiles().size());
+                favoritesIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+steps)):0;
+                favoritesOffset=desknx::ui::ModalListLayout::offsetForSelection(
+                    favoritesIndex,favoritesOffset,count);
+            } else if(modalListTouchMode==ModalListTouchMode::WorkspacePicker&&
+                      gSurfaceManager.isTop(SurfaceId::WorkspacePicker)) {
+                const int count=static_cast<int>(desks.size());
+                const int pickerSteps=delta/desknx::ui::WorkspacePickerLayout::RowStep;
+                workspacePickerIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
+                workspacePickerOffset=desknx::ui::WorkspacePickerLayout::offsetForSelection(workspacePickerIndex,workspacePickerOffset,count);
+            } else if(modalListTouchMode==ModalListTouchMode::MediaPicker&&
+                      gSurfaceManager.isTop(SurfaceId::MediaPicker)) {
+                const int count=static_cast<int>(mediaPickerEntries.size());
+                const int pickerSteps=delta/desknx::ui::MediaPickerLayout::RowStep;
+                mediaPickerIndex=count>0?std::max(0,std::min(count-1,modalListTouchStartIndex+pickerSteps)):0;
+                mediaPickerOffset=desknx::ui::MediaPickerLayout::offsetForSelection(
+                    mediaPickerIndex,mediaPickerOffset,count);
             }
         }
         return;
@@ -8222,13 +10413,15 @@ void touchInput(const SDL_Event&e) {
     if(gSurfaceManager.isTop(SurfaceId::UserPicker)) {
         if(e.type==SDL_FINGERDOWN) {
             const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-            if(x>=844&&x<=920&&y>=136&&y<=170) {
+            const auto& layout=desknx::ui::UserPickerLayout{};
+            if(layout.backButton.contains(x,y)) {
                 userPickerOpen=false;
-            } else if(!consoleUsers.empty()&&x>=370&&x<=910&&y>=214&&
-                      y<214+static_cast<int>(consoleUsers.size())*46) {
-                userPickerIndex=std::max(0,std::min(
-                    static_cast<int>(consoleUsers.size())-1,(y-214)/46));
-                selectConsoleUser(userPickerIndex);
+            } else {
+                const int index=layout.indexAt(x,y,static_cast<int>(consoleUsers.size()));
+                if(index>=0) {
+                    userPickerIndex=index;
+                    selectConsoleUser(userPickerIndex);
+                }
             }
         }
         return;
@@ -8237,19 +10430,19 @@ void touchInput(const SDL_Event&e) {
         if(e.type==SDL_FINGERDOWN) {
             const int x=static_cast<int>(e.tfinger.x*SW);
             const int y=static_cast<int>(e.tfinger.y*SH);
-            if(x>=900&&x<=990&&y>=108&&y<=144) {
+            if(desknx::ui::WidgetEditorLayout::closeTarget().contains(x,y)) {
                 closeWidgetEditor();
                 return;
             }
             const int rowCount=widgetEditorRowCount(widgetEditorKind);
-            if(y>=188&&y<188+rowCount*52) {
-                const int row=(y-188)/52;
-                if(row>=0&&row<rowCount) {
-                    widgetEditorRow=row;
-                    if(row==rowCount-1)closeWidgetEditor();
-                    else if(x>=896&&x<=934)adjustWidgetEditor(-1);
-                    else if(x>=940&&x<=978)adjustWidgetEditor(1);
-                }
+            const int row=desknx::ui::WidgetEditorLayout::rowAt(y,rowCount);
+            if(row>=0) {
+                widgetEditorRow=row;
+                if(row==rowCount-1)closeWidgetEditor();
+                else if(desknx::ui::WidgetEditorLayout::decrementTarget(row).contains(x,y))
+                    adjustWidgetEditor(-1);
+                else if(desknx::ui::WidgetEditorLayout::incrementTarget(row).contains(x,y))
+                    adjustWidgetEditor(1);
             }
         }
         return;
@@ -8259,12 +10452,16 @@ void touchInput(const SDL_Event&e) {
             const int x=static_cast<int>(e.tfinger.x*SW);
             const int y=static_cast<int>(e.tfinger.y*SH);
             favoritesView=favoriteTiles();
-            if(x>=838&&x<=916&&y>=104&&y<=150) {
+            const auto& layout=desknx::ui::ModalListLayout{};
+            if(layout.backButton.contains(x,y)) {
                 favoritesOpen=false;
                 return;
             }
-            if(x>=924&&x<=1012&&y>=104&&y<=150) {
-                if(!favoritesView.empty()) {
+            if(layout.primaryButton.contains(x,y)) {
+                if(favoritesView.empty()) {
+                    favoritesOpen=false;
+                    openList();
+                } else {
                     favoritesIndex=std::max(0,std::min(favoritesIndex,
                         static_cast<int>(favoritesView.size())-1));
                     const Tile selected=favoritesView[static_cast<std::size_t>(favoritesIndex)];
@@ -8273,58 +10470,70 @@ void touchInput(const SDL_Event&e) {
                 }
                 return;
             }
-            if(y>=190&&y<580&&x>=278&&x<=1002) {
-                const int row=(y-190)/39;
-                if(row>=0&&static_cast<std::size_t>(row)<favoritesView.size()) {
-                    favoritesIndex=row;
-                    if(x>=940) {
-                        const Tile selected=favoritesView[static_cast<std::size_t>(row)];
-                        (void)toggleFavorite(selected);
-                        favoritesView=favoriteTiles();
-                        favoritesIndex=std::min(favoritesIndex,
-                            std::max(0,static_cast<int>(favoritesView.size())-1));
-                    }
-                }
+            const int index=desknx::ui::ModalListLayout::itemIndexAt(
+                x,y,favoritesOffset,static_cast<int>(favoritesView.size()));
+            if(index>=0) {
+                favoritesIndex=index;
+                modalListTouchTracking=true;
+                modalListTouchMoved=false;
+                modalListTouchFingerId=e.tfinger.fingerId;
+                modalListTouchStartX=x;
+                modalListTouchStartY=y;
+                modalListTouchStartIndex=index;
+                const int row=desknx::ui::ModalListLayout::visibleRowAt(x,y);
+                modalListTouchMode=desknx::ui::ModalListLayout::favoriteRemoveTarget(row).contains(x,y)
+                    ?ModalListTouchMode::RemoveFavorite:ModalListTouchMode::Favorites;
             }
         }
         return;
     }
     if(gSurfaceManager.isTop(SurfaceId::SteamGridDb)) {
         if(e.type==SDL_FINGERDOWN) {
+            if(steamGridDbTouchTracking)return;
             steamGridDbTouchTracking=true;
             steamGridDbTouchDragged=false;
+            steamGridDbTouchFingerId=e.tfinger.fingerId;
             steamGridDbTouchStartX=static_cast<int>(e.tfinger.x*SW);
             steamGridDbTouchStartY=static_cast<int>(e.tfinger.y*SH);
             return;
         }
+        if(steamGridDbTouchTracking&&
+           (e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)&&
+           e.tfinger.fingerId!=steamGridDbTouchFingerId)return;
         if(e.type==SDL_FINGERMOTION&&steamGridDbTouchTracking) {
+            const int x=static_cast<int>(e.tfinger.x*SW);
             const int y=static_cast<int>(e.tfinger.y*SH);
             const int delta=steamGridDbTouchStartY-y;
+            const int horizontalDelta=steamGridDbTouchStartX-x;
+            if(std::abs(delta)>=18||std::abs(horizontalDelta)>=18)
+                steamGridDbTouchDragged=true;
             if(steamGridDbPickerView==SteamGridDbPickerView::Matches&&
-               steamGridDbTouchStartX>=126&&steamGridDbTouchStartX<=1154&&
-               steamGridDbTouchStartY>=198&&steamGridDbTouchStartY<574) {
+               desknx::ui::SteamGridDbLayout::matchRowAt(
+                   steamGridDbTouchStartX,steamGridDbTouchStartY)>=0) {
                 if(std::abs(delta)>=18)steamGridDbTouchDragged=true;
-                const int steps=delta/47;
+                const int steps=delta/desknx::ui::SteamGridDbLayout::MatchRowStep;
                 if(steps!=0) {
                     const int count=static_cast<int>(gSteamGridDbService.snapshot().games.size());
                     if(count>0) {
                         steamGridDbMatchIndex=((steamGridDbMatchIndex+steps)%count+count)%count;
                         if(steamGridDbMatchIndex<steamGridDbMatchOffset)
                             steamGridDbMatchOffset=steamGridDbMatchIndex;
-                        if(steamGridDbMatchIndex>=steamGridDbMatchOffset+8)
-                            steamGridDbMatchOffset=steamGridDbMatchIndex-7;
+                        if(steamGridDbMatchIndex>=steamGridDbMatchOffset+
+                           desknx::ui::SteamGridDbLayout::MatchVisibleRows)
+                            steamGridDbMatchOffset=steamGridDbMatchIndex-
+                                desknx::ui::SteamGridDbLayout::MatchVisibleRows+1;
                     }
-                    steamGridDbTouchStartY-=steps*47;
+                    steamGridDbTouchStartY-=steps*desknx::ui::SteamGridDbLayout::MatchRowStep;
                 }
             } else if(steamGridDbPickerView==SteamGridDbPickerView::Assets&&
                       !steamGridDbOfflineFallback&&
-                      steamGridDbTouchStartX>=124&&steamGridDbTouchStartX<=474&&
-                      steamGridDbTouchStartY>=289&&steamGridDbTouchStartY<541) {
+                      desknx::ui::SteamGridDbLayout::assetRowAt(
+                          steamGridDbTouchStartX,steamGridDbTouchStartY)>=0) {
                 if(std::abs(delta)>=18)steamGridDbTouchDragged=true;
-                const int steps=delta/36;
+                const int steps=delta/desknx::ui::SteamGridDbLayout::AssetRowStep;
                 if(steps!=0) {
                     steamGridDbMoveAsset(steps);
-                    steamGridDbTouchStartY-=steps*36;
+                    steamGridDbTouchStartY-=steps*desknx::ui::SteamGridDbLayout::AssetRowStep;
                 }
             }
             return;
@@ -8337,51 +10546,56 @@ void touchInput(const SDL_Event&e) {
             steamGridDbTouchDragged=false;
             if(!tap)return;
 
-            if(x>=1082&&x<=1178&&y>=62&&y<=102) {
+            if(desknx::ui::SteamGridDbLayout::closeButton.contains(x,y)) {
                 steamGridDbClosePicker();
             } else if(steamGridDbApplyPending) {
                 return;
             } else if(steamGridDbPickerView==SteamGridDbPickerView::Matches) {
-                if(y>=198&&y<574&&x>=126&&x<=1154) {
-                    const int row=(y-198)/47;
-                    const int count=static_cast<int>(gSteamGridDbService.snapshot().games.size());
-                    const int index=steamGridDbMatchOffset+row;
-                    if(index>=0&&index<count) {
-                        steamGridDbMatchIndex=index;
-                        steamGridDbChooseMatch(index);
-                    }
-                } else if(x>=842&&x<=1002&&y>=574&&y<=616) {
+                const int count=static_cast<int>(gSteamGridDbService.snapshot().games.size());
+                const int index=desknx::ui::SteamGridDbLayout::matchIndexAt(
+                    x,y,steamGridDbMatchOffset,count);
+                if(index>=0) {
+                    steamGridDbMatchIndex=index;
+                    steamGridDbChooseMatch(index);
+                } else if(desknx::ui::SteamGridDbLayout::matchSelectButton.contains(x,y)) {
                     steamGridDbChooseMatch(steamGridDbMatchIndex);
-                } else if(x>=1016&&x<=1152&&y>=574&&y<=616) {
+                } else if(desknx::ui::SteamGridDbLayout::matchSearchButton.contains(x,y)) {
                     steamGridDbEditSearchTitle();
                 }
             } else {
-                static const int tabX[]={116,374,632,890};
-                if(y>=188&&y<=226) {
-                    for(int i=0;i<4;++i)if(x>=tabX[i]&&x<=tabX[i]+238) {
-                        if(i!=steamGridDbKindIndex)steamGridDbChangeKind(i-steamGridDbKindIndex);
-                        break;
+                int tappedTab=-1;
+                for(int i=0;i<4;++i)
+                    if(desknx::ui::SteamGridDbLayout::artworkTab(i).contains(x,y)) {
+                        tappedTab=i;break;
                     }
-                } else if(steamGridDbOfflineFallback&&x>=126&&x<=466&&y>=290&&y<486) {
-                    const int index=std::max(0,std::min(3,(y-290)/48));
-                    if(index!=steamGridDbKindIndex) {
+                if(tappedTab>=0) {
+                    if(tappedTab!=steamGridDbKindIndex)
+                        steamGridDbChangeKind(tappedTab-steamGridDbKindIndex);
+                } else if(steamGridDbOfflineFallback) {
+                    int index=-1;
+                    for(int i=0;i<4;++i)
+                        if(desknx::ui::SteamGridDbLayout::cachedTypeRow(i).contains(x,y)) {
+                            index=i;break;
+                        }
+                    if(index>=0&&index!=steamGridDbKindIndex) {
                         steamGridDbKindIndex=index;
                         steamGridDbDestroyPreview();
-                        if(gSteamGridDbService.cache().hasArtwork(steamGridDbCurrentTitleId,
-                            steamGridDbCacheKind(index)))
-                            steamGridDbPreviewLoadedPath=gSteamGridDbService.cache().pathFor(
-                                steamGridDbCurrentTitleId,steamGridDbCacheKind(index));
+                        steamGridDbCacheInspectRequested=gSteamGridDbService.inspectCache(
+                            steamGridDbCurrentTitleId,steamGridDbStorageContext(),false,
+                            static_cast<desknx::steamgriddb::ArtworkKind>(
+                                steamGridDbCacheKind(index)));
                     }
-                } else if(!steamGridDbOfflineFallback&&x>=124&&x<=474&&y>=289&&y<541) {
-                    const int index=steamGridDbAssetOffset+(y-289)/36;
+                } else {
                     const auto state=gSteamGridDbService.snapshot();
-                    if(index>=0&&index<static_cast<int>(state.assets.size()))
-                        gSteamGridDbService.selectAsset(index);
-                } else if(x>=108&&x<=344&&y>=574&&y<=616) {
+                    const int index=desknx::ui::SteamGridDbLayout::assetIndexAt(
+                        x,y,steamGridDbAssetOffset,static_cast<int>(state.assets.size()));
+                    if(index>=0)gSteamGridDbService.selectAsset(index);
+                }
+                if(desknx::ui::SteamGridDbLayout::restoreButton.contains(x,y)) {
                     steamGridDbRestoreSystem();
-                } else if(x>=358&&x<=536&&y>=574&&y<=616) {
+                } else if(desknx::ui::SteamGridDbLayout::titleSearchButton.contains(x,y)) {
                     steamGridDbEditSearchTitle();
-                } else if(x>=854&&x<=1172&&y>=574&&y<=616) {
+                } else if(desknx::ui::SteamGridDbLayout::applyButton.contains(x,y)) {
                     if(steamGridDbOfflineFallback) {
                         steamGridDbApplyCurrentCached();
                     } else {
@@ -8416,125 +10630,193 @@ void touchInput(const SDL_Event&e) {
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::QuickSettings)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=878&&x<=962&&y>=94&&y<=130)closeQuickSettings();
-        else if(x>=326&&x<=954&&y>=194&&y<524) {
-            const int relativeY=y-194;
-            const int row=relativeY/68;
-            const int withinRow=relativeY%68;
-            if(row>=0&&row<5&&withinRow<58) {
+        const auto& layout=desknx::ui::QuickSettingsLayout{};
+        if(layout.backButton.contains(x,y)) {
+            closeQuickSettings();
+        } else {
+            const int row=layout.rowAt(x,y);
+            if(row>=0) {
                 quickSettingsIndex=row;
-                if(row==4) {
+                if(row==4&&layout.brightnessTarget.contains(x,y)&&quickBrightnessAvailable) {
+                    const auto track=layout.brightnessTrack;
                     const float ratio=std::max(0.0f,std::min(1.0f,
-                        static_cast<float>(x-770)/150.0f));
-                    if(quickBrightnessAvailable) {
-                        const int target=static_cast<int>(std::lround(10.0f+ratio*90.0f));
-                        const int current=static_cast<int>(std::lround(quickBrightness*100.0f));
-                        adjustQuickBrightness(target>current?1:(target<current?-1:0));
-                    }
-                } else toggleQuickSetting(quickSettingsIndex);
+                        static_cast<float>(x-track.x)/track.width));
+                    const int target=static_cast<int>(std::lround(10.0f+ratio*90.0f));
+                    const int current=static_cast<int>(std::lround(quickBrightness*100.0f));
+                    adjustQuickBrightness(target>current?1:(target<current?-1:0));
+                } else if(row<4)toggleQuickSetting(quickSettingsIndex);
             }
         }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::Diagnostics)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=1000&&x<=1145&&y>=72&&y<=112)diagnosticsOpen=false;
-        else if(x>=840&&x<=1000&&y>=72&&y<=112)refreshDiagnosticsSnapshot(true);
+        const auto& layout=desknx::ui::DiagnosticsLayout{};
+        if(layout.backButton.contains(x,y))diagnosticsOpen=false;
+        else if(layout.refreshButton.contains(x,y))refreshDiagnosticsSnapshot(true);
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::MediaPicker)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=930&&x<=1022&&y>=86&&y<=120) {
+        if(desknx::ui::MediaPickerLayout::backButton.contains(x,y)) {
             mediaPickerBack();
-        } else if(mediaPickerType==MediaPickerType::WorkspaceBackground &&
-                  x>=782&&x<=914&&y>=86&&y<=120) {
+        } else if(mediaPickerType==MediaPickerType::WorkspaceBackground&&
+                  desknx::ui::MediaPickerLayout::albumButton.contains(x,y)) {
             mediaPickerDirectory=mediaPickerDirectory.compare(
                 0,std::string(ALBUM_ROOT).size(),ALBUM_ROOT)==0
                 ?std::string(MEDIA_ROOT):std::string(ALBUM_ROOT);
             mediaPickerIndex=mediaPickerOffset=0;
             refreshMediaPicker();
-        } else if(x>=260&&x<=1020&&y>=166&&y<574) {
-            const int row=(y-166)/34;
-            applyMediaPickerSelection(mediaPickerOffset+row);
+        } else {
+            const int index=desknx::ui::MediaPickerLayout::indexAt(
+                x,y,mediaPickerOffset,static_cast<int>(mediaPickerEntries.size()));
+            if(index>=0) {
+                mediaPickerIndex=index;
+                modalListTouchTracking=true;
+                modalListTouchMoved=false;
+                modalListTouchFingerId=e.tfinger.fingerId;
+                modalListTouchStartX=x;
+                modalListTouchStartY=y;
+                modalListTouchStartIndex=index;
+                modalListTouchMode=ModalListTouchMode::MediaPicker;
+            }
         }
         return;
     }
-    if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
-        const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=948&&x<=1040&&y>=64&&y<=104) {
+    if(e.type==SDL_FINGERDOWN &&
+       gSurfaceManager.isTop(SurfaceId::ResetAppearanceConfirmation)) {
+        const int x=static_cast<int>(e.tfinger.x*SW);
+        const int y=static_cast<int>(e.tfinger.y*SH);
+        const auto confirm=desknx::ui::ResetAppearanceConfirmationLayout::confirmButton;
+        const auto cancel=desknx::ui::ResetAppearanceConfirmationLayout::cancelButton;
+        if(confirm.contains(x,y)) {
+            resetAppearancePrompt=false;
+            applyAppearanceReset();
+        } else if(cancel.contains(x,y)) {
+            resetAppearancePrompt=false;
+        }
+        return;
+    }
+    if(e.type==SDL_FINGERDOWN &&
+       gSurfaceManager.isTop(SurfaceId::LauncherSettings)) {
+        const int x=static_cast<int>(e.tfinger.x*SW);
+        const int y=static_cast<int>(e.tfinger.y*SH);
+        const auto back=desknx::ui::SettingsCategoryLayout::backButton;
+        if(back.contains(x,y)) {
             appSettingsMenu=false;
-        } else if(x>=1040&&x<=1076&&y>=170&&y<214) {
-            appSettingsIndex=std::max(0,appSettingsIndex-1);
-            appSettingsOffset=std::max(0,appSettingsIndex-7);
-        } else if(x>=1040&&x<=1076&&y>=499&&y<543) {
-            appSettingsIndex=std::min(18,appSettingsIndex+1);
-            appSettingsOffset=std::min(11,appSettingsIndex-7);
-        } else if(x>=242&&x<=1038&&y>=170&&y<546) {
-            const int row=(y-170)/47;
-            const int index=appSettingsOffset+row;
-            if(row>=0&&row<8&&index<19) {
-                appSettingsIndex=index;
-                activateAppSettings(index);
-            }
+            return;
+        }
+        const int category=desknx::ui::SettingsCategoryLayout::categoryAt(x,y);
+        if(category>=0) {
+            selectAppSettingsCategory(category);
+            return;
+        }
+        const int row=desknx::ui::SettingsCategoryLayout::visibleRowAt(x,y);
+        const int local=desknx::ui::SettingsCategoryLayout::itemIndexAt(
+            x,y,appSettingsCategory,appSettingsOffset);
+        if(row>=0&&local>=0) {
+            appSettingsIndex=desknx::ui::SettingsCategoryLayout::settingIndex(
+                appSettingsCategory,local);
+            settingsTouchTracking=true;
+            settingsTouchMoved=false;
+            settingsTouchFingerId=e.tfinger.fingerId;
+            settingsTouchStartX=x;
+            settingsTouchStartY=y;
+            settingsTouchStartLocal=local;
+            settingsTouchSetting=appSettingsIndex;
+            const bool hasCarousel=
+                desknx::ui::SettingsCategoryLayout::hasCarousel(appSettingsIndex,themeIndex);
+            settingsTouchMode=hasCarousel&&
+                desknx::ui::SettingsCategoryLayout::decrementTarget(row).contains(x,y)
+                ?SettingsTouchMode::Decrease:
+                (hasCarousel&&
+                 desknx::ui::SettingsCategoryLayout::incrementTarget(row).contains(x,y)
+                    ?SettingsTouchMode::Increase:SettingsTouchMode::Row);
+        }
+        return;
+    }
+    if(e.type==SDL_FINGERDOWN &&
+       gSurfaceManager.isTop(SurfaceId::ResetWorkspaceAppearanceConfirmation)) {
+        const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
+        const auto dialog=desknx::ui::WorkspaceAppearanceResetConfirmationLayout{};
+        if(dialog.resetButton.contains(x,y)) {
+            workspaceAppearanceResetFocus=0;
+            applyWorkspaceAppearanceReset();
+        } else if(dialog.cancelButton.contains(x,y)) {
+            workspaceAppearanceResetFocus=1;
+            workspaceAppearanceResetPrompt=false;
         }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::WorkspaceSettings)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=842&&x<=934&&y>=132&&y<=164)workspaceSettingsMenu=false;
-        else if(x>=340&&x<=940&&y>=216&&y<552) {
-            const int row=(y-216)/48;
-            if(row>=0&&row<7){workspaceSettingsIndex=row;activateWorkspaceAppearance(row);}
+        if(desknx::ui::WorkspaceAppearanceLayout::closeButton.contains(x,y)) {
+            closeWorkspaceSettingsMenu();
+            return;
+        }
+        const int row=desknx::ui::WorkspaceAppearanceLayout::rowAt(x,y);
+        if(row>=0) {
+            workspaceSettingsIndex=row;
+            if(desknx::ui::WorkspaceAppearanceLayout::decrementTarget(row).contains(x,y))
+                activateWorkspaceAppearance(row,-1);
+            else if(desknx::ui::WorkspaceAppearanceLayout::incrementTarget(row).contains(x,y))
+                activateWorkspaceAppearance(row,1);
+            else activateWorkspaceAppearance(row,1);
         }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::SystemMenu)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=1058&&x<=1140&&y>=136&&y<=170){systemMenu=false;return;}
-        if(y>=218&&y<354) {
-            if(x>=156&&x<444)systemMenuIndex=0;
-            else if(x>=496&&x<784)systemMenuIndex=1;
-            else if(x>=836&&x<1124)systemMenuIndex=2;
-            else return;
-        } else if(y>=382&&y<518) {
-            if(x>=156&&x<444)systemMenuIndex=3;
-            else if(x>=496&&x<784)systemMenuIndex=4;
-            else if(x>=836&&x<1124)systemMenuIndex=5;
-            else return;
-        } else return;
-        keyInput(HidNpadButton_A,false);
+        const auto action=desknx::ui::ToolsMenuLayout::actionAt(x,y);
+        if(action==desknx::ui::ToolMenuAction::Back) {
+            systemMenu=false;
+            return;
+        }
+        const int index=desknx::ui::ToolsMenuLayout::indexForAction(action);
+        if(index>=0) {
+            systemMenuIndex=index;
+            keyInput(HidNpadButton_A,false);
+        }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::WorkspacePicker)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=744&&x<=920&&y>=590&&y<=628) {
+        if(desknx::ui::WorkspacePickerLayout::cancelButton.contains(x,y)) {
             workspacePicker=false;
-        } else if(x>=360&&x<=920&&y>=168&&y<168+static_cast<int>(desks.size())*32) {
-            const int target=(y-168)/32;
-            selectWorkspace(target);
+            return;
+        }
+        const int index=desknx::ui::WorkspacePickerLayout::indexAt(x,y,workspacePickerOffset,static_cast<int>(desks.size()));
+        if(index>=0) {
+            workspacePickerIndex=index;
+            modalListTouchTracking=true;
+            modalListTouchMoved=false;
+            modalListTouchFingerId=e.tfinger.fingerId;
+            modalListTouchStartX=x;
+            modalListTouchStartY=y;
+            modalListTouchStartIndex=index;
+            modalListTouchMode=ModalListTouchMode::WorkspacePicker;
         }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::WorkspaceMenu)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=390&&x<=890&&y>=238&&y<502) {
-            const int row=(y-238)/44;
-            if(row>=0&&row<6) {
-                workspaceMenu=false;
-                if(row==0)openWorkspacePicker(false);
-                else if(row==1)openWorkspacePicker(true);
-                else if(row==2){workspaceSettingsMenu=true;workspaceSettingsIndex=0;}
-                else if(row==3)renameDesk();
-                else if(row==4)deleteDesk();
-            }
+        const auto action=desknx::ui::WorkspaceMenuLayout::actionAt(x,y);
+        if(action!=desknx::ui::WorkspaceMenuAction::None) {
+            workspaceMenuIndex=desknx::ui::WorkspaceMenuLayout::indexOf(action);
+            activateWorkspaceMenuAction(action);
         }
         return;
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::DeleteConfirmation)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
         const auto& dialog=desknx::ui::WorkspaceDeleteConfirmationLayout;
-        if(dialog.primaryButton.contains(x,y))keyInput(HidNpadButton_A,false);
-        else if(dialog.secondaryButton.contains(x,y))keyInput(HidNpadButton_B,false);
+        if(dialog.primaryButton.contains(x,y)) {
+            workspaceDeleteFocus=0;
+            confirmDeleteWorkspace();
+        } else if(dialog.secondaryButton.contains(x,y)) {
+            workspaceDeleteFocus=1;
+            cancelDeleteWorkspace();
+        }
         return;
     }
     if(e.type==SDL_FINGERDOWN&&!gSurfaceManager.hasBlockingSurface()) {
@@ -8550,22 +10832,42 @@ void touchInput(const SDL_Event&e) {
                     case desknx::ui::WorkspaceFooterAction::RemoveTile:removeTile();break;
                     case desknx::ui::WorkspaceFooterAction::None:break;
                 }
-            } else if(!editing&&!dragging&&validDesk&&selected>=0&&
-                desknx::ui::WorkspaceFooterLayout::widgetSettingsButton.contains(x,y)&&
-                isWidgetKind(desks[static_cast<std::size_t>(deskIndex)].tiles[static_cast<std::size_t>(selected)].kind)) {
-                openWidgetEditor();
+            } else if(!editing&&!dragging&&validDesk) {
+                const bool widget=selected>=0&&isWidgetKind(
+                    desks[static_cast<std::size_t>(deskIndex)].tiles[static_cast<std::size_t>(selected)].kind);
+                if(widget&&desknx::ui::WorkspaceFooterLayout::widgetSettingsButton.contains(x,y)) {
+                    openWidgetEditor();
+                } else if(widget) {
+                    for(int i=0;i<3;++i) {
+                        if(desknx::ui::WorkspaceFooterLayout::widgetActionButton(i).contains(x,y)) {
+                            keyInput(i==0?HidNpadButton_A:(i==1?HidNpadButton_Y:HidNpadButton_X),false);
+                            break;
+                        }
+                    }
+                } else {
+                    for(int i=0;i<4;++i) {
+                        if(desknx::ui::WorkspaceFooterLayout::hintButton(i).contains(x,y)) {
+                            const u64 actionKeys[]={HidNpadButton_A,HidNpadButton_Y,
+                                HidNpadButton_X,HidNpadButton_StickL};
+                            keyInput(actionKeys[i],false);
+                            break;
+                        }
+                    }
+                }
             }
             return;
         }
     }
     if(e.type==SDL_FINGERDOWN && gSurfaceManager.isTop(SurfaceId::PowerMenu)) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(x>=780&&x<=832&&y>=238&&y<=270) {
+        const auto& layout=desknx::ui::PowerMenuLayout{};
+        if(layout.backButton.contains(x,y)) {
             keyInput(HidNpadButton_B,false);
-        } else if(y>=289&&y<421&&x>=442&&x<=838) {
-            powerIndex=std::max(0,std::min(2,(y-289)/44));
-        } else if(x>=590&&x<=838&&y>=432&&y<=474) {
-            keyInput(HidNpadButton_A,false);
+        } else {
+            const int row=layout.rowAt(x,y);
+            if(row>=0)powerIndex=row;
+            else if(layout.executeButton.contains(x,y))
+                keyInput(HidNpadButton_A,false);
         }
         return;
     }
@@ -8573,144 +10875,161 @@ void touchInput(const SDL_Event&e) {
         if(e.type==SDL_FINGERDOWN) {
             const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
             const auto entries=recentEntriesForModal();
-            if(x>=838&&x<=916&&y>=104&&y<=150) {
+            const auto& layout=desknx::ui::ModalListLayout{};
+            if(layout.backButton.contains(x,y)) {
                 recentOpen=false;
                 recentGamesOnly=false;
-            } else if(x>=924&&x<=1012&&y>=104&&y<=150) {
+            } else if(layout.primaryButton.contains(x,y)) {
                 if(!entries.empty()) {
                     recentIndex=std::max(0,std::min(recentIndex,static_cast<int>(entries.size())-1));
-                    const HistoryEntry entry=entries[static_cast<size_t>(recentIndex)];
+                    const HistoryEntry entry=entries[static_cast<std::size_t>(recentIndex)];
                     recentOpen=false;
                     recentGamesOnly=false;
                     launch(Tile{entry.kind,entry.title,entry.data,0,0,1,1,0});
                 }
-            } else if(y>=190&&y<580&&!entries.empty()) {
-                const int index=(y-190)/39;
-                if(index>=0&&static_cast<size_t>(index)<entries.size())
+            } else {
+                const int index=desknx::ui::ModalListLayout::itemIndexAt(
+                    x,y,recentOffset,static_cast<int>(entries.size()));
+                if(index>=0) {
                     recentIndex=index;
+                    modalListTouchTracking=true;
+                    modalListTouchMoved=false;
+                    modalListTouchFingerId=e.tfinger.fingerId;
+                    modalListTouchStartX=x;
+                    modalListTouchStartY=y;
+                    modalListTouchStartIndex=index;
+                    modalListTouchMode=ModalListTouchMode::Recent;
+                }
             }
         }
         return;
     }
     if(e.type==SDL_FINGERDOWN) {
         int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        const bool emptyDeskVisible=!desks.empty()&&deskIndex>=0&&
-            deskIndex<static_cast<int>(desks.size())&&
-            desks[static_cast<size_t>(deskIndex)].tiles.empty()&&
-            !systemMenu&&!appSettingsMenu&&!workspaceMenu&&
-            !workspaceSettingsMenu&&!workspacePicker&&!powerMenu&&!diagnosticsOpen&&
+        const bool emptyDeskVisible=currentWorkspaceIsEmpty()&&
             !gSurfaceManager.hasBlockingSurface();
-        if(emptyDeskVisible&&y>=376&&y<=424) {
-            if(x>=386&&x<592) {
-                openList();
-                return;
-            }
-            if(x>=604&&x<888) {
-                newDesk();
-                return;
+        if(emptyDeskVisible) {
+            switch(desknx::ui::EmptyDesktopLayout::actionAt(x,y)) {
+                case desknx::ui::EmptyDesktopAction::AddApps:
+                    openList();return;
+                case desknx::ui::EmptyDesktopAction::CreateWorkspace:
+                    newDesk();return;
+                case desknx::ui::EmptyDesktopAction::None:
+                    break;
             }
         }
         if(gSurfaceManager.isTop(SurfaceId::Library)) {
-            if(y>=122&&y<=151) {
-                if(x>=138&&x<234) searchCatalogue();
-                else if(x>=242&&x<324) cycleCatalogueSort();
-                else if(x>=332&&x<444) cycleCatalogueFilter(1);
-                else if(x>=452&&x<534){catalogueQuery.clear();++catalogueViewRevision;listIndex=0;listOffset=0;setStatus("SEARCH CLEARED",1800);}
-                else if(x>=542&&x<668) restartCatalogueScan();
-                else if(x>=676&&x<748) closeList();
-                else if(x>=756&&x<828) addSelected();
-                return;
+            switch(desknx::ui::LibraryToolbarLayout::actionAt(x,y,themeIndex)) {
+                case desknx::ui::LibraryToolbarAction::Search:
+                    searchCatalogue();return;
+                case desknx::ui::LibraryToolbarAction::Sort:
+                    cycleCatalogueSort();return;
+                case desknx::ui::LibraryToolbarAction::Filter:
+                    cycleCatalogueFilter(1);return;
+                case desknx::ui::LibraryToolbarAction::ClearSearch:
+                    catalogueQuery.clear();++catalogueViewRevision;
+                    listIndex=0;listOffset=0;setStatus("SEARCH CLEARED",1800);return;
+                case desknx::ui::LibraryToolbarAction::Rescan:
+                    restartCatalogueScan();return;
+                case desknx::ui::LibraryToolbarAction::Close:
+                    closeList();return;
+                case desknx::ui::LibraryToolbarAction::Add:
+                    addSelected();return;
+                case desknx::ui::LibraryToolbarAction::None:
+                    break;
             }
-            if(y>=532&&y<572&&x>=900&&x<=1150) {
-                addSelected();
-                return;
+            const auto& available=visibleCatalogueSnapshot();
+            const bool hasSelection=listIndex>=0&&
+                listIndex<static_cast<int>(available.size());
+            const bool selectedGame=hasSelection&&
+                available[static_cast<size_t>(listIndex)].kind==Kind::Game;
+            switch(desknx::ui::LibraryDetailLayout::actionAt(
+                x,y,editing,hasSelection,selectedGame)) {
+                case desknx::ui::LibraryDetailAction::AddToWorkspace:
+                    addSelected();return;
+                case desknx::ui::LibraryDetailAction::ToggleFavorite:
+                    if(hasSelection) {
+                        const Candidate& candidate=available[static_cast<size_t>(listIndex)];
+                        (void)toggleFavorite(Tile{candidate.kind,candidate.title,candidate.data,
+                            0,0,1,1,candidate.color});
+                    }
+                    lastCatalogueTap=-1;
+                    catalogueTouchActive=false;
+                    catalogueTouchFingerId=0;
+                    return;
+                case desknx::ui::LibraryDetailAction::ToggleEditMode:
+                    editing=true;
+                    setStatus("EDIT MODE ENABLED — COVER OPTIONS READY",2200);
+                    return;
+                case desknx::ui::LibraryDetailAction::RenameGame:
+                    renameSelectedGame();return;
+                case desknx::ui::LibraryDetailAction::ChangeCover:
+                    steamGridDbOpenPicker();return;
+                case desknx::ui::LibraryDetailAction::None:
+                    break;
             }
-            if(y>=578&&y<=612&&!editing&&x>=950&&x<1128) {
-                editing=true;
-                setStatus("EDIT MODE ENABLED — COVER OPTIONS READY",2200);
-                return;
-            }
-            if(y>=578&&y<=612&&x>=902&&x<942) {
-                const auto& available=visibleCatalogueSnapshot();
-                if(listIndex>=0&&listIndex<static_cast<int>(available.size())) {
-                    const Candidate& candidate=available[static_cast<size_t>(listIndex)];
-                    (void)toggleFavorite(Tile{candidate.kind,candidate.title,candidate.data,
-                        0,0,1,1,candidate.color});
-                }
-                return;
-            }
-            if(editing&&y>=578&&y<=612&&x>=948&&x<1022){renameSelectedGame();return;}
-            if(editing&&y>=578&&y<=612&&x>=1028&&x<1128){steamGridDbOpenPicker();return;}
-            if(y>=180&&y<570&&x>=138&&x<858) {
-                const int row=(y-180)/130,column=(x-138)/242;
-                if(row>=0&&row<3&&column>=0&&column<3) {
-                    const int cardX=138+column*242,cardY=180+row*130;
-                    if(x<cardX+232&&y<cardY+120) {
-                        const auto& available=visibleCatalogueSnapshot();
-                        const int index=desknx::library_grid::indexAt(
-                            listOffset,row,column,static_cast<int>(available.size()));
-                        if(index>=0) {
-                            const Candidate& candidate=available[static_cast<size_t>(index)];
-                            const bool starTapped=candidate.kind==Kind::Game&&
-                                x>=cardX+232-38&&x<cardX+232-4&&
-                                y>=cardY+6&&y<cardY+40;
-                            if(starTapped) {
-                                (void)toggleFavorite(Tile{candidate.kind,candidate.title,
-                                    candidate.data,0,0,1,1,candidate.color});
-                                lastCatalogueTap=-1;
-                                catalogueTouchActive=false;
-                                catalogueTouchFingerId=0;
-                                return;
-                            }
-                            const Uint32 now=SDL_GetTicks();
-                            if(lastCatalogueTap==index&&now-lastCatalogueTapTick<=500) {
-                                listIndex=index;addSelected();lastCatalogueTap=-1;
-                                catalogueTouchActive=false;catalogueTouchFingerId=0;return;
-                            }
-                            listIndex=index;
-                            listOffset=desknx::library_grid::offsetForSelection(
-                                listIndex,static_cast<int>(available.size()));
-                            lastCatalogueTap=index;lastCatalogueTapTick=now;
-                            loadPlayStatsForSelection();
-                            catalogueTouchActive=true;catalogueTouchFingerId=e.tfinger.fingerId;
-                            catalogueTouchMoved=false;catalogueTouchStartY=y;catalogueTouchRow=row;
+            const int row=desknx::ui::LibraryCardGridLayout::rowAt(y);
+            const int column=desknx::ui::LibraryCardGridLayout::columnAt(x);
+            if(row>=0&&column>=0) {
+                const auto cardBounds=desknx::ui::LibraryCardGridLayout::card(row,column);
+                if(cardBounds.contains(x,y)) {
+                    const auto& available=visibleCatalogueSnapshot();
+                    const int index=desknx::library_grid::indexAt(
+                        listOffset,row,column,static_cast<int>(available.size()));
+                    if(index>=0) {
+                        const Candidate& candidate=available[static_cast<size_t>(index)];
+                        const bool starTapped=candidate.kind==Kind::Game&&
+                            desknx::ui::LibraryCardGridLayout::favoriteTarget(row,column).contains(x,y);
+                        if(starTapped) {
+                            (void)toggleFavorite(Tile{candidate.kind,candidate.title,
+                                candidate.data,0,0,1,1,candidate.color});
+                            lastCatalogueTap=-1;
+                            catalogueTouchActive=false;
+                            catalogueTouchFingerId=0;
+                            return;
                         }
+                        const Uint32 now=SDL_GetTicks();
+                        if(lastCatalogueTap==index&&now-lastCatalogueTapTick<=500) {
+                            listIndex=index;addSelected();lastCatalogueTap=-1;
+                            catalogueTouchActive=false;catalogueTouchFingerId=0;return;
+                        }
+                        listIndex=index;
+                        listOffset=desknx::library_grid::offsetForSelection(
+                            listIndex,static_cast<int>(available.size()));
+                        lastCatalogueTap=index;lastCatalogueTapTick=now;
+                        loadPlayStatsForSelection();
+                        catalogueTouchActive=true;catalogueTouchFingerId=e.tfinger.fingerId;
+                        catalogueTouchMoved=false;catalogueTouchStartY=y;catalogueTouchRow=row;
                     }
                 }
-                return;
             }
             return;
         }
         if(gSurfaceManager.hasBlockingSurface())return;
-        // Three permanent header shortcuts; quick tools stay accessible via L3.
-        if(y>=16&&y<=82) {
-            if(x>=392&&x<436) {
-                systemMenu=true;
-                systemMenuIndex=0;
-                return;
-            }
-            if(x>=448&&x<=822) {
-                openUserProfile();
-                return;
-            }
-            const int index=(x-ToolbarStartX)/ToolbarButtonStep;
-            if(x>=ToolbarStartX&&index>=0&&index<ToolbarButtonCount&&
-               x<toolbarButtonX(index)+ToolbarButtonWidth) {
-                switch(index) {
-                    case 0: {
-                        const Uint64 galleryStarted=SDL_GetTicks64();
-                        desknx::diag::Write("gallery","launch_begin","applet=album_all_files");
-                        const Result galleryRc=albumLaShowAllAlbumFiles();
-                        desknx::diag::Write("gallery","return","rc=0x%08X elapsed_ms=%llu",
-                            static_cast<unsigned int>(galleryRc),
-                            static_cast<unsigned long long>(SDL_GetTicks64()-galleryStarted));
-                        if(R_FAILED(galleryRc))setStatus("GALLERY UNAVAILABLE",3000);
-                        break;
-                    }
-                    case 1: appSettingsMenu=true;appSettingsIndex=0;appSettingsOffset=0; break;
-                    case 2: openControllerSupport(); break;
-                    default: break;
+        // The entire header band consumes taps; only registered targets act.
+        if(desknx::ui::LauncherHeaderLayout::touchBand.contains(x,y)) {
+            switch(desknx::ui::LauncherHeaderLayout::actionAt(x,y)) {
+                case desknx::ui::LauncherHeaderAction::Gallery: {
+                    const Uint64 galleryStarted=SDL_GetTicks64();
+                    desknx::diag::Write("gallery","launch_begin","applet=album_all_files");
+                    const Result galleryRc=albumLaShowAllAlbumFiles();
+                    cancelTouchCapturesForFocusLoss();
+                    desknx::diag::Write("gallery","return","rc=0x%08X elapsed_ms=%llu",
+                        static_cast<unsigned int>(galleryRc),
+                        static_cast<unsigned long long>(SDL_GetTicks64()-galleryStarted));
+                    if(R_FAILED(galleryRc))setStatus("GALLERY UNAVAILABLE",3000);
+                    break;
                 }
+                case desknx::ui::LauncherHeaderAction::Settings:
+                    appSettingsMenu=true;break;
+                case desknx::ui::LauncherHeaderAction::ControllerSupport:
+                    openControllerSupport();break;
+                case desknx::ui::LauncherHeaderAction::Tools:
+                    systemMenu=true;systemMenuIndex=0;break;
+                case desknx::ui::LauncherHeaderAction::UserProfile:
+                    openUserProfile();break;
+                case desknx::ui::LauncherHeaderAction::None:
+                    break;
             }
             return;
         }
@@ -8720,11 +11039,13 @@ void touchInput(const SDL_Event&e) {
         if(dock.dragBand.contains(x,y)) {
             const int first=tabStart();
             const auto action=desknx::ui::WorkspaceDockLayout::actionAt(
-                x,y,dockStyle,first,static_cast<int>(desks.size()),MAX_DESKS);
+                x,y,desknx::ui::WorkspaceDockStyleForTheme(themeIndex),
+                first,static_cast<int>(desks.size()),MAX_DESKS);
             switch(action) {
                 case desknx::ui::WorkspaceDockAction::SelectWorkspace: {
                     const int slot=desknx::ui::WorkspaceDockLayout::tabSlotAt(
-                        x,y,dockStyle,first,static_cast<int>(desks.size()));
+                        x,y,desknx::ui::WorkspaceDockStyleForTheme(themeIndex),
+                        first,static_cast<int>(desks.size()));
                     const int target=first+slot;
                     if(target>=0&&target<static_cast<int>(desks.size())) {
                         const Uint32 now=SDL_GetTicks();
@@ -8757,18 +11078,6 @@ void touchInput(const SDL_Event&e) {
                 case desknx::ui::WorkspaceDockAction::None:return;
             }
         }
-        if(desks[static_cast<size_t>(deskIndex)].tiles.empty()&&
-           y>=370&&y<=408) {
-            if(x>=454&&x<630) {
-                editing=true;
-                openList();
-                return;
-            }
-            if(x>=650&&x<900) {
-                newDesk();
-                return;
-            }
-        }
         if(y>=TOP&&y<TOP+ROWS*(CH+GY)) {
             const int oldX=selectedX,oldY=selectedY;
             if(!touchSelect(x,y))return;
@@ -8797,8 +11106,24 @@ void touchInput(const SDL_Event&e) {
                     openList();
                 }
             } else if(i>=0) {
-                launch(d.tiles[static_cast<size_t>(i)]);
+                const Tile selectedTile=d.tiles[static_cast<size_t>(i)];
+                const bool deliberateDoubleTap=lastHomeTapDesk==deskIndex&&
+                    lastHomeTapX==selectedTile.x&&lastHomeTapY==selectedTile.y&&
+                    static_cast<Uint32>(SDL_GetTicks()-lastHomeTapTick)<=420;
+                if(deliberateDoubleTap) {
+                    lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
+                    lastHomeTapTick=0;
+                    launch(selectedTile);
+                } else {
+                    lastHomeTapX=selectedTile.x;
+                    lastHomeTapY=selectedTile.y;
+                    lastHomeTapDesk=deskIndex;
+                    lastHomeTapTick=SDL_GetTicks();
+                    setStatus(languageRussian?"ВЫБРАНО — НАЖМИТЕ ЕЩЁ РАЗ ДЛЯ ЗАПУСКА":
+                        "SELECTED — TAP AGAIN TO OPEN",1800);
+                }
             } else {
+                lastHomeTapX=lastHomeTapY=lastHomeTapDesk=-1;
                 openList();
             }
             return;
@@ -8833,14 +11158,13 @@ void touchInput(const SDL_Event&e) {
             dragging=true;
             touchDragging=true;
             touchDragTabStart=tabStart();
-            if(y>=638&&y<=694&&x>=DeskTabX) {
+            if(desknx::ui::WorkspaceDockLayout::dragBand.contains(x,y)) {
                 const int start=tabStart();
-                const int slot=(x-DeskTabX)/DeskTabStep;
-                const int target=start+slot;
-                const int tabX=DeskTabX+slot*DeskTabStep;
-                if(slot>=0&&slot<VisibleDeskTabs&&x<tabX+DeskTabWidth&&
-                   target>=0&&target<static_cast<int>(desks.size()))
-                    moveToDesk(target);
+                const int slot=desknx::ui::WorkspaceDockLayout::dragTabSlotAt(
+                    x,y,desknx::ui::WorkspaceDockStyleForTheme(themeIndex),
+                    start,static_cast<int>(desks.size()));
+                const int target=slot>=0?start+slot:-1;
+                if(target>=0&&target<static_cast<int>(desks.size()))moveToDesk(target);
             } else {
                 (void)touchSelect(x,y);
             }
@@ -8848,14 +11172,13 @@ void touchInput(const SDL_Event&e) {
     } else if(e.type==SDL_FINGERMOTION&&touchDragging&&
               !gSurfaceManager.hasBlockingSurface()) {
         const int x=static_cast<int>(e.tfinger.x*SW),y=static_cast<int>(e.tfinger.y*SH);
-        if(y>=638&&y<=694&&x>=DeskTabX) {
+        if(desknx::ui::WorkspaceDockLayout::dragBand.contains(x,y)) {
             const int start=tabStart();
-            const int slot=(x-DeskTabX)/DeskTabStep;
-            const int target=start+slot;
-            const int tabX=DeskTabX+slot*DeskTabStep;
-            if(slot>=0&&slot<VisibleDeskTabs&&x<tabX+DeskTabWidth&&
-               target>=0&&target<static_cast<int>(desks.size()))
-                moveToDesk(target);
+            const int slot=desknx::ui::WorkspaceDockLayout::dragTabSlotAt(
+                x,y,desknx::ui::WorkspaceDockStyleForTheme(themeIndex),
+                start,static_cast<int>(desks.size()));
+            const int target=slot>=0?start+slot:-1;
+            if(target>=0&&target<static_cast<int>(desks.size()))moveToDesk(target);
         } else {
             touchSelect(x,y);
         }
@@ -8914,8 +11237,10 @@ int main(int,char**) {
             sdMounted = probeSdRoot();
     }
 
-    gStorageControlPlane.setMounted(sdMounted);
-    desknx::diag::Initialize(sdMounted);
+    gStorageControlPlane.setMounted(sdMounted.load(std::memory_order_acquire));
+    storageMountGenerationSnapshot.store(
+        gStorageControlPlane.mountGeneration(),std::memory_order_release);
+    desknx::diag::Initialize(sdMounted.load(std::memory_order_acquire));
 #ifdef DESKNX_SYSTEM_APPLET
     constexpr const char* buildMode = "system-applet";
 #else
@@ -8926,7 +11251,7 @@ int main(int,char**) {
         "mode=%s applet_type=%u application_mode=%d sd_mounted=%d sd_pre_mounted=%d sd_probe_errno=%d sd_mount_rc=0x%08X",
         buildMode, static_cast<unsigned int>(appletType),
         appletType == AppletType_Application ? 1 : 0,
-        sdMounted ? 1 : 0, sdWasAlreadyMounted ? 1 : 0,
+        sdMounted.load(std::memory_order_acquire) ? 1 : 0, sdWasAlreadyMounted ? 1 : 0,
         sdProbeErrno, static_cast<unsigned int>(sdMountRc));
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)!=0){
         desknx::diag::Write("startup", "sdl_init_failed", "error=%s", SDL_GetError());
@@ -8962,11 +11287,8 @@ int main(int,char**) {
         desknx::diag::Write("visual","engine_init_failed","fallback=direct_sdl_primitives");
     gUiComponents.bind(&gVisualEngine,renderer);
     gTileRenderer.bind(&gVisualEngine,&gUiComponents,renderer);
-    gUiComponents.setThemeTokens(desknx::ui::ThemeTokens{
-        SDL_Color{BLUE.r,BLUE.g,BLUE.b,BLUE.a},
-        SDL_Color{WHITE.r,WHITE.g,WHITE.b,220},
-        SDL_Color{255,255,255,28},
-        UiCornerRadius});
+    gUiComponents.setThemeModule(desknx::ui::ThemeRegistry::fromLegacyIndex(themeIndex),
+        desknx::ui::ColorToken{BLUE.r,BLUE.g,BLUE.b,BLUE.a});
     const auto& visualProfile=gVisualEngine.rendererProfile();
     desknx::diag::Write("visual","renderer_profile",
         "name=%s flags=0x%08X accelerated=%d software=%d vsync=%d target_textures=%d max_texture=%dx%d",
@@ -8979,9 +11301,7 @@ int main(int,char**) {
     desknx::diag::Write("storage","commit_mutex_ready",
         "available=%d",storageCommitMutex?1:0);
     playStatsMutex=SDL_CreateMutex();
-    nextendoMutex=SDL_CreateMutex();
     storageStatsMutex=SDL_CreateMutex();
-    nextendoFeed.setEnabled(true);
 
     // Match SLauncher's startup order: query the real firmware version and
     // publish it to libnx BEFORE initializing version-gated NS services.
@@ -9111,6 +11431,7 @@ int main(int,char**) {
 #endif
     IMG_Init(IMG_INIT_JPG|IMG_INIT_PNG);
     gWorkspaceBackgroundCache.setRenderer(renderer);
+    gIconCache.setSteamGridDbStorageContextProvider(&steamGridDbStorageContext);
     gIconCache.setRenderer(renderer);
     // The nine authored SVG controls are parsed/rasterized once at startup;
     // thereafter they are ordinary cached SDL textures with no per-frame work.
@@ -9133,7 +11454,11 @@ int main(int,char**) {
     }
     gIconCache.setCustomIconPackDir(iconPackPath);
     gIconCache.setGameIconOverridesDir(GAME_ICON_OVERRIDES_DIR);
-    if(!fontPath.empty()&&!gFontRenderer.setCustomFont(fontPath)) {
+    std::uint64_t initialFontStorageGeneration=0;
+    if(!fontPath.empty()&&
+       (!captureStorageGeneration(initialFontStorageGeneration) ||
+        !gFontRenderer.setCustomFont(fontPath,initialFontStorageGeneration,
+                                     storageGenerationIsCurrent))) {
         desknx::diag::Write("font","load_failed","path=%s error=%s",
             fontPath.c_str(),TTF_GetError());
         fontPath.clear();
@@ -9159,8 +11484,7 @@ int main(int,char**) {
                       static_cast<unsigned int>(nsInitError));
         setStatus(message, 6000);
     }
-    SDL_AtomicSet(&nextendoConfiguredRefreshMs,
-        configuredWidgetRefresh(Kind::Nextendo)*1000);
+    SDL_AtomicSet(&catalogueStop,0);
     gSystemTelemetryReady=gSystemTelemetry.start(setsysServiceReady);
     if(!gSystemTelemetryReady)
         desknx::diag::Write("telemetry","worker_start_failed",
@@ -9169,13 +11493,21 @@ int main(int,char**) {
         storageStatsThread=SDL_CreateThread(storageStatsThreadMain,"DeskNX storage stats",nullptr);
     if(!storageStatsThread)
         desknx::diag::Write("storage","stats_thread_create_failed","storage widget will show unavailable values");
-    catalogueThread=SDL_CreateThread(catalogueThreadMain,"DeskNX catalogue",nullptr);
-    nextendoThread=SDL_CreateThread(nextendoThreadMain,"Nextendo online counts",nullptr);
-    if(!nextendoThread)desknx::diag::Write("nextendo","thread_create_failed","online counts disabled");
+    if(!captureStorageGenerationEpoch(catalogueInitialRequest.storageGeneration))
+        catalogueInitialRequest.storageGeneration=
+            storageMountGenerationSnapshot.load(std::memory_order_acquire);
+    catalogueThread=SDL_CreateThread(catalogueThreadMain,
+        "DeskNX catalogue",&catalogueInitialRequest);
     if(!catalogueThread){
         desknx::diag::Write("catalogue", "thread_create_failed", "fallback= synchronous_scan");
         setStatus("BACKGROUND SCAN UNAVAILABLE",3000);
-        publishCatalogue(desknx::catalog::Scan());
+        const auto startupCatalogue=desknx::catalog::Scan(nullptr,
+            &catalogueInitialRequest,false,catalogueScanCancelRequested,
+            &catalogueInitialRequest,commitCatalogueCacheFileForGeneration,
+            &catalogueInitialRequest,catalogueInitialRequest.storageGeneration);
+        if(startupCatalogue.cancelled || !publishCatalogue(startupCatalogue,
+            &catalogueInitialRequest.storageGeneration))
+            finishStaleCatalogueScan();
     }
     if(!consoleUsersLoaded) loadConsoleUsers();
     Uint32 previousFrameTick = SDL_GetTicks();
@@ -9243,6 +11575,7 @@ int main(int,char**) {
         if(leftStick.y > StickThreshold)stickDirections|=HidNpadButton_Up;
         else if(leftStick.y < -StickThreshold)stickDirections|=HidNpadButton_Down;
         static u64 previousStickDirections=0;
+        if(gInputFocusResetPending)previousStickDirections=stickDirections;
         const u64 newlyPressedStickDirections=stickDirections&~previousStickDirections;
         previousStickDirections=stickDirections;
         const u64 keys=buttonDown|newlyPressedStickDirections;
@@ -9254,6 +11587,12 @@ int main(int,char**) {
             static u64 lastHeldDirs = 0;
             const u64 held = padGetButtons(&pad)|stickDirections;
             const u64 dirs = HidNpadButton_Left|HidNpadButton_Right|HidNpadButton_Up|HidNpadButton_Down;
+            if(gInputFocusResetPending) {
+                holdStart=SDL_GetTicks();
+                lastRepeat=holdStart;
+                lastHeldDirs=held&dirs;
+                gInputFocusResetPending=false;
+            }
             // Navigation modals handle directional input themselves; keep key
             // repeat active in the library, recent list and power menu. The
             // destructive workspace-confirmation prompt remains single-shot.
@@ -9290,7 +11629,54 @@ int main(int,char**) {
                 :"FONT REJECTED — PREVIOUS FONT RESTORED",4500);
         }
         const Uint64 touchInputStarted=SDL_GetPerformanceCounter();
-        SDL_Event event;while(SDL_PollEvent(&event)){if(event.type==SDL_QUIT){appletRequestExitToSelf();running=false;}else touchInput(event);}
+        SDL_Event event;
+        while(SDL_PollEvent(&event)) {
+            if(event.type==SDL_QUIT) {
+                appletRequestExitToSelf();
+                running=false;
+            } else if(event.type==SDL_RENDER_DEVICE_RESET) {
+                // SDL keeps the SDL_Renderer pointer but invalidates every
+                // texture created by it. Rebuild all texture owners together
+                // at this event boundary before the next UI frame is drawn.
+                desknx::diag::Write("renderer","device_reset_begin",
+                    "font_generation=%llu",
+                    static_cast<unsigned long long>(gFontRenderer.rendererGeneration()));
+
+                gWorkspaceBackgroundCache.invalidateRendererResources();
+                gIconCache.invalidateRendererResources();
+                gVectorIconCache.invalidateRendererResources();
+                gTileRenderer.invalidateRendererResources();
+                gFontRenderer.invalidateRendererResources();
+
+                if(steamGridDbPreviewTexture) {
+                    SDL_DestroyTexture(steamGridDbPreviewTexture);
+                    steamGridDbPreviewTexture=nullptr;
+                }
+                steamGridDbPreviewRevision=UINT64_MAX;
+
+                const bool visualReady=gVisualEngine.initialize(renderer,SW,SH);
+                gUiComponents.bind(&gVisualEngine,renderer);
+                gTileRenderer.bind(&gVisualEngine,&gUiComponents,renderer);
+                (void)SDL_RenderSetLogicalSize(renderer,SW,SH);
+                (void)SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_BLEND);
+
+                desknx::diag::Write("renderer","device_reset_complete",
+                    "visual_engine_ready=%d font_renderer_generation=%llu",
+                    visualReady?1:0,
+                    static_cast<unsigned long long>(gFontRenderer.rendererGeneration()));
+                if(!visualReady)
+                    desknx::diag::Write("renderer","device_reset_fallback",
+                        "fallback=direct_sdl_primitives");
+            } else if((event.type==SDL_WINDOWEVENT&&
+                       event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) ||
+                      event.type==SDL_APP_WILLENTERBACKGROUND) {
+                // Some platform transitions may not deliver the matching
+                // finger-up. Retire pointer ownership before input resumes.
+                cancelTouchCapturesForFocusLoss();
+            } else {
+                touchInput(event);
+            }
+        }
         const Uint64 touchInputFinished=SDL_GetPerformanceCounter();
         const double inputMs=performanceFrequency>0
             ?static_cast<double>((controllerInputFinished-controllerInputStarted)+
@@ -9299,6 +11685,12 @@ int main(int,char**) {
         measureMainLoopStage(5,[&]{pumpSteamGridDbPicker();});
         measureMainLoopStage(6,[&]{pumpSteamGridDbCacheCleanup();});
         measureMainLoopStage(7,[&]{pumpSystemTelemetrySnapshot();});
+        // SPL is sampled on the main update path at a bounded retry cadence;
+        // it is never opened by the widget renderer.
+        if(hasWidgetKind(Kind::System)&&!atmosphereVersionAvailable)
+            refreshAtmosphereVersion();
+        if(hasWidgetKind(Kind::Favorites)||hasWidgetKind(Kind::GameLibrary))
+            prepareWidgetCollectionSnapshots();
         const Uint32 persistenceNow=SDL_GetTicks();
         if(activeWorkspaceMarkerPending&&static_cast<Sint32>(persistenceNow-activeWorkspaceMarkerDue)>=0)
             measureMainLoopStage(8,[&]{(void)flushActiveWorkspaceSave();});
@@ -9416,16 +11808,21 @@ int main(int,char**) {
             frameTimeSampleCursor=0;
         }
     }
+    // Stop catalogue discovery before shutting down the NS/account services
+    // it uses. Its bounded cancellation checkpoints preserve the last-good
+    // snapshot and avoid turning process shutdown into a full SD rescan.
+    SDL_AtomicSet(&catalogueStop,1);
 #ifdef DESKNX_SYSTEM_APPLET
     stopHeartbeatThread();
 #endif
     gSystemTelemetry.stop();
     gSystemTelemetryReady=false;
-    SDL_AtomicSet(&nextendoStop,1);
     drainLauncherSettingsSave();
     drainAuxiliarySaves();
+    // Queue the last transient preview cleanup while the SteamGridDB worker
+    // is still accepting maintenance jobs; shutdown then drains and joins it.
+    steamGridDbDestroyPreview();
     gSteamGridDbService.shutdown();
-    if(nextendoThread){SDL_WaitThread(nextendoThread,nullptr);nextendoThread=nullptr;}
     // The storage worker only publishes a small snapshot, but it still owns
     // an SD read path and the shared mutex. Stop/join it before destroying
     // that mutex or unmounting SDMC.
@@ -9446,7 +11843,7 @@ int main(int,char**) {
 
     const bool shouldSaveAtExit =
         desknx::persistence::shouldSaveLayoutOnShutdown(
-            sdMounted,layoutSaveBlocked,!desks.empty(),
+            sdMounted.load(std::memory_order_acquire),layoutSaveBlocked,!desks.empty(),
             layoutLoaded,defaultLayoutPending,layoutUserModified);
     bool finalLayoutSaveOk = true;
     if(shouldSaveAtExit) finalLayoutSaveOk=saveLayout();
@@ -9469,13 +11866,11 @@ int main(int,char**) {
     }
     if (setsysReady) {setsysExit();setsysServiceReady=false;}
 
-    steamGridDbDestroyPreview();
     gWorkspaceBackgroundCache.shutdown();
     gModalLayer.shutdown();
     gIconCache.shutdown();gVectorIconCache.shutdown();gFontRenderer.shutdown();
     IMG_Quit();
     if (playStatsMutex) SDL_DestroyMutex(playStatsMutex);
-    if (nextendoMutex) SDL_DestroyMutex(nextendoMutex);
     if (storageStatsMutex) SDL_DestroyMutex(storageStatsMutex);
     if (ipcMutex) SDL_DestroyMutex(ipcMutex);
     if (storageCommitMutex) SDL_DestroyMutex(storageCommitMutex);

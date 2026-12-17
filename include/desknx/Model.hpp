@@ -14,7 +14,10 @@ constexpr int Rows = 3;
 constexpr int MaxItems = 600;
 constexpr int MaxDesks = 12;
 
-enum class Kind { Game, Nro, Clock, Battery, System, Recent, Storage, Calendar, Nextendo, Favorites, GameLibrary, QuickSettings, Unsupported };
+// Append new widget kinds; never reuse retired persisted identifiers.
+enum class Kind { Game, Nro, Clock, Battery, System, Recent, Storage, Calendar,
+                  Favorites, GameLibrary, QuickSettings, Unsupported,
+                  NetworkStatus, ControllerStatus };
 
 struct Tile {
     Kind kind{Kind::Game};
@@ -70,11 +73,12 @@ inline std::string typeCode(Kind kind) {
         case Kind::Recent: return "R";
         case Kind::Storage: return "V";
         case Kind::Calendar: return "A";
-        case Kind::Nextendo: return "X";
         case Kind::Favorites: return "F";
         case Kind::GameLibrary: return "L";
         case Kind::QuickSettings: return "Q";
         case Kind::Unsupported: return "U";
+        case Kind::NetworkStatus: return "W";
+        case Kind::ControllerStatus: return "D";
     }
     return "U";
 }
@@ -88,10 +92,14 @@ inline Kind parseKind(const std::string& value) {
     if (value == "R") return Kind::Recent;
     if (value == "V") return Kind::Storage;
     if (value == "A") return Kind::Calendar;
-    if (value == "X" || value == "P") return Kind::Nextendo;
+    // X and P were retired Nextendo identifiers. Preserve their original
+    // codes on Unsupported tiles so old layouts remain round-trippable.
+    if (value == "X" || value == "P") return Kind::Unsupported;
     if (value == "F") return Kind::Favorites;
     if (value == "L") return Kind::GameLibrary;
     if (value == "Q") return Kind::QuickSettings;
+    if (value == "W") return Kind::NetworkStatus;
+    if (value == "D") return Kind::ControllerStatus;
     return Kind::Unsupported;
 }
 

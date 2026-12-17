@@ -1,3 +1,5 @@
+> **HISTORICAL AUDIT (2026-11-22):** The Nextendo/overlay findings below describe the repository at the audit date only. Nextendo was removed from the current product/source/build in PR #96. This audit is not an active feature inventory; consult the current progress log and feature/widget specs.
+
 # Complete Repository Audit — Transwitch
 
 **Date:** 22 November 2026  

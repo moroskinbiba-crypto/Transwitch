@@ -27,7 +27,7 @@
 |---|---|---|
 | App artwork | Игры и homebrew | Полноразмерная обложка/официальная иконка; не перерисовывать |
 | System action | Settings, Power, Gallery, Controllers, Network | Единый контурный набор, 24/32 px |
-| Widget identity | Clock, Storage, Battery, Nextendo, Quick Settings | Та же геометрия, но отдельные семантические глифы |
+| Widget identity | Clock, Storage, Battery, Network, Controller, Quick Settings | Та же геометрия, но отдельные семантические глифы |
 | State indicator | Online, Offline, Suspended, Update, Warning | Маленький бейдж или точка, в подробном экране всегда есть текст |
 | Navigation | Back, Close, chevrons, Add, Move, Resize | Простые узнаваемые глифы |
 
@@ -57,7 +57,7 @@ SOCOMA и v0.1 используют одни токены, но дают им р
 
 - navigation/ — back, close, chevrons, add, search;
 - system/ — settings, power, gallery, controller, user, storage;
-- widgets/ — clock, battery, monitor, recent, calendar, Nextendo, favorites, library, quick-settings;
+- widgets/ — clock, battery, monitor, recent, calendar, favorites, library, quick-settings, network, controllers;
 - network/ — airplane, wi-fi, ethernet, bluetooth, signal;
 - status/ — online, offline, suspended, update, warning, error.
 
@@ -132,7 +132,6 @@ SOCOMA и v0.1 используют одни токены, но дают им р
 | Recent Games | 2–4 последних игры | Последний запуск, мини-обложки | Перейти в Recent |
 | Storage | Свободное/занятое место | Полоса/категории использования | Открыть состояние SD |
 | Calendar | Сегодня/месяц | День недели и события, если источник существует | Открыть календарный экран |
-| Nextendo | Всего онлайн | Активные игры/последнее обновление | Открыть популярные игры |
 | Favorites | Избранные обложки | Число сохранённых игр | Открыть список избранного |
 | Game Library | Быстрый каталог | Фильтр/недавно добавленные | Открыть библиотеку |
 | Quick Settings | 4 системных статуса | Сеть и яркость | Открыть панель переключателей |
@@ -187,7 +186,7 @@ SOCOMA и v0.1 используют одни токены, но дают им р
 **Приёмка:** все виджеты имеют одинаковую иерархию, масштабы текста и поведение фокуса.
 
 ### Этап D — Widget redesign
-- Поочерёдно перевести Clock, Battery, System Monitor, Storage, Calendar, Recent, Nextendo, Favorites, Game Library и Quick Settings на общие примитивы.
+- Поочерёдно перевести Clock, Battery, System Monitor, Storage, Calendar, Recent, Favorites, Game Library, Quick Settings, Network Status и Controller Status на общие примитивы.
 - Для больших плиток показывать больше данных, а не просто увеличивать пустой фон.
 - Уменьшить визуальные подписи там, где значение самоочевидно; сохранить подпись и доступность на всех интерактивных элементах.
 
