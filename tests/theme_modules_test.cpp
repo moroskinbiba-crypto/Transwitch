@@ -159,6 +159,17 @@ int main() {
     assert(!sDestructive.bevel && sDestructive.sunken &&
            sDestructive.fill.r == 91 && sDestructive.accent.r == 245);
 
+    const auto wMetric = windows.chromeStyle(
+        ThemeChromeRole::WidgetMetricSurface, 0, false, customAccent);
+    const auto sMetric = socoma.chromeStyle(
+        ThemeChromeRole::WidgetMetricSurface, 0, false, customAccent);
+    assert(wMetric.drawSurface && wMetric.bevel && wMetric.sunken &&
+           wMetric.fill.r == 255 && wMetric.primaryText.r == 0);
+    assert(sMetric.drawSurface && !sMetric.bevel && sMetric.sunken == false &&
+           sMetric.material == SurfaceMaterial::Inset && sMetric.radius == 10);
+    assert(socoma.chromeStyle(
+        ThemeChromeRole::WidgetMetricSurface, 0, true, customAccent).accentLine);
+
     const auto wWorkspace = windows.chromeStyle(
         ThemeChromeRole::WorkspaceFrame, 0, false, customAccent);
     const auto sWorkspace = socoma.chromeStyle(
@@ -244,6 +255,7 @@ int main() {
         ThemeChromeRole::HeaderProfile,
         ThemeChromeRole::WorkspaceTitlebar,
         ThemeChromeRole::WorkspaceFooter,
+        ThemeChromeRole::WidgetMetricSurface,
         ThemeChromeRole::LibraryHeader,
         ThemeChromeRole::LibraryToolbarChip,
         ThemeChromeRole::LibraryListSurface,
