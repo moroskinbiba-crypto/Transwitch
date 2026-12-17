@@ -257,7 +257,7 @@ int main() {
     const int ribbonMidX=fallbackViewport.x+(ribbonX1+ribbonX2)/2;
     const int ribbonMidY=fallbackViewport.y+(ribbonY1+ribbonY2)/2;
     const Pixel ribbonPixel=pixelAt(canvas,ribbonMidX,ribbonMidY);
-    const Pixel nearbyPixel=pixelAt(canvas,ribbonMidX+9,ribbonMidY+9);
+    const Pixel nearbyPixel=pixelAt(canvas,ribbonMidX+8,ribbonMidY-4);
     assert(ribbonPixel.r>nearbyPixel.r);
     assert(ribbonPixel.g>nearbyPixel.g);
     assert(ribbonPixel.b>nearbyPixel.b);
