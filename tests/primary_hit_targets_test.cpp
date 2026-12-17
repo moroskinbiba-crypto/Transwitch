@@ -38,6 +38,15 @@ int main() {
     assert(LibraryDetailLayout::editModeButton.inside(LibraryDetailLayout::editModeTarget));
     assert(LibraryDetailLayout::renameButton.inside(LibraryDetailLayout::renameTarget));
     assert(LibraryDetailLayout::coverButton.inside(LibraryDetailLayout::coverTarget));
+    assert(LibraryDetailLayout::favoriteTarget.x+
+           LibraryDetailLayout::favoriteTarget.width<=
+           LibraryDetailLayout::renameTarget.x);
+    assert(LibraryDetailLayout::renameTarget.x+
+           LibraryDetailLayout::renameTarget.width<=
+           LibraryDetailLayout::coverTarget.x);
+    assert(LibraryDetailLayout::addTarget.y+
+           LibraryDetailLayout::addTarget.height<=
+           LibraryDetailLayout::favoriteTarget.y);
     assert(LibraryDetailLayout::actionAt(1000,550,false,true,true)==
         LibraryDetailAction::AddToWorkspace);
     assert(LibraryDetailLayout::actionAt(860,590,false,true,true)==
