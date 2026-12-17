@@ -5056,7 +5056,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                         const int col=i%columns,row=i/columns;
                         const int x=left+col*(cellW+gap);
                         const int y=bodyTop+row*(cellH+gap);
-                        roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                        (void)widgetMetricSurface(x,y,cellW,cellH);
                         const auto& entry=entries[static_cast<std::size_t>(i)];
                         Tile game{Kind::Game,entry.title,entry.data,0,0,1,1,i};
                         const int iconSize=std::min(30,std::max(20,cellH-18));
@@ -5269,7 +5269,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int col=i%columns,row=i/columns;
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
-                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                    (void)widgetMetricSurface(x,y,cellW,cellH);
                     const Tile& game=games[static_cast<std::size_t>(i)];
                     const int iconSize=std::min(30,std::max(18,cellH-14));
                     if(showCover)drawTileIcon(game,x+6,y+6,iconSize);
@@ -5432,7 +5432,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int col=i%columns,row=i/columns;
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
-                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                    (void)widgetMetricSurface(x,y,cellW,cellH);
                     text(cells[i].name,x+7,y+6,1,MUTED,x+cellW-5);
                     text(cells[i].value,x+7,y+cellH/2-1,1,cells[i].color,x+cellW-5);
                 }
@@ -5569,7 +5569,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
                     const auto& cell=cells[i];
-                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                    (void)widgetMetricSurface(x,y,cellW,cellH);
                     text(cell.name,x+7,y+6,1,MUTED,x+cellW-5);
                     text(cell.value,x+7,y+cellH/2-1,1,cell.color,x+cellW-5);
                 }
@@ -5643,9 +5643,6 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const QuickCell& cell=cells[i];
                     const Color stateColor=!cell.available?MUTED:
                         (cell.active?GREEN:Color{185,157,122,255});
-                    const bool compactStyle=config.style==1;
-                    const Color surface=config.style==2
-                        ?Color{19,31,47,245}:Color{31,43,59,245};
                     (void)widgetMetricSurface(x,y,cellW,cellH,cell.available&&cell.active);
                     roundRect(x+7,y+7,4,std::max(10,cellH-14),2,stateColor);
                     text(cell.name,x+15,y+5,1,MUTED,x+cellW-5);
