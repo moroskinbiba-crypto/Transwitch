@@ -5618,7 +5618,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 bool active;
             };
             const QuickCell cells[]={
-                {languageRussian?"ЗВУК":"SOUND",quickSoundAvailable?(quickSoundMuted?(languageRussian?"ВЫКЛ.":"widgetSecondary"):(languageRussian?"ВКЛ.":"ON")):(languageRussian?"Н/Д":"N/A"),
+                {languageRussian?"ЗВУК":"SOUND",quickSoundAvailable?(quickSoundMuted?(languageRussian?"ВЫКЛ.":"MUTED"):(languageRussian?"ВКЛ.":"ON")):(languageRussian?"Н/Д":"N/A"),
                     quickSoundAvailable,quickSoundAvailable&&!quickSoundMuted},
                 {languageRussian?"АВИАРЕЖИМ":"AIRPLANE",quickAirplaneAvailable?(quickAirplaneMode?(languageRussian?"ВКЛ.":"ON"):(languageRussian?"ВЫКЛ.":"OFF")):(languageRussian?"Н/Д":"N/A"),
                     quickAirplaneAvailable,quickAirplaneMode},
