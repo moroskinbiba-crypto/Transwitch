@@ -206,7 +206,7 @@ struct HomeArtworkFallbackLayout {
         const int dx=inner.width;
         const int dy=dx*58/100;
         const int span=inner.height;
-        if(dx<=4||span<=4||dy<=0)return {};
+        if(dx<=16||span<=16||dy<=0)return {};
         constexpr int fractions[RibbonCount]={18,42,64,84};
         constexpr int widths[RibbonCount]={62,16,72,12};
         constexpr int alphas[RibbonCount]={20,34,16,28};
