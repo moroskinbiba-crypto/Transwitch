@@ -34,17 +34,31 @@ int main() {
     // selected item and mode make the control visible.
     assert(LibraryDetailLayout::addButton.inside(LibraryDetailLayout::addTarget));
     assert(LibraryDetailLayout::addTarget.height>=44);
+    assert(LibraryDetailLayout::artworkPreview.inside(LibraryDetailLayout::panel));
+    assert(LibraryDetailLayout::addTarget.inside(LibraryDetailLayout::panel));
+    assert(LibraryDetailLayout::favoriteTarget.inside(LibraryDetailLayout::panel));
+    assert(LibraryDetailLayout::renameTarget.inside(LibraryDetailLayout::panel));
+    assert(LibraryDetailLayout::coverTarget.inside(LibraryDetailLayout::panel));
     assert(LibraryDetailLayout::favoriteButton.inside(LibraryDetailLayout::favoriteTarget));
     assert(LibraryDetailLayout::editModeButton.inside(LibraryDetailLayout::editModeTarget));
     assert(LibraryDetailLayout::renameButton.inside(LibraryDetailLayout::renameTarget));
     assert(LibraryDetailLayout::coverButton.inside(LibraryDetailLayout::coverTarget));
+    assert(LibraryDetailLayout::favoriteTarget.x+
+           LibraryDetailLayout::favoriteTarget.width<=
+           LibraryDetailLayout::renameTarget.x);
+    assert(LibraryDetailLayout::renameTarget.x+
+           LibraryDetailLayout::renameTarget.width<=
+           LibraryDetailLayout::coverTarget.x);
+    assert(LibraryDetailLayout::addTarget.y+
+           LibraryDetailLayout::addTarget.height<=
+           LibraryDetailLayout::favoriteTarget.y);
     assert(LibraryDetailLayout::actionAt(1000,550,false,true,true)==
         LibraryDetailAction::AddToWorkspace);
-    assert(LibraryDetailLayout::actionAt(920,590,false,true,true)==
+    assert(LibraryDetailLayout::actionAt(860,590,false,true,true)==
         LibraryDetailAction::ToggleFavorite);
     assert(LibraryDetailLayout::actionAt(1000,590,false,true,true)==
         LibraryDetailAction::ToggleEditMode);
-    assert(LibraryDetailLayout::actionAt(960,590,true,true,true)==
+    assert(LibraryDetailLayout::actionAt(940,590,true,true,true)==
         LibraryDetailAction::RenameGame);
     assert(LibraryDetailLayout::actionAt(1080,590,true,true,true)==
         LibraryDetailAction::ChangeCover);

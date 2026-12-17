@@ -127,6 +127,106 @@ struct ChromeRect {
             y+height<=outer.y+outer.height;
     }
 };
+
+// Shared home-screen grid geometry. The same contract drives rendering and
+// pointer-to-cell mapping; changing it cannot silently desynchronise hitboxes.
+// Larger cover-first tiles are adapted to the existing footer and dock bands.
+struct HomeWorkspaceGridLayout {
+    static constexpr int Columns=6;
+    static constexpr int Rows=3;
+    static constexpr int Left=65;
+    static constexpr int Top=134;
+    static constexpr int CellWidth=180;
+    static constexpr int CellHeight=128;
+    static constexpr int GapX=14;
+    static constexpr int GapY=12;
+    static constexpr int PitchX=CellWidth+GapX;
+    static constexpr int PitchY=CellHeight+GapY;
+
+    static constexpr int Right() noexcept {
+        return Left+Columns*CellWidth+(Columns-1)*GapX;
+    }
+    static constexpr int Bottom() noexcept {
+        return Top+Rows*CellHeight+(Rows-1)*GapY;
+    }
+    static constexpr ChromeRect cell(int column,int row) noexcept {
+        if(column<0||column>=Columns||row<0||row>=Rows)return {};
+        return {Left+column*PitchX,Top+row*PitchY,CellWidth,CellHeight};
+    }
+    static constexpr ChromeRect tile(int column,int row,int spanWidth=1,
+                                     int spanHeight=1) noexcept {
+        if(column<0||row<0||spanWidth<=0||spanHeight<=0||
+           column+spanWidth>Columns||row+spanHeight>Rows)return {};
+        return {Left+column*PitchX,Top+row*PitchY,
+                spanWidth*CellWidth+(spanWidth-1)*GapX,
+                spanHeight*CellHeight+(spanHeight-1)*GapY};
+    }
+};
+
+// Display-only corner markers for artwork tiles. Coordinates are relative to
+// the clipped artwork viewport and intentionally never become input targets.
+struct HomeTileBadgeLayout {
+    static constexpr ChromeRect homebrewBadge{8,8,90,22};
+    static constexpr ChromeRect favoriteBadge(int viewportWidth) noexcept {
+        if(viewportWidth<homebrewBadge.x+homebrewBadge.width+36)return {};
+        return {viewportWidth-36,8,28,28};
+    }
+    static constexpr ChromeRect favoriteBadgeLeading() noexcept {
+        return {8,8,28,28};
+    }
+    static constexpr bool homebrewAndFavoriteFit(int viewportWidth) noexcept {
+        const auto favorite=favoriteBadge(viewportWidth);
+        return favorite.width>0&&
+            homebrewBadge.x+homebrewBadge.width<=favorite.x;
+    }
+};
+
+// Deterministic diagonal LiveArea-inspired ribbons for SOCOMA cover fallbacks.
+// The geometry is relative to the artwork viewport, stays inset from rounded
+// corners, and is shared by the SDL painter and host geometry tests.
+struct HomeArtworkRibbon {
+    int x1{0},y1{0},x2{0},y2{0};
+    int thickness{0};
+    int alpha{0};
+    constexpr bool valid() const noexcept {
+        return x2>x1&&thickness>0&&alpha>0;
+    }
+};
+struct HomeArtworkFallbackLayout {
+    static constexpr int RibbonCount=4;
+    static constexpr ChromeRect innerBounds(int width,int height,int radius) noexcept {
+        const int inset=std::max(11,std::max(0,radius)*45/100)+1;
+        return {inset,inset,std::max(0,width-inset*2),
+                std::max(0,height-inset*2)};
+    }
+    static constexpr HomeArtworkRibbon ribbon(int width,int height,int radius,
+                                               int index) noexcept {
+        if(index<0||index>=RibbonCount)return {};
+        const auto inner=innerBounds(width,height,radius);
+        const int dx=inner.width;
+        const int dy=dx*58/100;
+        const int span=inner.height;
+        if(dx<=16||span<=16||dy<=0)return {};
+        constexpr int fractions[RibbonCount]={18,42,64,84};
+        constexpr int widths[RibbonCount]={62,16,72,12};
+        constexpr int alphas[RibbonCount]={20,34,16,28};
+        const int yStart=inner.y+span*fractions[index]/100-dy/2;
+        const int maxY=inner.y+span;
+        const int t0=yStart<inner.y
+            ?std::min(1000,((inner.y-yStart)*1000+dy-1)/dy):0;
+        const int t1=yStart+dy>maxY
+            ?std::max(0,std::min(1000,(maxY-yStart)*1000/dy)):1000;
+        if(t1<=t0)return {};
+        return {
+            inner.x+dx*t0/1000,
+            yStart+dy*t0/1000,
+            inner.x+dx*t1/1000,
+            yStart+dy*t1/1000,
+            std::max(2,std::max(0,radius)*widths[index]/100),
+            alphas[index]
+        };
+    }
+};
 enum class WorkspaceFooterAction { None,DecreaseTileSize,IncreaseTileSize,RemoveTile };
 struct WorkspaceFooterLayout {
     // The footer is deliberately separated from the workspace dock by 10 px.
@@ -386,16 +486,20 @@ enum class LibraryDetailAction : std::uint8_t {
 // action row. Visual button bounds stay compact; enlarged hit bounds are
 // disjoint and never make invisible controls actionable.
 struct LibraryDetailLayout {
-    static constexpr ChromeRect addButton{902,532,228,38};
-    static constexpr ChromeRect addTarget{900,528,250,44};
-    static constexpr ChromeRect favoriteButton{902,578,40,32};
-    static constexpr ChromeRect favoriteTarget{900,572,44,44};
-    static constexpr ChromeRect editModeButton{954,578,174,32};
-    static constexpr ChromeRect editModeTarget{950,572,182,44};
-    static constexpr ChromeRect renameButton{948,578,76,32};
-    static constexpr ChromeRect renameTarget{944,572,82,44};
-    static constexpr ChromeRect coverButton{1030,578,98,32};
-    static constexpr ChromeRect coverTarget{1028,572,104,44};
+    // All coordinates are on the 1280x720 logical canvas. The panel and
+    // selected artwork preview are shared by both theme painters.
+    static constexpr ChromeRect panel{825,180,375,438};
+    static constexpr ChromeRect artworkPreview{845,190,335,108};
+    static constexpr ChromeRect addButton{847,532,330,38};
+    static constexpr ChromeRect addTarget{843,528,338,44};
+    static constexpr ChromeRect favoriteButton{847,578,40,32};
+    static constexpr ChromeRect favoriteTarget{843,572,48,44};
+    static constexpr ChromeRect editModeButton{899,578,278,32};
+    static constexpr ChromeRect editModeTarget{895,572,286,44};
+    static constexpr ChromeRect renameButton{895,578,114,32};
+    static constexpr ChromeRect renameTarget{891,572,122,44};
+    static constexpr ChromeRect coverButton{1017,578,160,32};
+    static constexpr ChromeRect coverTarget{1013,572,168,44};
 
     static constexpr LibraryDetailAction actionAt(int x,int y,bool editing,
             bool hasSelection,bool selectedGame) noexcept {
@@ -417,12 +521,14 @@ struct LibraryDetailLayout {
 // are used by both painting and touch lookup so the visible card and the
 // selected application cannot drift apart after layout changes.
 struct LibraryCardGridLayout {
-    static constexpr int FirstX = 138;
+    // The 3x3 cover grid occupies a 730x420 left pane beside a readable
+    // 375 px details pane. These bounds are shared by paint and touch.
+    static constexpr int FirstX = 100;
     static constexpr int FirstY = 200;
-    static constexpr int CardWidth = 232;
-    static constexpr int CardHeight = 120;
-    static constexpr int ColumnStep = 242;
-    static constexpr int RowStep = 130;
+    static constexpr int CardWidth = 230;
+    static constexpr int CardHeight = 132;
+    static constexpr int ColumnStep = 240;
+    static constexpr int RowStep = 140;
     static constexpr int Rows = 3;
     static constexpr int Columns = 3;
 
@@ -632,6 +738,22 @@ struct ModalListLayout {
         if(selected<result)result=selected;
         else if(selected>=result+VisibleRows)result=selected-VisibleRows+1;
         return result<0?0:(result>maximumOffset?maximumOffset:result);
+    }
+};
+
+// Cover thumbnails in Recent/Favorites use the same row contract as selection.
+// A 36 px artwork square leaves a 14 px gutter before the text column.
+struct ModalListArtworkLayout {
+    static constexpr ChromeRect thumbnail(int visibleRow) noexcept {
+        const auto bounds=ModalListLayout::row(visibleRow);
+        if(bounds.width==0)return {};
+        return {bounds.x+8,bounds.y+4,36,36};
+    }
+    static constexpr ChromeRect title(int visibleRow,int rightEdge=0) noexcept {
+        const auto bounds=ModalListLayout::row(visibleRow);
+        if(bounds.width==0)return {};
+        const int right=rightEdge>0?rightEdge:bounds.x+bounds.width-8;
+        return {bounds.x+58,bounds.y+4,std::max(0,right-(bounds.x+58)),36};
     }
 };
 

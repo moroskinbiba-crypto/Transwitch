@@ -86,7 +86,12 @@
 namespace {
 using namespace desknx::model;
 constexpr int SW = 1280, SH = 720, COLS = Columns, ROWS = Rows;
-constexpr int CW = 154, CH = 112, GX = 14, GY = 14, LEFT = 141, TOP = 150;
+constexpr int CW = desknx::ui::HomeWorkspaceGridLayout::CellWidth;
+constexpr int CH = desknx::ui::HomeWorkspaceGridLayout::CellHeight;
+constexpr int GX = desknx::ui::HomeWorkspaceGridLayout::GapX;
+constexpr int GY = desknx::ui::HomeWorkspaceGridLayout::GapY;
+constexpr int LEFT = desknx::ui::HomeWorkspaceGridLayout::Left;
+constexpr int TOP = desknx::ui::HomeWorkspaceGridLayout::Top;
 constexpr int VisibleDeskTabs=desknx::ui::WorkspaceDockLayout::VisibleTabCount;
 constexpr int MAX_ITEMS = MaxItems, MAX_DESKS = MaxDesks;
 // NsApplicationView flag bits follow SLaunch's documented mapping.
@@ -4296,7 +4301,8 @@ std::string initials(const std::string& name) {
     return out.empty()?"APP":out;
 }
 SDL_Rect tileRect(const Tile&t) {
-    return SDL_Rect{LEFT+t.x*(CW+GX),TOP+t.y*(CH+GY),t.w*CW+(t.w-1)*GX,t.h*CH+(t.h-1)*GY};
+    const auto bounds=desknx::ui::HomeWorkspaceGridLayout::tile(t.x,t.y,t.w,t.h);
+    return SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height};
 }
 
 void drawSystemIcon(desknx::ui::IconId icon,int x,int y,int size,Color c) {
@@ -4553,13 +4559,53 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
         texture,viewport,mode,
         SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},tileRadius);
     if(!artworkDrawn) {
-        roundRect(viewport.x,viewport.y,viewport.w,viewport.h,
-                  tileRadius,fallback);
-        const std::string mark=initials(tile.title);
-        const int scale=std::max(2,std::min(5,bounds.h/24));
+        // Keep the Windows 98 fallback classic, but give SOCOMA the full-bleed
+        // LiveArea-inspired treatment from the current SWIDESKNX reference:
+        // theme-coloured gradient, restrained diagonal ribbons and a large
+        // identity glyph instead of a small flat placeholder.
+        const bool classic=gUiComponents.designSystem().classicChrome;
+        if(!classic) {
+            auto blend=[](Uint8 from,Uint8 to,int amount) {
+                const int v=static_cast<int>(from)*(100-amount)+
+                            static_cast<int>(to)*amount;
+                return static_cast<Uint8>(std::max(0,std::min(255,(v+50)/100)));
+            };
+            const Color top{
+                blend(fallback.r,255,14),blend(fallback.g,255,14),
+                blend(fallback.b,255,14),255};
+            const Color bottom{
+                blend(fallback.r,0,68),blend(fallback.g,0,68),
+                blend(fallback.b,0,68),255};
+            if(!gTileRenderer.artworkGradient(viewport,
+                SDL_Color{top.r,top.g,top.b,top.a},
+                SDL_Color{bottom.r,bottom.g,bottom.b,bottom.a})) {
+                roundRect(viewport.x,viewport.y,viewport.w,viewport.h,
+                          tileRadius,fallback);
+            }
+            using RibbonLayout=desknx::ui::HomeArtworkFallbackLayout;
+            for(int index=0;index<RibbonLayout::RibbonCount;++index) {
+                const auto ribbon=RibbonLayout::ribbon(
+                    viewport.w,viewport.h,tileRadius,index);
+                if(!ribbon.valid())continue;
+                (void)gTileRenderer.artworkRibbon(
+                    viewport,ribbon.x1,ribbon.y1,ribbon.x2,ribbon.y2,
+                    ribbon.thickness,
+                    SDL_Color{255,255,255,static_cast<Uint8>(ribbon.alpha)});
+            }
+        } else {
+            roundRect(viewport.x,viewport.y,viewport.w,viewport.h,
+                      tileRadius,fallback);
+        }
+        const std::string mark=tile.kind==Kind::Nro?"NRO":initials(tile.title);
+        const int scale=classic
+            ?std::max(2,std::min(5,bounds.h/24))
+            :std::max(3,std::min(6,std::min(viewport.w,viewport.h)/23));
         const int width=static_cast<int>(mark.size())*6*scale-scale;
-        text(mark,bounds.x+(bounds.w-width)/2,
-             bounds.y+(bounds.h-7*scale)/2,scale,Color{255,255,255,255},bounds.x+bounds.w-8);
+        const int glyphY=classic
+            ?bounds.y+(bounds.h-7*scale)/2
+            :viewport.y+viewport.h*36/100-3*scale;
+        text(mark,bounds.x+(bounds.w-width)/2,glyphY,scale,
+             Color{255,255,255,255},bounds.x+bounds.w-8);
     }
 
     const auto titleMetrics=desknx::ui::TileRenderer::labelLayout(
@@ -4601,6 +4647,48 @@ void drawTileCover(const Tile& tile,const Workspace& workspace,
         text(languageRussian?"ВОЗВРАТ":"RESUME",badgeX+8,viewport.y+16,1,
              Color{255,220,158,255},badgeX+badgeW-5);
     }
+    // SWIDESKNX-inspired identity markers: Homebrew is explicit at a glance,
+    // while saved games carry a small favourite marker on the opposite corner.
+    // These are display-only overlays; launch and input ownership are untouched.
+    using BadgeLayout=desknx::ui::HomeTileBadgeLayout;
+    if(tile.kind==Kind::Nro) {
+        const auto badge=BadgeLayout::homebrewBadge;
+        const auto badgeChrome=gUiComponents.chromeStyle(
+            desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
+        const SDL_Rect badgeBounds{viewport.x+badge.x,viewport.y+badge.y,
+                                   badge.width,badge.height};
+        if(!gUiComponents.chromeSurface(badgeBounds,badgeChrome,surfaceOpacity))
+            (void)gTileRenderer.badgeSurface(
+                badgeBounds,SDL_Color{badgeChrome.fill.r,badgeChrome.fill.g,
+                                      badgeChrome.fill.b,badgeChrome.fill.a},
+                SDL_Color{badgeChrome.edge.r,badgeChrome.edge.g,
+                          badgeChrome.edge.b,badgeChrome.edge.a},
+                badgeChrome.radius);
+        text("HOMEBREW",badgeBounds.x+8,badgeBounds.y+7,1,
+             Color{badgeChrome.primaryText.r,badgeChrome.primaryText.g,
+                   badgeChrome.primaryText.b,badgeChrome.primaryText.a},
+             badgeBounds.x+badgeBounds.w-5);
+    } else if(tile.kind==Kind::Game&&isFavoriteTitleId(tile.data)) {
+        const bool suspended=isBackendSuspendedTile(tile);
+        const auto badge=suspended
+            ?BadgeLayout::favoriteBadgeLeading()
+            :BadgeLayout::favoriteBadge(viewport.w);
+        if(badge.width>0) {
+            const auto badgeChrome=gUiComponents.chromeStyle(
+                desknx::ui::ThemeChromeRole::ToolsMenuIconBadge,0,false);
+            const SDL_Rect badgeBounds{viewport.x+badge.x,viewport.y+badge.y,
+                                       badge.width,badge.height};
+            if(!gUiComponents.chromeSurface(badgeBounds,badgeChrome,surfaceOpacity))
+                (void)gTileRenderer.badgeSurface(
+                    badgeBounds,SDL_Color{badgeChrome.fill.r,badgeChrome.fill.g,
+                                          badgeChrome.fill.b,badgeChrome.fill.a},
+                    SDL_Color{badgeChrome.edge.r,badgeChrome.edge.g,
+                              badgeChrome.edge.b,badgeChrome.edge.a},
+                    badgeChrome.radius);
+            drawSystemIcon(desknx::ui::IconId::StarFilled,
+                badgeBounds.x+6,badgeBounds.y+6,16,Color{255,207,112,255});
+        }
+    }
 }
 void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
     SDL_Rect r=tileRect(t);
@@ -4614,11 +4702,20 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         desknx::ui::ThemeComponentRole::Tile,selected,selected);
     const auto widgetStyle=gUiComponents.componentStyle(
         desknx::ui::ThemeComponentRole::Widget,selected,selected);
+    const auto& baseWidgetTokens=gUiComponents.themeTokens();
     const auto widgetChrome=gUiComponents.chromeStyle(
         desknx::ui::ThemeChromeRole::WidgetSurface,0,selected);
     const Color widgetFill=artworkTile?fill:Color{widgetChrome.fill.r,
         widgetChrome.fill.g,widgetChrome.fill.b,widgetChrome.fill.a};
-    const Color widgetEdge=selected?Color{92,164,255,210}:Color{255,255,255,18};
+    const auto& baseEdge=baseWidgetTokens.edge;
+    const auto& tileIdleEdge=tileStyle.idleEdge.a>0?tileStyle.idleEdge:baseEdge;
+    const auto& widgetIdleEdge=widgetStyle.idleEdge.a>0?widgetStyle.idleEdge:baseEdge;
+    const auto& unselectedEdge=artworkTile?tileIdleEdge:widgetIdleEdge;
+    const Color widgetEdge=selected
+        ?Color{baseWidgetTokens.focus.r,baseWidgetTokens.focus.g,
+              baseWidgetTokens.focus.b,baseWidgetTokens.focus.a}
+        :Color{unselectedEdge.r,unselectedEdge.g,
+              unselectedEdge.b,unselectedEdge.a};
     if(artworkTile) {
         const int tileRadius=tileStyle.radius;
         (void)gTileRenderer.artworkFrame(r,
@@ -4656,28 +4753,55 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
         const bool portrait=metrics.portrait();
         const bool wide=metrics.horizontal();
         const auto config=widgetConfig(t);
+        const auto& widgetTokens=gUiComponents.themeTokens();
+        const Color widgetPrimary{widgetTokens.textPrimary.r,widgetTokens.textPrimary.g,
+            widgetTokens.textPrimary.b,widgetTokens.textPrimary.a};
+        const Color widgetSecondary{widgetTokens.textSecondary.r,widgetTokens.textSecondary.g,
+            widgetTokens.textSecondary.b,widgetTokens.textSecondary.a};
+        const Color widgetAccent{widgetTokens.accent.r,widgetTokens.accent.g,
+            widgetTokens.accent.b,widgetTokens.accent.a};
+        const Color widgetSuccess{widgetTokens.success.r,widgetTokens.success.g,
+            widgetTokens.success.b,widgetTokens.success.a};
+        const Color widgetWarning{widgetTokens.warning.r,widgetTokens.warning.g,
+            widgetTokens.warning.b,widgetTokens.warning.a};
+        const Color widgetDanger{widgetTokens.danger.r,widgetTokens.danger.g,
+            widgetTokens.danger.b,widgetTokens.danger.a};
+        const Color widgetFocus{widgetTokens.focus.r,widgetTokens.focus.g,
+            widgetTokens.focus.b,widgetTokens.focus.a};
+        const Color widgetTrack{widgetTokens.surfaceInset.r,widgetTokens.surfaceInset.g,
+            widgetTokens.surfaceInset.b,widgetTokens.surfaceInset.a};
         const bool dataA=desknx::widgets::enabled(config,0);
         const bool dataB=desknx::widgets::enabled(config,1);
         const int left=metrics.left,right=metrics.right,center=metrics.center;
         const int bodyTop=metrics.bodyTop,bottom=metrics.bodyBottom;
         const int innerWidth=std::max(1,right-left);
         auto label=[&](const std::string& value,int y) {
-            textCentered(value,center,metrics.clampY(y,8),1,MUTED,left,right);
+            textCentered(value,center,metrics.clampY(y,8),1,widgetSecondary,left,right);
         };
         auto widgetHeader=[&](desknx::ui::IconId icon,const std::string& title,int y) {
             const int headerY=metrics.clampY(y,18);
             drawSystemIcon(icon,left,headerY,18,accent);
-            text(title,left+25,headerY+5,1,MUTED,right);
+            text(title,left+25,headerY+5,1,widgetSecondary,right);
             gUiComponents.widgetDivider(left,headerY+23,right-left,
                 SDL_Color{accent.r,accent.g,accent.b,accent.a},surfaceOpacity);
+        };
+        auto widgetMetricSurface=[&](int x,int y,int width,int height,
+                                      bool active=false) {
+            const auto style=gUiComponents.chromeStyle(
+                desknx::ui::ThemeChromeRole::WidgetMetricSurface,0,active);
+            const SDL_Rect bounds{x,y,width,height};
+            if(!gUiComponents.chromeSurface(bounds,style,surfaceOpacity))
+                roundRect(x,y,width,height,style.radius,
+                    Color{style.fill.r,style.fill.g,style.fill.b,style.fill.a});
+            return style;
         };
         auto progress=[&](int y,int percent) {
             const int barWidth=std::max(12,right-left);
             const int bounded=std::max(0,std::min(100,percent));
             const int barY=metrics.clampY(y,8);
-            roundRect(left,barY,barWidth,8,4,Color{48,62,79,255});
+            roundRect(left,barY,barWidth,8,4,widgetTrack);
             roundRect(left,barY,std::max(2,barWidth*bounded/100),8,4,
-                      bounded>=80?RED:GREEN);
+                      bounded>=80?widgetDanger:widgetSuccess);
         };
         auto freeSpaceText=[&]() {
             char value[64]{};
@@ -4693,12 +4817,12 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const auto& entry=recentGames[index];
             Tile iconTile{entry.kind,entry.title,entry.data,0,0,1,1,static_cast<int>(index)};
             if(dataB)drawTileIcon(iconTile,left,y,iconSize);
-            text(entry.title,left+(dataB?iconSize+8:0),y+(iconSize>28?6:4),1,WHITE,right);
+            text(entry.title,left+(dataB?iconSize+8:0),y+(iconSize>28?6:4),1,widgetPrimary,right);
         };
         auto drawDate=[&](int y,int scale) {
             const std::string date=clockText(true);
             const std::string value=date.size()>6?date.substr(6):date;
-            textCentered(value,center,metrics.clampY(y,7*scale),scale,MUTED,left,right);
+            textCentered(value,center,metrics.clampY(y,7*scale),scale,widgetSecondary,left,right);
         };
 
         if(t.kind==Kind::Clock) {
@@ -4713,7 +4837,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             if(config.style==2&&!compact&&!wide) {
                 const int radius=std::min(39,std::max(23,(wide?r.h:r.w)/3));
                 const int cx=left+radius+4,cy=r.y+r.h/2;
-                color(Color{91,112,139,255});
+                color(widgetSecondary);
                 for(int tick=0;tick<60;++tick) {
                     const double angle=(static_cast<double>(tick)/60.0)*6.283185307179586-1.5707963267948966;
                     const int outer=radius-1,inner=radius-(tick%5==0?8:4);
@@ -4731,10 +4855,10 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 };
                 const double minute=(current.tm_min+current.tm_sec/60.0)/60.0*6.283185307179586-1.5707963267948966;
                 const double hour=((current.tm_hour%12)+current.tm_min/60.0)/12.0*6.283185307179586-1.5707963267948966;
-                hand(hour,radius*5/10,WHITE);
-                hand(minute,radius*8/10,BLUE);
-                roundRect(cx-3,cy-3,6,6,3,WHITE);
-                text(timeValue,cx+radius+12,r.y+29,config.style==2?2:3,WHITE,right);
+                hand(hour,radius*5/10,widgetPrimary);
+                hand(minute,radius*8/10,widgetAccent);
+                roundRect(cx-3,cy-3,6,6,3,widgetPrimary);
+                text(timeValue,cx+radius+12,r.y+29,config.style==2?2:3,widgetPrimary,right);
                 if(dataB)label(dateValue,r.y+65);
                 label("LOCAL TIME",r.y+r.h-18);
             } else {
@@ -4742,7 +4866,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 // value, even when the analog presentation is selected.
                 const int scale=compact?3:(wide?(banner2?3:4):(portrait?5:(standard?5:6)));
                 const int timeY=compact?r.y+31:(wide?r.y+24:(portrait?r.y+62:r.y+48));
-                text(timeValue,left,timeY,scale,WHITE,right);
+                text(timeValue,left,timeY,scale,widgetPrimary,right);
                 if(dataB)label(dateValue,compact?r.y+70:(wide?r.y+78:(portrait?r.y+142:r.y+108)));
                 if(banner3)label(languageRussian?"МЕСТНОЕ ВРЕМЯ":"LOCAL TIME",r.y+r.h-17);
                 else label(config.style==1?"12-HOUR CLOCK":"24-HOUR CLOCK",r.y+r.h-18);
@@ -4766,59 +4890,59 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 joyconLabel(joyconRight,"R");
             if(compact) {
                 text(battery>=0?std::to_string(battery)+"%":"N/A",
-                     left,r.y+34,3,WHITE,right);
+                     left,r.y+34,3,widgetPrimary,right);
                 if(dataA)progress(r.y+82,battery);
                 if(dataB)label(joycons,r.y+104);
             } else if(wide) {
                 text(battery>=0?std::to_string(battery)+"%":"N/A",
-                     left,r.y+33,3,WHITE,right-70);
+                     left,r.y+33,3,widgetPrimary,right-70);
                 if(dataA)progress(r.y+82,battery);
                 drawSystemIcon(desknx::ui::IconId::Battery,r.x+r.w-62,r.y+28,38,
-                    config.style==2?(powerConnected?GREEN:BLUE):(battery>=20?GREEN:RED));
-                if(dataB)text(joycons,left,r.y+91,1,WHITE,right);
-                else text(powerLabel,left,r.y+91,1,powerConnected?GREEN:MUTED,right);
+                    config.style==2?(powerConnected?widgetSuccess:widgetAccent):(battery>=20?widgetSuccess:widgetDanger));
+                if(dataB)text(joycons,left,r.y+91,1,widgetPrimary,right);
+                else text(powerLabel,left,r.y+91,1,powerConnected?widgetSuccess:widgetSecondary,right);
                 if(banner3)label(powerLabel,r.y+112);
             } else if(dashboard) {
                 const int mid=left+innerWidth*3/5;
                 text(battery>=0?std::to_string(battery)+"%":"N/A",
-                     left,r.y+43,6,WHITE,mid-8);
+                     left,r.y+43,6,widgetPrimary,mid-8);
                 if(dataA)progress(r.y+142,battery);
                 text(battery<0?"UNAVAILABLE":
                      battery>=80?"HIGH CHARGE":battery>=20?"NORMAL":"LOW BATTERY",
-                     left,r.y+176,1,battery>=20?GREEN:RED,mid-8);
+                     left,r.y+176,1,battery>=20?widgetSuccess:widgetDanger,mid-8);
                 const int sideW=std::max(1,right-mid-8);
                 const int sideH=64;
-                roundRect(mid,r.y+38,sideW,sideH,9,Color{28,42,59,230});
-                roundRect(mid,r.y+112,sideW,sideH,9,Color{28,42,59,230});
-                text(joyconLeft.connected?"JOY-CON L":"JOY-CON L",mid+8,r.y+47,1,MUTED,right);
+                (void)widgetMetricSurface(mid,r.y+38,sideW,sideH,joyconLeft.connected);
+                (void)widgetMetricSurface(mid,r.y+112,sideW,sideH,joyconRight.connected);
+                text(joyconLeft.connected?"JOY-CON L":"JOY-CON L",mid+8,r.y+47,1,widgetSecondary,right);
                 text(joyconLeft.connected?
                     std::to_string(std::max(0,std::min(100,joyconLeft.level*25)))+"%":"N/A",
-                    mid+8,r.y+70,2,WHITE,right);
-                text("JOY-CON R",mid+8,r.y+121,1,MUTED,right);
+                    mid+8,r.y+70,2,widgetPrimary,right);
+                text("JOY-CON R",mid+8,r.y+121,1,widgetSecondary,right);
                 text(joyconRight.connected?
                     std::to_string(std::max(0,std::min(100,joyconRight.level*25)))+"%":"N/A",
-                    mid+8,r.y+144,2,WHITE,right);
+                    mid+8,r.y+144,2,widgetPrimary,right);
                 label(powerLabel,r.y+205);
             } else if(portrait) {
                 text(battery>=0?std::to_string(battery)+"%":"N/A",
-                     left,r.y+38,5,WHITE,right);
+                     left,r.y+38,5,widgetPrimary,right);
                 if(dataA)progress(r.y+112,battery);
                 text(battery<0?"UNAVAILABLE":
                      battery>=80?"HIGH CHARGE":battery>=20?"NORMAL":"LOW BATTERY",
-                     left,r.y+145,1,battery>=20?GREEN:RED,right);
+                     left,r.y+145,1,battery>=20?widgetSuccess:widgetDanger,right);
                 if(dataB) {
                     label(powerLabel,r.y+190);
                     label(joycons,r.y+224);
                 }
             } else {
-                drawSystemIcon(desknx::ui::IconId::Battery,r.x+r.w-86,r.y+26,58,battery>=20?GREEN:RED);
+                drawSystemIcon(desknx::ui::IconId::Battery,r.x+r.w-86,r.y+26,58,battery>=20?widgetSuccess:widgetDanger);
                 text(battery>=0?std::to_string(battery)+"%":"N/A",
-                     left,r.y+50,6,WHITE,right-70);
+                     left,r.y+50,6,widgetPrimary,right-70);
                 if(dataA)progress(r.y+145,battery);
                 text(battery<0?"UNAVAILABLE":
                      battery>=80?"HIGH CHARGE":
                      battery>=20?"NORMAL":"LOW BATTERY",
-                     left,r.y+172,2,battery>=20?GREEN:RED,right);
+                     left,r.y+172,2,battery>=20?widgetSuccess:widgetDanger,right);
                 if(dataB) {
                     label(powerLabel,r.y+208);
                     label(joycons,r.y+230);
@@ -4848,8 +4972,8 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             widgetHeader(desknx::ui::IconId::Monitor,systemHeading,r.y+9);
             if(compact) {
                 if(config.style==2&&dataB)
-                    text(cpuText,left,r.y+38,2,WHITE,right);
-                else text(dataA?socText:"HOS "+std::string(firmwareText),left,r.y+38,2,WHITE,right);
+                    text(cpuText,left,r.y+38,2,widgetPrimary,right);
+                else text(dataA?socText:"HOS "+std::string(firmwareText),left,r.y+38,2,widgetPrimary,right);
                 if(dataB)label(atmosphereVersionAvailable
                     ?"AMS "+std::string(atmosphereText)
                     :"GPU "+std::string(gpuText),r.y+78);
@@ -4857,19 +4981,19 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             } else if(wide) {
                 if(config.style==2) {
                     if(dataB) {
-                        text("CPU "+std::string(cpuText),left,r.y+35,2,WHITE,right);
-                        text("GPU "+std::string(gpuText),left+150,r.y+35,2,BLUE,right);
+                        text("CPU "+std::string(cpuText),left,r.y+35,2,widgetPrimary,right);
+                        text("GPU "+std::string(gpuText),left+150,r.y+35,2,widgetAccent,right);
                     }
-                    if(dataA)text("SOC "+std::string(socText)+"   PCB "+std::string(pcbText),left,r.y+72,1,BLUE,right);
+                    if(dataA)text("SOC "+std::string(socText)+"   PCB "+std::string(pcbText),left,r.y+72,1,widgetAccent,right);
                 } else {
-                    if(dataA)text("SOC "+std::string(socText),left,r.y+35,2,WHITE,right);
-                    if(dataA)text("PCB "+std::string(pcbText),left,r.y+65,1,BLUE,right);
+                    if(dataA)text("SOC "+std::string(socText),left,r.y+35,2,widgetPrimary,right);
+                    if(dataA)text("PCB "+std::string(pcbText),left,r.y+65,1,widgetAccent,right);
                     if(dataB) {
-                        text("CPU "+std::string(cpuText),left+150,r.y+35,1,BLUE,right);
-                        text("GPU "+std::string(gpuText),left+150,r.y+65,1,BLUE,right);
+                        text("CPU "+std::string(cpuText),left+150,r.y+35,1,widgetAccent,right);
+                        text("GPU "+std::string(gpuText),left+150,r.y+65,1,widgetAccent,right);
                     }
                 }
-                if(!dataA&&!dataB)text("HOS "+std::string(firmwareText),left,r.y+43,2,WHITE,right);
+                if(!dataA&&!dataB)text("HOS "+std::string(firmwareText),left,r.y+43,2,widgetPrimary,right);
                 if(banner3)label("HOS "+std::string(firmwareText)+"  /  AMS "+
                     std::string(atmosphereText),r.y+r.h-18);
             } else if(standard||dashboard||portrait) {
@@ -4887,37 +5011,37 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int col=i%columns,row=i/columns;
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
-                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
-                    text(names[i],x+7,y+7,1,MUTED,x+cellW-5);
+                    (void)widgetMetricSurface(x,y,cellW,cellH);
+                    text(names[i],x+7,y+7,1,widgetSecondary,x+cellW-5);
                     text(values[i],x+7,y+cellH/2-1,1,
-                         i<2?Color{255,255,255,255}:BLUE,x+cellW-5);
+                         i<2?widgetPrimary:widgetAccent,x+cellW-5);
                 }
             } else {
                 if(config.style==2) {
                     if(dataB) {
-                        text("CPU  "+std::string(cpuText),left,r.y+48,3,WHITE,right);
-                        text("GPU  "+std::string(gpuText),left,r.y+100,3,BLUE,right);
+                        text("CPU  "+std::string(cpuText),left,r.y+48,3,widgetPrimary,right);
+                        text("GPU  "+std::string(gpuText),left,r.y+100,3,widgetAccent,right);
                     }
                     if(dataA)text("SOC "+std::string(socText)+"   PCB "+std::string(pcbText),
-                        left,r.y+161,1,MUTED,right);
+                        left,r.y+161,1,widgetSecondary,right);
                 } else {
                     if(dataA) {
-                        text("SOC",left,r.y+48,1,MUTED,right);
-                        text(socText,left,r.y+66,3,WHITE,right);
-                        text("PCB  "+std::string(pcbText),left,r.y+111,1,MUTED,right);
+                        text("SOC",left,r.y+48,1,widgetSecondary,right);
+                        text(socText,left,r.y+66,3,widgetPrimary,right);
+                        text("PCB  "+std::string(pcbText),left,r.y+111,1,widgetSecondary,right);
                     }
                     if(dataB) {
-                        text("CPU  "+std::string(cpuText),left,r.y+151,2,BLUE,right);
-                        text("GPU  "+std::string(gpuText),left,r.y+184,2,BLUE,right);
+                        text("CPU  "+std::string(cpuText),left,r.y+151,2,widgetAccent,right);
+                        text("GPU  "+std::string(gpuText),left,r.y+184,2,widgetAccent,right);
                     }
                 }
-                if(!dataA&&!dataB)text("NATIVE LIBNX SERVICES",left,r.y+90,2,MUTED,right);
+                if(!dataA&&!dataB)text("NATIVE LIBNX SERVICES",left,r.y+90,2,widgetSecondary,right);
             }
         } else if(t.kind==Kind::Recent) {
             const auto& entries=recentGames;
             widgetHeader(desknx::ui::IconId::Recent,"RECENT GAMES",r.y+9);
             if(compact) {
-                if(entries.empty())text(languageRussian?"ПОКА НЕТ ИГР":"NO GAMES YET",left,r.y+50,1,WHITE,right);
+                if(entries.empty())text(languageRussian?"ПОКА НЕТ ИГР":"NO GAMES YET",left,r.y+50,1,widgetPrimary,right);
                 else {
                     recentGameLine(0,r.y+42,26);
                     label(std::to_string(entries.size())+
@@ -4925,7 +5049,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 }
             } else if(wide) {
                 if(entries.empty())text(languageRussian?"ЗАПУСТИТЕ ИГРУ":"LAUNCH A GAME TO START",
-                    left,r.y+48,1,MUTED,right);
+                    left,r.y+48,1,widgetSecondary,right);
                 else {
                     const int count=std::min<int>(
                         metrics.visibleItems(config.itemCount),
@@ -4939,12 +5063,12 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                         Tile game{Kind::Game,entry.title,entry.data,0,0,1,1,i};
                         if(dataB)drawTileIcon(game,x+std::max(0,(cellWidth-iconSize)/2),
                                               r.y+29,iconSize);
-                        text(entry.title,x+2,r.y+66,1,WHITE,x+cellWidth-2);
+                        text(entry.title,x+2,r.y+66,1,widgetPrimary,x+cellWidth-2);
                     }
                 }
             } else {
                 if(entries.empty())text(languageRussian?"НЕТ НЕДАВНИХ ИГР":"NO RECENT GAMES",
-                    left,bodyTop+12,1,WHITE,right);
+                    left,bodyTop+12,1,widgetPrimary,right);
                 else {
                     const int count=std::min<int>(
                         metrics.visibleItems(config.itemCount),
@@ -4958,13 +5082,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                         const int col=i%columns,row=i/columns;
                         const int x=left+col*(cellW+gap);
                         const int y=bodyTop+row*(cellH+gap);
-                        roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                        (void)widgetMetricSurface(x,y,cellW,cellH);
                         const auto& entry=entries[static_cast<std::size_t>(i)];
                         Tile game{Kind::Game,entry.title,entry.data,0,0,1,1,i};
                         const int iconSize=std::min(30,std::max(20,cellH-18));
                         if(dataB)drawTileIcon(game,x+6,y+6,iconSize);
                         text(entry.title,x+(dataB?iconSize+12:7),y+cellH/2-3,
-                             1,WHITE,x+cellW-5);
+                             1,widgetPrimary,x+cellW-5);
                     }
                 }
                 label(languageRussian?"ИСТОРИЯ ЗАПУСКОВ":"LOCAL PLAY HISTORY",r.y+r.h-18);
@@ -4987,50 +5111,50 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 storageStatsAvailable&&!storageStatsFresh
                     ?"SD STORAGE / STALE":"SD STORAGE",r.y+9);
             if(config.style==1&&storageStatsAvailable&&!compact) {
-                text(std::to_string(percent)+"%",left,r.y+34,4,WHITE,right);
-                if(dataA)text(freeSpaceText()+" FREE",left,r.y+(wide?78:92),1,MUTED,right);
-                else text(usedText,left,r.y+(wide?78:92),1,MUTED,right);
+                text(std::to_string(percent)+"%",left,r.y+34,4,widgetPrimary,right);
+                if(dataA)text(freeSpaceText()+" FREE",left,r.y+(wide?78:92),1,widgetSecondary,right);
+                else text(usedText,left,r.y+(wide?78:92),1,widgetSecondary,right);
                 if(dataB)progress(r.y+(wide?100:122),percent);
             } else if(compact) {
-                text(mainValue,left,r.y+39,2,WHITE,right);
+                text(mainValue,left,r.y+39,2,widgetPrimary,right);
                 if(dataB)progress(r.y+82,percent);
             } else if(wide) {
-                text(mainValue,left,r.y+34,banner2?2:3,WHITE,right-100);
+                text(mainValue,left,r.y+34,banner2?2:3,widgetPrimary,right-100);
                 if(dataB&&percent>=0)text(std::to_string(percent)+
-                    (dataA?"% FREE":"% USED"),right-88,r.y+49,1,MUTED,right);
+                    (dataA?"% FREE":"% USED"),right-88,r.y+49,1,widgetSecondary,right);
                 if(dataB)progress(r.y+83,percent);
                 else if(dataA)label(totalText,r.y+83);
                 if(banner3)label(std::string(usedText)+"  /  "+totalText,r.y+108);
             } else if(dashboard) {
                 if(storageStatsAvailable) {
-                    text(freeSpaceText()+" FREE",left,r.y+42,4,WHITE,right);
+                    text(freeSpaceText()+" FREE",left,r.y+42,4,widgetPrimary,right);
                     if(dataB)progress(r.y+112,percent);
                     const int half=std::max(1,(right-left-8)/2);
-                    roundRect(left,r.y+146,half,58,8,Color{28,42,59,230});
-                    roundRect(left+half+8,r.y+146,half,58,8,Color{28,42,59,230});
-                    text("USED",left+8,r.y+154,1,MUTED,left+half-4);
-                    text(usedText,left+8,r.y+179,1,WHITE,left+half-4);
-                    text("TOTAL",left+half+16,r.y+154,1,MUTED,right);
-                    text(totalText,left+half+16,r.y+179,1,WHITE,right);
-                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,RED,right);
+                    (void)widgetMetricSurface(left,r.y+146,half,58);
+                    (void)widgetMetricSurface(left+half+8,r.y+146,half,58);
+                    text("USED",left+8,r.y+154,1,widgetSecondary,left+half-4);
+                    text(usedText,left+8,r.y+179,1,widgetPrimary,left+half-4);
+                    text("TOTAL",left+half+16,r.y+154,1,widgetSecondary,right);
+                    text(totalText,left+half+16,r.y+179,1,widgetPrimary,right);
+                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,widgetDanger,right);
             } else if(portrait) {
                 if(storageStatsAvailable) {
-                    text(freeSpaceText(),left,r.y+48,5,WHITE,right);
+                    text(freeSpaceText(),left,r.y+48,5,widgetPrimary,right);
                     label(languageRussian?"СВОБОДНО":"FREE",r.y+112);
                     if(dataB)progress(r.y+148,percent);
-                    text(usedText,left,r.y+183,2,BLUE,right);
-                    text(totalText,left,r.y+222,2,MUTED,right);
-                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,RED,right);
+                    text(usedText,left,r.y+183,2,widgetAccent,right);
+                    text(totalText,left,r.y+222,2,widgetSecondary,right);
+                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,widgetDanger,right);
             } else {
                 if(storageStatsAvailable) {
-                    text(mainValue,left,r.y+50,4,WHITE,right);
-                    if(dataA)text(totalText,left,r.y+112,2,MUTED,right);
+                    text(mainValue,left,r.y+50,4,widgetPrimary,right);
+                    if(dataA)text(totalText,left,r.y+112,2,widgetSecondary,right);
                     if(dataB) {
                         progress(r.y+157,percent);
                         text(std::to_string(percent)+(dataA?"% FREE":"% USED"),
-                             left,r.y+184,1,BLUE,right);
+                             left,r.y+184,1,widgetAccent,right);
                     }
-                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,RED,right);
+                } else text("SD CARD UNAVAILABLE",left,r.y+90,2,widgetDanger,right);
             }
             if(storageStatsAvailable&&!storageStatsFresh)
                 label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"DATA MAY BE OUT OF DATE",
@@ -5054,9 +5178,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 label(languageRussian?"СЕГОДНЯ":"TODAY",r.y+13);
                 const bool compactCalendar=wide||compact;
                 text(std::to_string(current.tm_mday),left,r.y+(compactCalendar?22:30),
-                     compactCalendar?4:5,WHITE,right);
+                     compactCalendar?4:5,widgetPrimary,right);
                 text(std::string(monthName)+"  "+std::to_string(current.tm_year+1900),
-                     left,r.y+(compactCalendar?68:100),compactCalendar?1:2,BLUE,right);
+                     left,r.y+(compactCalendar?68:100),compactCalendar?1:2,widgetAccent,right);
                 if(dataA&&!compact)label(weekday,r.y+(wide?94:142));
                 if(dataB&&!compact)label(clockText(),r.y+(wide?104:169));
                 const std::string note=currentCalendarNote();
@@ -5067,29 +5191,29 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             } else if(config.style==2) {
                 label(languageRussian?"ПЛАН НА СЕГОДНЯ":"TODAY / AGENDA",r.y+14);
                 const bool compactCalendar=wide||compact;
-                text(weekday,left,r.y+(compactCalendar?34:40),compactCalendar?1:2,BLUE,right);
+                text(weekday,left,r.y+(compactCalendar?34:40),compactCalendar?1:2,widgetAccent,right);
                 text(std::to_string(current.tm_mday)+" "+monthName,left,
-                    r.y+(compactCalendar?58:68),compactCalendar?1:2,WHITE,right);
+                    r.y+(compactCalendar?58:68),compactCalendar?1:2,widgetPrimary,right);
                 if(dataA)text(std::to_string(current.tm_year+1900),left,
-                    r.y+(compactCalendar?82:122),1,MUTED,right);
+                    r.y+(compactCalendar?82:122),1,widgetSecondary,right);
                 if(dataB)text(clockText(),left,r.y+(compactCalendar?96:158),
-                    compactCalendar?1:2,WHITE,right);
+                    compactCalendar?1:2,widgetPrimary,right);
             } else if(compact) {
-                textCentered(std::to_string(current.tm_mday),center,r.y+18,5,WHITE,left,right);
-                textCentered(monthName,center,r.y+78,1,BLUE,left,right);
+                textCentered(std::to_string(current.tm_mday),center,r.y+18,5,widgetPrimary,left,right);
+                textCentered(monthName,center,r.y+78,1,widgetAccent,left,right);
             } else if(banner3) {
                 label(languageRussian?"СЕГОДНЯ":"TODAY",r.y+13);
-                text(std::to_string(current.tm_mday),left,r.y+33,5,WHITE,left+86);
+                text(std::to_string(current.tm_mday),left,r.y+33,5,widgetPrimary,left+86);
                 text(std::string(monthName)+" "+std::to_string(current.tm_year+1900),
-                     left+92,r.y+53,2,BLUE,left+innerWidth*2/3);
-                text(weekday,left+innerWidth*2/3,r.y+41,2,WHITE,right);
-                if(dataB)text(clockText(),left+innerWidth*2/3,r.y+80,1,MUTED,right);
+                     left+92,r.y+53,2,widgetAccent,left+innerWidth*2/3);
+                text(weekday,left+innerWidth*2/3,r.y+41,2,widgetPrimary,right);
+                if(dataB)text(clockText(),left+innerWidth*2/3,r.y+80,1,widgetSecondary,right);
                 else drawSystemIcon(desknx::ui::IconId::Calendar,right-32,r.y+78,24,accent);
             } else if(banner2) {
                 label(languageRussian?"СЕГОДНЯ":"TODAY",r.y+13);
                 text(std::to_string(current.tm_mday)+" "+monthName+" "+std::to_string(current.tm_year+1900),
-                     left,r.y+42,3,WHITE,right);
-                if(dataB)text(weekday,left,r.y+83,1,BLUE,right);
+                     left,r.y+42,3,widgetPrimary,right);
+                if(dataB)text(weekday,left,r.y+83,1,widgetAccent,right);
                 drawSystemIcon(desknx::ui::IconId::Calendar,right-34,r.y+38,26,accent);
             } else {
                 std::tm first=current;
@@ -5102,13 +5226,13 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 const int startColumn=(first.tm_wday+6)%7;
                 label(monthName,metrics.headerY);
                 text(std::to_string(current.tm_year+1900),right-42,
-                     metrics.headerY,1,MUTED,right);
+                     metrics.headerY,1,widgetSecondary,right);
                 const int cellW=std::max(1,(right-left)/7);
                 const int gridY=metrics.bodyTop;
                 const int cellH=std::max(19,std::min(28,(r.h-(gridY-r.y)-40)/6));
                 for(int col=0;col<7;++col)
                     text(languageRussian?ruWeek[col]:enWeek[col],
-                         left+col*cellW+2,gridY,1,BLUE,right);
+                         left+col*cellW+2,gridY,1,widgetAccent,right);
                 for(int day=1;day<=daysInMonth;++day) {
                     const int index=startColumn+day-1;
                     const int col=index%7,row=index/7;
@@ -5116,9 +5240,9 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int safeY=metrics.clampY(dy,8);
                     if(day==current.tm_mday)
                         roundRect(dx,safeY-2,std::max(14,cellW-3),18,5,
-                                  Color{42,91,145,255});
+                                  widgetAccent);
                     text(std::to_string(day),dx+3,safeY+2,1,
-                         day==current.tm_mday?Color{255,255,255,255}:MUTED,right);
+                         day==current.tm_mday?widgetFocus:widgetSecondary,right);
                 }
                 text(languageRussian?"ТЕКУЩАЯ ДАТА":"CURRENT DATE",
                      left,metrics.clampY(bottom-12,8),1,accent,right);
@@ -5136,11 +5260,11 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 text(favoritesWidget
                     ?(languageRussian?"НЕТ ИЗБРАННЫХ ИГР":"NO FAVORITES SAVED")
                     :(languageRussian?"НЕТ УСТАНОВЛЕННЫХ ИГР":"NO INSTALLED GAMES"),
-                     left,bodyTop+8,1,MUTED,right);
+                     left,bodyTop+8,1,widgetSecondary,right);
             } else if(compact) {
                 const Tile& game=games.front();
                 if(showCover)drawTileIcon(game,left,bodyTop+2,27);
-                text(game.title,left+(showCover?34:0),bodyTop+10,1,WHITE,right);
+                text(game.title,left+(showCover?34:0),bodyTop+10,1,widgetPrimary,right);
                 if(favoritesWidget&&dataB)
                     label(std::to_string(favoriteTitleIds.size())+
                         (languageRussian?" ИЗБРАНО":" SAVED"),r.y+r.h-18);
@@ -5156,7 +5280,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const Tile& game=games[static_cast<std::size_t>(i)];
                     if(showCover)drawTileIcon(game,
                         x+std::max(0,(cellW-iconSize)/2),r.y+28,iconSize);
-                    text(game.title,x+2,r.y+68,1,WHITE,x+cellW-2);
+                    text(game.title,x+2,r.y+68,1,widgetPrimary,x+cellW-2);
                 }
             } else {
                 const int count=std::min<int>(
@@ -5171,12 +5295,12 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int col=i%columns,row=i/columns;
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
-                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
+                    (void)widgetMetricSurface(x,y,cellW,cellH);
                     const Tile& game=games[static_cast<std::size_t>(i)];
                     const int iconSize=std::min(30,std::max(18,cellH-14));
                     if(showCover)drawTileIcon(game,x+6,y+6,iconSize);
                     const int textX=x+(showCover?iconSize+12:7);
-                    text(game.title,textX,y+cellH/2-3,1,WHITE,x+cellW-5);
+                    text(game.title,textX,y+cellH/2-3,1,widgetPrimary,x+cellW-5);
                 }
             }
             if(!wide&&favoritesWidget&&dataB)
@@ -5195,7 +5319,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             widgetHeader(desknx::ui::IconId::Gamepad,
                 languageRussian?"КОНТРОЛЛЕРЫ":"CONTROLLERS",r.y+9);
             const char* statusLabel="UNKNOWN";
-            Color statusColor=MUTED;
+            Color statusColor=widgetSecondary;
             switch(view.state) {
                 case desknx::widgets::controllers::State::Loading:
                     statusLabel=languageRussian?"ЗАГРУЗКА":"LOADING";
@@ -5211,14 +5335,14 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     break;
                 case desknx::widgets::controllers::State::Handheld:
                     statusLabel=languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD";
-                    statusColor=GREEN;
+                    statusColor=widgetSuccess;
                     break;
                 case desknx::widgets::controllers::State::Empty:
                     statusLabel=languageRussian?"НЕТ КОНТРОЛЛЕРОВ":"NO CONTROLLERS";
                     break;
                 case desknx::widgets::controllers::State::Ready:
                     statusLabel=languageRussian?"ПОДКЛЮЧЕНО":"CONNECTED";
-                    statusColor=GREEN;
+                    statusColor=widgetSuccess;
                     break;
             }
             const auto visibleCount=static_cast<int>(std::min<std::size_t>(
@@ -5295,7 +5419,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     details+=controllerDescription(i);
                 }
                 if(details.empty())details=handheldText;
-                text(details,left,r.y+72,1,MUTED,right);
+                text(details,left,r.y+72,1,widgetSecondary,right);
                 if(banner3&&view.state==desknx::widgets::controllers::State::Stale)
                     label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
             } else {
@@ -5308,7 +5432,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 int count=0;
                 if(dataB) {
                     cells[count++]={languageRussian?"РЕЖИМ":"MODE",handheldText,
-                        view.handheldControls?BLUE:MUTED};
+                        view.handheldControls?widgetAccent:widgetSecondary};
                 }
                 const int maxCells=std::max(1,std::min(6,
                     metrics.visibleItems(config.itemCount)));
@@ -5318,7 +5442,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     cells[count++]={item.player==0
                         ?(languageRussian?"ПОРТАТИВНЫЙ РЕЖИМ":"HANDHELD MODE")
                         :(languageRussian?"ИГРОК":"PLAYER"),
-                        controllerDescription(i),GREEN};
+                        controllerDescription(i),widgetSuccess};
                 }
                 if(count==0) {
                     cells[count++]={languageRussian?"СОСТОЯНИЕ":"STATUS",
@@ -5334,8 +5458,8 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int col=i%columns,row=i/columns;
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
-                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
-                    text(cells[i].name,x+7,y+6,1,MUTED,x+cellW-5);
+                    (void)widgetMetricSurface(x,y,cellW,cellH);
+                    text(cells[i].name,x+7,y+6,1,widgetSecondary,x+cellW-5);
                     text(cells[i].value,x+7,y+cellH/2-1,1,cells[i].color,x+cellW-5);
                 }
                 if(view.state==desknx::widgets::controllers::State::Stale)
@@ -5366,7 +5490,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
             const auto view=desknx::widgets::network::evaluate(source,networkNow);
 
             std::string statusLong,statusShort;
-            Color statusColor=MUTED;
+            Color statusColor=widgetSecondary;
             switch(view.state) {
                 case desknx::widgets::network::State::Loading:
                     statusLong=languageRussian?"ПОЛУЧЕНИЕ ДАННЫХ":"CHECKING NETWORK";
@@ -5388,22 +5512,22 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 case desknx::widgets::network::State::AirplaneMode:
                     statusLong=languageRussian?"АВИАРЕЖИМ ВКЛЮЧЁН":"AIRPLANE MODE";
                     statusShort="AIRPLANE";
-                    statusColor=BLUE;
+                    statusColor=widgetAccent;
                     break;
                 case desknx::widgets::network::State::Checking:
                     statusLong=languageRussian?"ПРОВЕРКА СОЕДИНЕНИЯ":"CHECKING CONNECTION";
                     statusShort="CHECKING";
-                    statusColor=Color{255,190,90,255};
+                    statusColor=widgetWarning;
                     break;
                 case desknx::widgets::network::State::Connected:
                     statusLong=languageRussian?"ИНТЕРНЕТ ПОДКЛЮЧЁН":"INTERNET CONNECTED";
                     statusShort="ONLINE";
-                    statusColor=GREEN;
+                    statusColor=widgetSuccess;
                     break;
                 case desknx::widgets::network::State::NoInternet:
                     statusLong=languageRussian?"НЕТ ДОСТУПА К ИНТЕРНЕТУ":"NO INTERNET ACCESS";
                     statusShort="OFFLINE";
-                    statusColor=RED;
+                    statusColor=widgetDanger;
                     break;
             }
             const std::string linkValue=!view.linkTypeAvailable
@@ -5439,7 +5563,7 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     detail+=std::string("  /  ")+(view.airplaneAvailable
                         ?(view.airplaneMode?"AIRPLANE ON":"AIRPLANE OFF")
                         :"AIRPLANE N/A");
-                text(detail,left,r.y+72,1,MUTED,right);
+                text(detail,left,r.y+72,1,widgetSecondary,right);
                 if(!banner3&&view.state==desknx::widgets::network::State::Stale)
                     label(languageRussian?"ДАННЫЕ УСТАРЕЛИ":"STALE DATA",r.y+r.h-18);
             } else {
@@ -5450,15 +5574,15 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 };
                 const NetworkCell cells[]={
                     {languageRussian?"ИНТЕРНЕТ":"INTERNET",statusShort,statusColor},
-                    {languageRussian?"ТИП СЕТИ":"LINK TYPE",linkValue,MUTED},
+                    {languageRussian?"ТИП СЕТИ":"LINK TYPE",linkValue,widgetSecondary},
                     {"WI-FI",wifiValue,view.wifiAvailable
-                        ?(view.wifiEnabled?GREEN:Color{185,157,122,255}):MUTED},
+                        ?(view.wifiEnabled?widgetSuccess:widgetWarning):widgetSecondary},
                     {languageRussian?"СИГНАЛ":"SIGNAL",dataA?signalValue:"HIDDEN",
-                        view.signalAvailable?BLUE:MUTED},
+                        view.signalAvailable?widgetAccent:widgetSecondary},
                     {languageRussian?"АВИАРЕЖИМ":"AIRPLANE",dataB?airplaneValue:"HIDDEN",
                         view.airplaneAvailable
-                            ?(view.airplaneMode?BLUE:GREEN):MUTED},
-                    {languageRussian?"ОБНОВЛЕНО":"UPDATED",ageValue,MUTED}
+                            ?(view.airplaneMode?widgetAccent:widgetSuccess):widgetSecondary},
+                    {languageRussian?"ОБНОВЛЕНО":"UPDATED",ageValue,widgetSecondary}
                 };
                 const int count=metrics.visibleItems(config.itemCount);
                 const int columns=metrics.gridColumns;
@@ -5471,8 +5595,8 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int x=left+col*(cellW+gap);
                     const int y=bodyTop+row*(cellH+gap);
                     const auto& cell=cells[i];
-                    roundRect(x,y,cellW,cellH,8,Color{28,42,59,230});
-                    text(cell.name,x+7,y+6,1,MUTED,x+cellW-5);
+                    (void)widgetMetricSurface(x,y,cellW,cellH);
+                    text(cell.name,x+7,y+6,1,widgetSecondary,x+cellW-5);
                     text(cell.value,x+7,y+cellH/2-1,1,cell.color,x+cellW-5);
                 }
             }
@@ -5524,10 +5648,10 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                 for(int i=0;i<2;++i) {
                     const QuickCell& cell=cells[i==0?2:0]; // Wi-Fi first, then sound
                     const int y=bodyTop+5+i*29;
-                    const Color stateColor=!cell.available?MUTED:
-                        (cell.active?GREEN:Color{185,157,122,255});
-                    roundRect(left,y,std::max(1,innerWidth),23,7,Color{28,42,59,230});
-                    text(cell.name,left+7,y+7,1,MUTED,right);
+                    const Color stateColor=!cell.available?widgetSecondary:
+                        (cell.active?widgetSuccess:widgetWarning);
+                    (void)widgetMetricSurface(left,y,std::max(1,innerWidth),23,cell.available&&cell.active);
+                    text(cell.name,left+7,y+7,1,widgetSecondary,right);
                     text(cell.value,right-55,y+7,1,stateColor,right);
                 }
             } else {
@@ -5543,15 +5667,11 @@ void drawTile(const Tile&t,bool selected,const Workspace& workspace) {
                     const int col=i%columns,row=i/columns;
                     const int x=left+col*(cellW+gap),y=bodyTop+row*(cellH+gap);
                     const QuickCell& cell=cells[i];
-                    const Color stateColor=!cell.available?MUTED:
-                        (cell.active?GREEN:Color{185,157,122,255});
-                    const bool compactStyle=config.style==1;
-                    const Color surface=config.style==2
-                        ?Color{19,31,47,245}:Color{31,43,59,245};
-                    roundRect(x,y,cellW,cellH,9,
-                        compactStyle?Color{25,38,54,230}:surface);
+                    const Color stateColor=!cell.available?widgetSecondary:
+                        (cell.active?widgetSuccess:widgetWarning);
+                    (void)widgetMetricSurface(x,y,cellW,cellH,cell.available&&cell.active);
                     roundRect(x+7,y+7,4,std::max(10,cellH-14),2,stateColor);
-                    text(cell.name,x+15,y+5,1,MUTED,x+cellW-5);
+                    text(cell.name,x+15,y+5,1,widgetSecondary,x+cellW-5);
                     text(cell.value,x+15,y+cellH/2,1,stateColor,x+cellW-5);
                 }
             }
@@ -6301,7 +6421,7 @@ void drawScreen() {
     }
     if(gSurfaceManager.contains(SurfaceId::Library)) {
 
-        const int mx=110,my=70,mw=1060,mh=570;
+        const int mx=65,my=70,mw=1150,mh=570;
         const auto librarySurfaceChrome=themeChrome(
             desknx::ui::ThemeChromeRole::LibrarySurface);
         modalCard(mx,my,mw,mh,
@@ -6427,7 +6547,7 @@ void drawScreen() {
         }
         const auto libraryListChrome=themeChrome(
             desknx::ui::ThemeChromeRole::LibraryListSurface);
-        const SDL_Rect libraryListBounds{mx+20,my+122,744,398};
+        const SDL_Rect libraryListBounds{mx+20,my+122,730,420};
         if(libraryListChrome.bevel) {
             classicPanel(libraryListBounds.x,libraryListBounds.y,
                 libraryListBounds.w,libraryListBounds.h,false,
@@ -6512,56 +6632,28 @@ void drawScreen() {
                             SDL_Color{cardEdge.r,cardEdge.g,cardEdge.b,cardEdge.a},
                             SDL_Color{accent.r,accent.g,accent.b,accent.a},
                             cardStyle.focusGlow,surfaceOpacity,cardRadius);
-                        const SDL_Rect viewport{x+1,y+1,cardW-2,cardH-2};
-                        SDL_Texture* cover=gIconCache.get(
-                            iconTile,desknx::artwork::tileRenderPriority(selectedCard));
-                        const Color fallback=COLORS[static_cast<size_t>(candidate.color)%
-                            COLORS.size()];
-                        const bool coverDrawn=cover&&gTileRenderer.artworkImage(
-                            cover,viewport,desknx::artwork::FitMode::Cover,
-                            SDL_Color{fallback.r,fallback.g,fallback.b,fallback.a},
-                            cardRadius);
-                        if(!coverDrawn)
-                            drawTileIcon(iconTile,x+(cardW-58)/2,y+12,58,selectedCard);
-
-                        const auto labelMetrics=desknx::ui::TileRenderer::labelLayout(
-                            viewport.w,viewport.h,true,cardRadius);
-                        const auto& titleLines=cachedTileTitleLines(candidate.title,
-                            static_cast<size_t>(labelMetrics.maxCharacters));
-                        (void)gTileRenderer.labelScrim(viewport,true,224,cardRadius);
-                        textCentered(titleLines[0],x+cardW/2,
-                            y+cardH-labelMetrics.stripHeight+
-                                labelMetrics.firstLineOffset,
-                            2,WHITE,x+10,x+cardW-10);
-                        if(titleLines.size()>1)
-                            textCentered(titleLines[1],x+cardW/2,
-                                y+cardH-labelMetrics.stripHeight+
-                                    labelMetrics.secondLineOffset,
-                                2,WHITE,x+10,x+cardW-10);
-
-                        const int statusWidth=std::max(54,std::min(
-                            144,18+static_cast<int>(appBadge.size())*6));
-                        (void)gTileRenderer.badgeSurface(
-                            SDL_Rect{x+8,y+8,statusWidth,22},
-                            SDL_Color{12,20,31,224},
-                            SDL_Color{255,255,255,28},8);
-                        text(appBadge,x+15,y+15,1,badgeColor,x+statusWidth+1);
-
+                        // Library and desktop share one artwork painter so
+                        // real covers, full-bleed SOCOMA fallbacks, title scrims,
+                        // Homebrew/favourite markers and corner masks stay in sync.
+                        Workspace libraryArtworkWorkspace{};
+                        libraryArtworkWorkspace.artworkMode=0;
+                        libraryArtworkWorkspace.labelOpacity=224;
+                        libraryArtworkWorkspace.accentColor=desks[
+                            static_cast<size_t>(deskIndex)].accentColor;
+                        drawTileCover(iconTile,libraryArtworkWorkspace,
+                                      cardBounds,cardFill,selectedCard);
                         if(candidate.kind==Kind::Game) {
-                            const bool favorite=isFavoriteTitleId(candidate.data);
+                            const int statusWidth=std::max(54,std::min(
+                                144,18+static_cast<int>(appBadge.size())*6));
                             (void)gTileRenderer.badgeSurface(
-                                SDL_Rect{x+cardW-36,y+8,28,28},
-                                favorite?SDL_Color{52,42,27,242}:
-                                         SDL_Color{14,22,34,218},
-                                SDL_Color{255,255,255,24},8);
-                            drawSystemIcon(favorite?desknx::ui::IconId::StarFilled:
-                                desknx::ui::IconId::StarOutline,
-                                x+cardW-30,y+14,16,
-                                favorite?Color{255,207,112,255}:Color{183,197,215,230});
+                                SDL_Rect{x+8,y+8,statusWidth,22},
+                                SDL_Color{12,20,31,224},
+                                SDL_Color{255,255,255,28},8);
+                            text(appBadge,x+15,y+15,1,badgeColor,
+                                 x+statusWidth+1);
                         }
-                        (void)gTileRenderer.maskRoundedCorners(viewport,cardRadius,
-                            SDL_Color{cardFill.r,cardFill.g,cardFill.b,cardFill.a});
-                        if(selectedCard)drawSelectionFrame(x,y,cardW,cardH,focusAccent());
+                        if(selectedCard)
+                            drawSelectionFrame(x,y,cardW,cardH,focusAccent());
                     } else {
                         softCard(x,y,cardW,cardH,
                             selectedCard?Color{36,60,91,255}:Color{20,29,43,255},
@@ -6577,7 +6669,9 @@ void drawScreen() {
         }
         const auto libraryDetailChrome=themeChrome(
             desknx::ui::ThemeChromeRole::LibraryDetailSurface);
-        const SDL_Rect libraryDetailBounds{mx+780,my+110,252,438};
+        const auto libraryDetailPanel=desknx::ui::LibraryDetailLayout::panel;
+        const SDL_Rect libraryDetailBounds{libraryDetailPanel.x,
+            libraryDetailPanel.y,libraryDetailPanel.width,libraryDetailPanel.height};
         if(!gUiComponents.chromeSurface(
             libraryDetailBounds,libraryDetailChrome,surfaceOpacity))
             sidePanelCard(libraryDetailBounds.x,libraryDetailBounds.y,
@@ -6590,9 +6684,36 @@ void drawScreen() {
             const Candidate& selected=available[static_cast<size_t>(
                 std::max(0,std::min(listIndex,static_cast<int>(available.size())-1)))];
             Tile preview{selected.kind,selected.title,selected.data,0,0,1,1,selected.color};
-            drawTileIcon(preview,mx+866,my+128,78,true);
-            textRole(selected.title,mx+798,my+216,
-                desknx::ui::TextRole::Body,WHITE,mx+mw-30);
+            const bool artworkSelected=selected.kind==Kind::Game||
+                selected.kind==Kind::Nro;
+            if(artworkSelected) {
+                const auto previewLayout=desknx::ui::LibraryDetailLayout::artworkPreview;
+                const SDL_Rect previewBounds{previewLayout.x,previewLayout.y,
+                    previewLayout.width,previewLayout.height};
+                const auto previewStyle=gUiComponents.componentStyle(
+                    desknx::ui::ThemeComponentRole::Tile,true,true);
+                const Color previewFill{20,29,43,255};
+                const Color previewEdge{106,175,255,190};
+                const Color previewAccent=COLORS[
+                    static_cast<size_t>(selected.color)%COLORS.size()];
+                (void)gTileRenderer.artworkFrame(previewBounds,
+                    SDL_Color{previewFill.r,previewFill.g,previewFill.b,previewFill.a},
+                    SDL_Color{previewEdge.r,previewEdge.g,previewEdge.b,previewEdge.a},
+                    SDL_Color{previewAccent.r,previewAccent.g,previewAccent.b,previewAccent.a},
+                    previewStyle.focusGlow,surfaceOpacity,previewStyle.radius);
+                Workspace previewWorkspace{};
+                previewWorkspace.artworkMode=0; // detail always previews full cover art
+                previewWorkspace.labelOpacity=224;
+                previewWorkspace.accentColor=desks[
+                    static_cast<size_t>(deskIndex)].accentColor;
+                drawTileCover(preview,previewWorkspace,previewBounds,previewFill,true);
+                drawSelectionFrame(previewBounds.x,previewBounds.y,
+                    previewBounds.w,previewBounds.h,focusAccent());
+            } else {
+                drawTileIcon(preview,mx+902,my+120,90,true);
+                textRole(selected.title,mx+798,my+216,
+                    desknx::ui::TextRole::Body,WHITE,mx+mw-30);
+            }
             std::string detailType=typeName(selected.kind);
             Color detailColor=BLUE;
             if(selected.kind==Kind::Game) {
@@ -7404,12 +7525,19 @@ void drawScreen() {
         appSettingsIndex=SettingsLayout::settingIndex(category,selectedLocal);
         appSettingsOffset=SettingsLayout::offsetForSelection(
             selectedLocal,appSettingsOffset,category);
+        const auto& settingsTokens=gUiComponents.themeTokens();
+        const Color settingsPrimary{settingsTokens.textPrimary.r,settingsTokens.textPrimary.g,
+            settingsTokens.textPrimary.b,settingsTokens.textPrimary.a};
+        const Color settingsSecondary{settingsTokens.textSecondary.r,settingsTokens.textSecondary.g,
+            settingsTokens.textSecondary.b,settingsTokens.textSecondary.a};
+        const Color settingsAccent{settingsTokens.accent.r,settingsTokens.accent.g,
+            settingsTokens.accent.b,settingsTokens.accent.a};
 
         modalCard(200,38,880,644,Color{17,24,36,255},Color{255,255,255,42});
         textRole(languageRussian?"НАСТРОЙКИ DESKNX":"DESKNX SETTINGS",
-            244,68,desknx::ui::TextRole::Heading,WHITE,900);
+            244,68,desknx::ui::TextRole::Heading,settingsPrimary,900);
         textRole(languageRussian?"КАТЕГОРИИ НАСТРОЕК":"SETTINGS CATEGORIES",
-            246,108,desknx::ui::TextRole::Body,MUTED,890);
+            246,108,desknx::ui::TextRole::Body,settingsSecondary,890);
         const auto back=SettingsLayout::backButton;
         const auto backChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
@@ -7471,9 +7599,9 @@ void drawScreen() {
             "LANGUAGE, DIAGNOSTICS AND APPEARANCE RESET"
         };
         textRole(languageRussian?categoryNamesRu[category]:categoryNamesEn[category],
-            424,122,desknx::ui::TextRole::Subheading,WHITE,1028);
+            424,122,desknx::ui::TextRole::Subheading,settingsPrimary,1028);
         textRole(languageRussian?categoryDescriptionsRu[category]:categoryDescriptionsEn[category],
-            426,147,desknx::ui::TextRole::Body,MUTED,1028);
+            426,147,desknx::ui::TextRole::Body,settingsSecondary,1028);
 
         const char* actionsEn[]={
             "GLOBAL WALLPAPER","CUSTOM FONT","ICON PACK","THEME","ACCENT COLOUR",
@@ -7594,11 +7722,11 @@ void drawScreen() {
                 const auto next=SettingsLayout::incrementButton(row);
                 uiButton(previous.x,previous.y,previous.width,previous.height,8,
                     desknx::ui::ButtonVariant::Chip,Color{34,46,64,255},
-                    Color{255,255,255,18},false,selected,BLUE);
+                    Color{255,255,255,18},false,selected,settingsAccent);
                 uiButton(next.x,next.y,next.width,next.height,8,
                     desknx::ui::ButtonVariant::Chip,Color{34,46,64,255},
-                    Color{255,255,255,18},false,selected,BLUE);
-                const Color arrowColor=selected?BLUE:MUTED;
+                    Color{255,255,255,18},false,selected,settingsAccent);
+                const Color arrowColor=selected?settingsAccent:settingsSecondary;
                 text("<",previous.x+14,previous.y+12,2,arrowColor,
                      previous.x+previous.width-3);
                 text(">",next.x+14,next.y+12,2,arrowColor,
@@ -7626,15 +7754,15 @@ void drawScreen() {
         } else {
             statusLine=languageRussian?"ЯЗЫК И ОБСЛУЖИВАНИЕ":"LANGUAGE AND MAINTENANCE";
         }
-        text(statusLine,426,574,1,MUTED,780);
+        text(statusLine,426,574,1,settingsSecondary,780);
         text((languageRussian?"ПУНКТЫ ":"ITEMS ")+std::to_string(selectedLocal+1)+"–"+
              std::to_string(std::min(categoryCount,appSettingsOffset+SettingsLayout::VisibleRows))+
              " / "+std::to_string(categoryCount),
-             820,574,1,MUTED,1032);
+             820,574,1,settingsSecondary,1032);
         text(languageRussian
                 ?"L/R КАТЕГОРИЯ   ↑/↓ ВЫБОР   ←/→ ЗНАЧЕНИЕ   A ОТКРЫТЬ   B НАЗАД"
                 :"L/R CATEGORY   UP/DOWN SELECT   LEFT/RIGHT CHANGE   A OPEN   B BACK",
-            426,620,1,BLUE,1036);
+            426,620,1,settingsAccent,1036);
     }
     if(gSurfaceManager.contains(SurfaceId::Diagnostics)) {
         refreshDiagnosticsSnapshot();
@@ -7650,9 +7778,34 @@ void drawScreen() {
                            &games,&nros,&catalogueStale);
 
         const auto& layout=desknx::ui::DiagnosticsLayout{};
+        const auto& diagnosticsTokens=gUiComponents.themeTokens();
+        const Color diagnosticsPrimary{diagnosticsTokens.textPrimary.r,diagnosticsTokens.textPrimary.g,
+            diagnosticsTokens.textPrimary.b,diagnosticsTokens.textPrimary.a};
+        const Color diagnosticsSecondary{diagnosticsTokens.textSecondary.r,
+            diagnosticsTokens.textSecondary.g,diagnosticsTokens.textSecondary.b,
+            diagnosticsTokens.textSecondary.a};
+        const Color diagnosticsAccent{diagnosticsTokens.accent.r,diagnosticsTokens.accent.g,
+            diagnosticsTokens.accent.b,diagnosticsTokens.accent.a};
+        const Color okColor{diagnosticsTokens.success.r,diagnosticsTokens.success.g,
+            diagnosticsTokens.success.b,diagnosticsTokens.success.a};
+        const Color warnColor{diagnosticsTokens.warning.r,diagnosticsTokens.warning.g,
+            diagnosticsTokens.warning.b,diagnosticsTokens.warning.a};
+        const Color badColor{diagnosticsTokens.danger.r,diagnosticsTokens.danger.g,
+            diagnosticsTokens.danger.b,diagnosticsTokens.danger.a};
+        const auto diagnosticsMetricChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::WidgetMetricSurface);
+        auto diagnosticsCard=[&](int x,int y,int width,int height) {
+            const SDL_Rect bounds{x,y,width,height};
+            if(!gUiComponents.chromeSurface(bounds,diagnosticsMetricChrome,surfaceOpacity))
+                softCard(x,y,width,height,
+                    Color{diagnosticsMetricChrome.fill.r,diagnosticsMetricChrome.fill.g,
+                          diagnosticsMetricChrome.fill.b,diagnosticsMetricChrome.fill.a},
+                    Color{diagnosticsMetricChrome.edge.r,diagnosticsMetricChrome.edge.g,
+                          diagnosticsMetricChrome.edge.b,diagnosticsMetricChrome.edge.a});
+        };
         modalCard(layout.surface.x,layout.surface.y,layout.surface.width,layout.surface.height,
             Color{17,24,36,255},Color{255,255,255,35});
-        textRole("RUNTIME DIAGNOSTICS",158,72,desknx::ui::TextRole::Heading,WHITE,820);
+        textRole((languageRussian?"ДИАГНОСТИКА СИСТЕМЫ":"RUNTIME DIAGNOSTICS"),158,72,desknx::ui::TextRole::Heading,diagnosticsPrimary,820);
         const auto diagnosticsBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         const auto diagnosticsRefreshChrome=themeChrome(
@@ -7665,26 +7818,23 @@ void drawScreen() {
             diagnosticsBackBounds,diagnosticsBackChrome,surfaceOpacity);
         (void)gUiComponents.chromeSurface(
             diagnosticsRefreshBounds,diagnosticsRefreshChrome,surfaceOpacity);
-        textRole("B BACK",layout.backButton.x+10,layout.backButton.y+12,
+        textRole((languageRussian?"B НАЗАД":"B BACK"),layout.backButton.x+10,layout.backButton.y+12,
             desknx::ui::TextRole::Body,
             Color{diagnosticsBackChrome.primaryText.r,
                   diagnosticsBackChrome.primaryText.g,
                   diagnosticsBackChrome.primaryText.b,
                   diagnosticsBackChrome.primaryText.a},
             layout.backButton.x+layout.backButton.width-6);
-        textRole("X / A REFRESH",layout.refreshButton.x+18,layout.refreshButton.y+12,
+        textRole((languageRussian?"X / A ОБНОВИТЬ":"X / A REFRESH"),layout.refreshButton.x+18,layout.refreshButton.y+12,
             desknx::ui::TextRole::Body,
             Color{diagnosticsRefreshChrome.primaryText.r,
                   diagnosticsRefreshChrome.primaryText.g,
                   diagnosticsRefreshChrome.primaryText.b,
                   diagnosticsRefreshChrome.primaryText.a},
             layout.refreshButton.x+layout.refreshButton.width-6);
-        const Color okColor=Color{52,211,153,255};
-        const Color warnColor=Color{255,177,74,255};
-        const Color badColor=Color{255,99,112,255};
         // Storage and catalogue/cache health.
-        softCard(152,126,452,132,Color{23,34,49,255},Color{255,255,255,18});
-        text("SD CARD",176,146,2,WHITE,580);
+        diagnosticsCard(152,126,452,132);
+        text((languageRussian?"SD-КАРТА":"SD CARD"),176,146,2,diagnosticsPrimary,580);
         text(sdMounted?(storageStatsAvailable
                 ?(storageStatsFresh?"MOUNTED / READABLE":"MOUNTED / STATS STALE")
                 :"MOUNTED / SPACE UNKNOWN"):"NOT MOUNTED",
@@ -7694,30 +7844,30 @@ void drawScreen() {
             std::snprintf(storageText,sizeof(storageText),"FREE %.1f GB  /  TOTAL %.1f GB",
                 static_cast<double>(sdFreeBytes)/(1024.0*1024.0*1024.0),
                 static_cast<double>(sdTotalBytes)/(1024.0*1024.0*1024.0));
-            text(storageText,176,202,1,MUTED,580);
+            text(storageText,176,202,1,diagnosticsSecondary,580);
         }
         char cacheText[96]{};
         std::snprintf(cacheText,sizeof(cacheText),"CACHE FILES %zu  /  %.2f MB",
             diagnosticsCacheFiles,
             static_cast<double>(diagnosticsCacheBytes)/(1024.0*1024.0));
-        text(cacheText,176,226,1,BLUE,580);
+        text(cacheText,176,226,1,diagnosticsAccent,580);
 
-        softCard(628,126,452,132,Color{23,34,49,255},Color{255,255,255,18});
-        text("LOCAL NETWORK",652,146,2,WHITE,1050);
+        diagnosticsCard(628,126,452,132);
+        text((languageRussian?"ЛОКАЛЬНАЯ СЕТЬ":"LOCAL NETWORK"),652,146,2,diagnosticsPrimary,1050);
         text(localNetworkFresh?quickNetworkStatus:
              (languageRussian?"НЕТ СВЕЖЕГО СНИМКА":"NO FRESH SNAPSHOT"),
-             652,178,1,localNetworkFresh?(quickInternetConnected?okColor:warnColor):MUTED,1050);
+             652,178,1,localNetworkFresh?(quickInternetConnected?okColor:warnColor):diagnosticsSecondary,1050);
         char networkText[96]{};
         std::snprintf(networkText,sizeof(networkText),"WI-FI %s  /  INTERNET %s",
             quickWifiAvailable?(quickWifiEnabled?"ON":"OFF"):"N/A",
             quickInternetAvailable?(quickInternetConnected?"CONNECTED":"DISCONNECTED"):"UNKNOWN");
         text(localNetworkFresh?networkText:(languageRussian?"СОСТОЯНИЕ НЕИЗВЕСТНО":"STATE UNKNOWN"),
-             652,202,1,MUTED,1050);
+             652,202,1,diagnosticsSecondary,1050);
         text(quickSettingsSnapshotLoaded?quickNetworkStatus:
-             (languageRussian?"СЕТЬ НЕДОСТУПНА":"NETWORK UNAVAILABLE"),652,226,1,BLUE,1050);
+             (languageRussian?"СЕТЬ НЕДОСТУПНА":"NETWORK UNAVAILABLE"),652,226,1,diagnosticsAccent,1050);
 
-        softCard(152,278,452,132,Color{23,34,49,255},Color{255,255,255,18});
-        text("APPLICATION CATALOGUE",176,298,2,WHITE,580);
+        diagnosticsCard(152,278,452,132);
+        text((languageRussian?"КАТАЛОГ ПРИЛОЖЕНИЙ":"APPLICATION CATALOGUE"),176,298,2,diagnosticsPrimary,580);
         char catalogueText[112]{};
         std::snprintf(catalogueText,sizeof(catalogueText),
             "%s  /  %s  /  %zu GAMES  /  %zu HOMEBREW",
@@ -7727,13 +7877,13 @@ void drawScreen() {
         std::snprintf(nsText,sizeof(nsText),"NS %s  /  RC 0X%08X  /  TRUNCATED %s",
             nsAvailable?"ONLINE":"OFFLINE",static_cast<unsigned int>(nsError),
             truncated?"YES":"NO");
-        text(nsText,176,356,1,MUTED,580);
+        text(nsText,176,356,1,diagnosticsSecondary,580);
         text(catalogueStale?"LAST GOOD SNAPSHOT RETAINED - RESCAN REQUIRED":
                              "INCREMENTAL METADATA CACHE ACTIVE",
-             176,382,1,catalogueStale?warnColor:BLUE,580);
+             176,382,1,catalogueStale?warnColor:diagnosticsAccent,580);
 
-        softCard(628,278,452,160,Color{23,34,49,255},Color{255,255,255,18});
-        text("IMAGE / GPU CACHE",652,298,2,WHITE,1050);
+        diagnosticsCard(628,278,452,160);
+        text((languageRussian?"КЭШ ИЗОБРАЖЕНИЙ / GPU":"IMAGE / GPU CACHE"),652,298,2,diagnosticsPrimary,1050);
         char gpuText[112]{};
         std::snprintf(gpuText,sizeof(gpuText),
             "%zu / 64 TEXTURES  /  %.1f / 32 MB",
@@ -7744,12 +7894,12 @@ void drawScreen() {
         std::snprintf(queueText,sizeof(queueText),
             "QUEUE %zu  /  DECODED %zu  /  FAILED %zu",
             iconStats.pendingRequests,iconStats.completedImages,iconStats.failedKeys);
-        text(queueText,652,356,1,MUTED,1050);
+        text(queueText,652,356,1,diagnosticsSecondary,1050);
         std::snprintf(queueText,sizeof(queueText),
             "DECODED %u  /  CPU PEAK %.2F MS  /  WAIT PEAK %.2F MS",
             iconStats.lastFrameDecoded,iconStats.lastFrameDecodeMs,
             iconStats.lastFrameQueueWaitMs);
-        text(queueText,652,382,1,MUTED,1050);
+        text(queueText,652,382,1,diagnosticsSecondary,1050);
         std::snprintf(queueText,sizeof(queueText),
             "UPLOAD %.2F MS  /  %u OK  /  %u FAILED  /  WORKER %s",
             iconStats.lastFrameUploadMs,iconStats.lastFrameUploads,
@@ -7762,16 +7912,16 @@ void drawScreen() {
             backgroundStats.lastFrameDecodeMs,
             backgroundStats.lastFrameQueueWaitMs,
             backgroundStats.lastFrameUploadMs);
-        text(queueText,652,410,1,MUTED,1050);
+        text(queueText,652,410,1,diagnosticsSecondary,1050);
         std::snprintf(queueText,sizeof(queueText),
             "BG DESTROY %.2F MS / CLEAR %.2F / EVICT %u",
             backgroundStats.lastFrameTextureDestroyMs,
             backgroundStats.lastClearMs,
             backgroundStats.lastFrameEvictions);
-        text(queueText,652,424,1,BLUE,1050);
+        text(queueText,652,424,1,diagnosticsAccent,1050);
 
-        softCard(152,442,452,156,Color{23,34,49,255},Color{255,255,255,18});
-        text("BACKGROUND TASKS",176,462,2,WHITE,580);
+        diagnosticsCard(152,442,452,156);
+        text((languageRussian?"ФОНОВЫЕ ЗАДАЧИ":"BACKGROUND TASKS"),176,462,2,diagnosticsPrimary,580);
         char workerText[112]{};
         std::snprintf(workerText,sizeof(workerText),
             "CATALOGUE %s  /  STORAGE %s",
@@ -7780,7 +7930,7 @@ void drawScreen() {
         std::snprintf(workerText,sizeof(workerText),
             "STORAGE %s  /  PDM %s",
             storageStatsThread?"RUNNING":"OFF",playStatsThread?"RUNNING":"IDLE");
-        text(workerText,176,518,1,WHITE,580);
+        text(workerText,176,518,1,diagnosticsPrimary,580);
 #ifdef DESKNX_SYSTEM_APPLET
         std::snprintf(workerText,sizeof(workerText),
             "LAYOUT SAVE %s  /  IPC %s",
@@ -7790,7 +7940,7 @@ void drawScreen() {
         std::snprintf(workerText,sizeof(workerText),
             "LAYOUT SAVE %s  /  NATIVE NRO",
             layoutSaveThread?"RUNNING":"IDLE");
-        text(workerText,176,542,1,MUTED,580);
+        text(workerText,176,542,1,diagnosticsSecondary,580);
 #endif
         std::snprintf(workerText,sizeof(workerText),"SYSTEM TELEMETRY %s",
             gSystemTelemetryReady&&gSystemTelemetry.running()?"RUNNING":"UNAVAILABLE");
@@ -7805,20 +7955,20 @@ void drawScreen() {
         const std::string powerText="BATTERY "+(battery>=0?
             std::to_string(battery)+"%":std::string("N/A"))+"  /  "+
             joyconText(joyconLeft,"L")+"  /  "+joyconText(joyconRight,"R");
-        text(powerText,176,590,1,MUTED,580);
+        text(powerText,176,590,1,diagnosticsSecondary,580);
 
-        softCard(628,442,452,156,Color{23,34,49,255},Color{255,255,255,18});
-        text("FRAME PERFORMANCE",652,462,2,WHITE,1050);
+        diagnosticsCard(628,442,452,156);
+        text((languageRussian?"ПРОИЗВОДИТЕЛЬНОСТЬ КАДРА":"FRAME PERFORMANCE"),652,462,2,diagnosticsPrimary,1050);
         char perfText[160]{};
         std::snprintf(perfText,sizeof(perfText),"FPS %.1f  /  FRAME %.2f MS AVG",
             runtimeFrameMetrics.fps,runtimeFrameMetrics.averageFrameMs);
         text(perfText,652,494,1,okColor,1050);
         std::snprintf(perfText,sizeof(perfText),"RENDER %.2f MS AVG  /  PEAK %.2F MS",
             runtimeFrameMetrics.averageRenderMs,runtimeFrameMetrics.maximumFrameMs);
-        text(perfText,652,518,1,MUTED,1050);
+        text(perfText,652,518,1,diagnosticsSecondary,1050);
         std::snprintf(perfText,sizeof(perfText),"INPUT %.2f MS  /  PRESENT WAIT %.2f MS",
             runtimeFrameMetrics.averageInputMs,runtimeFrameMetrics.averagePresentWaitMs);
-        text(perfText,652,542,1,BLUE,1050);
+        text(perfText,652,542,1,diagnosticsAccent,1050);
         std::snprintf(perfText,sizeof(perfText),"LAST SWITCH %.2F MS  /  PEAK %.2F MS  /  COUNT %llu",
             runtimeFrameMetrics.lastWorkspaceSwitchMs,
             runtimeFrameMetrics.maximumWorkspaceSwitchMs,
@@ -7827,19 +7977,19 @@ void drawScreen() {
         std::snprintf(perfText,sizeof(perfText),"FRAME P95 %.2F MS  /  SLOW %llu",
             runtimeFrameMetrics.p95FrameMs,
             static_cast<unsigned long long>(runtimeFrameMetrics.slowFrames));
-        text(perfText,652,590,1,MUTED,1050);
+        text(perfText,652,590,1,diagnosticsSecondary,1050);
         std::snprintf(perfText,sizeof(perfText),
             "TEXT HIT %u / MISS %u / FALLBACK %u / NEW %u / Q %u / PENDING %zu / DROP %u",
             fontStats.cacheHits,fontStats.cacheMisses,fontStats.fallbackHits,
             fontStats.texturesCreated,fontStats.queuedRequests,
             fontStats.pendingRasterJobs,fontStats.staleJobsDiscarded);
-        text(perfText,176,604,1,MUTED,1060);
+        text(perfText,176,604,1,diagnosticsSecondary,1060);
         std::snprintf(perfText,sizeof(perfText),
             "PREP %.2F / OPEN %.2F TOTAL / PEAK %.2F (%u) / RASTER %.2F",
             fontStats.textPreparationMs,fontStats.fontOpenMs,
             fontStats.maximumFontOpenMs,fontStats.fontOpenOperations,
             fontStats.rasterizationMs);
-        text(perfText,176,628,1,BLUE,1060);
+        text(perfText,176,628,1,diagnosticsAccent,1060);
         std::snprintf(perfText,sizeof(perfText),
             "UPLOAD %.2F / DESTROY %.2F / CLEAR %.2F / EVICT %u / OLD %u / FAIL R%u U%u C%u / HOLD %u",
             fontStats.textureUploadMs,fontStats.textureDestroyMs,
@@ -7847,7 +7997,7 @@ void drawScreen() {
             fontStats.obsoleteTexturesPruned,fontStats.rasterFailures,
             fontStats.uploadFailures,fontStats.copyFailures,
             fontStats.retryDeferred);
-        text(perfText,176,652,1,MUTED,1060);
+        text(perfText,176,652,1,diagnosticsSecondary,1060);
     }
     if(gSurfaceManager.contains(SurfaceId::MediaPicker)) {
         const auto title=languageRussian
@@ -8313,15 +8463,26 @@ void drawScreen() {
         refreshQuickSettingsSnapshot();
         const auto surface=QuickLayout::surface;
         const auto back=QuickLayout::backButton;
+        const auto& quickTokens=gUiComponents.themeTokens();
+        const Color quickPrimary{quickTokens.textPrimary.r,quickTokens.textPrimary.g,
+            quickTokens.textPrimary.b,quickTokens.textPrimary.a};
+        const Color quickSecondary{quickTokens.textSecondary.r,quickTokens.textSecondary.g,
+            quickTokens.textSecondary.b,quickTokens.textSecondary.a};
+        const Color quickAccent{quickTokens.accent.r,quickTokens.accent.g,
+            quickTokens.accent.b,quickTokens.accent.a};
+        const Color quickSuccess{quickTokens.success.r,quickTokens.success.g,
+            quickTokens.success.b,quickTokens.success.a};
+        const Color quickWarning{quickTokens.warning.r,quickTokens.warning.g,
+            quickTokens.warning.b,quickTokens.warning.a};
         modalCard(surface.x,surface.y,surface.width,surface.height,
             Color{16,26,40,255},Color{135,174,216,74});
         textRole(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",
-            332,102,desknx::ui::TextRole::Subheading,WHITE,860);
+            332,102,desknx::ui::TextRole::Subheading,quickPrimary,860);
         text(!quickSettingsSnapshotLoaded
                 ?(languageRussian?"ЧТЕНИЕ СИСТЕМНОГО СОСТОЯНИЯ...":"READING SYSTEM STATUS...")
                 :quickNetworkStatus,
             334,148,2,
-            quickInternetConnected?GREEN:(quickAirplaneMode?Color{255,190,96,255}:MUTED),934);
+            quickInternetConnected?quickSuccess:(quickAirplaneMode?quickWarning:quickSecondary),934);
         const auto quickBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         (void)gUiComponents.chromeSurface(
@@ -8391,11 +8552,11 @@ void drawScreen() {
         textRole(languageRussian
                 ?"A ПЕРЕКЛЮЧИТЬ   ←/→ ЯРКОСТЬ   ↑/↓ ВЫБОР"
                 :"A TOGGLE   LEFT/RIGHT BRIGHTNESS   UP/DOWN SELECT",
-             334,556,desknx::ui::TextRole::Caption,BLUE,930);
+             334,556,desknx::ui::TextRole::Caption,quickAccent,930);
         textRole(languageRussian
                 ?"Bluetooth остаётся включённым в док-режиме для связи с контроллерами."
                 :"Bluetooth stays enabled while docked to protect controller links.",
-             334,586,desknx::ui::TextRole::Caption,MUTED,952);
+             334,586,desknx::ui::TextRole::Caption,quickSecondary,952);
     }
 
 if(gSurfaceManager.contains(SurfaceId::ResetAppearanceConfirmation)) {
@@ -11083,7 +11244,7 @@ void touchInput(const SDL_Event&e) {
                 case desknx::ui::WorkspaceDockAction::None:return;
             }
         }
-        if(y>=TOP&&y<TOP+ROWS*(CH+GY)) {
+        if(y>=TOP&&y<desknx::ui::HomeWorkspaceGridLayout::Bottom()) {
             const int oldX=selectedX,oldY=selectedY;
             if(!touchSelect(x,y))return;
             Workspace& d=desks[static_cast<size_t>(deskIndex)];

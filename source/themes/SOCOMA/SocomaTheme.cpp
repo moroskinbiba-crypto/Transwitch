@@ -231,7 +231,9 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int variant, bool active,
             style.icon = {212, 229, 244, 255};
             break;
         case ThemeChromeRole::WorkspaceGrid:
-            style.fill = {16, 30, 47, 242};
+            // Keep the 6x3 grid as a quiet alignment guide; artwork remains
+            // the strongest visual element on the desktop.
+            style.fill = {46, 68, 92, 64};
             style.edge = {126, 169, 201, 72};
             style.primaryText = {232, 240, 247, 255};
             style.secondaryText = {168, 192, 214, 255};
@@ -250,6 +252,25 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int variant, bool active,
             style.edge = {117, 164, 196, 74};
             style.radius = 16;
             style.drawSurface = true;
+            break;
+        case ThemeChromeRole::WidgetMetricSurface:
+            style.fill = active ? ColorToken{14, 33, 52, 244}
+                                : ColorToken{10, 21, 34, 224};
+            style.edge = active ? ColorToken{112, 174, 211, 132}
+                                : ColorToken{104, 154, 187, 68};
+            style.radius = 10;
+            style.material = SurfaceMaterial::Inset;
+            style.drawSurface = true;
+            style.sunken = active;
+            style.primaryText = {235, 242, 250, 255};
+            style.secondaryText = {171, 195, 216, 255};
+            style.icon = {202, 224, 242, 255};
+            if(active) {
+                style.accentLine = true;
+                style.accentLineInset = 10;
+                style.accentLineHeight = 1;
+                style.accentLinePlacement = ThemeAccentLinePlacement::Bottom;
+            }
             break;
         case ThemeChromeRole::LibrarySurface:
             style.fill = {9, 19, 33, 248};

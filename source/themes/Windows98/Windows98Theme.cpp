@@ -193,6 +193,16 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int, bool active,
             style.fill = Silver;
             style.edge = MidGrey;
             break;
+        case ThemeChromeRole::WidgetMetricSurface:
+            style.drawSurface = true;
+            style.bevel = true;
+            style.sunken = true;
+            style.fill = White;
+            style.edge = MidGrey;
+            style.primaryText = {0,0,0,255};
+            style.secondaryText = DarkGrey;
+            style.icon = Navy;
+            break;
         case ThemeChromeRole::LibrarySurface:
             style.drawSurface = true;
             style.bevel = true;
