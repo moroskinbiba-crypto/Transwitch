@@ -5992,9 +5992,14 @@ void drawScreen() {
     const SDL_Rect titlebarBounds{workspaceBounds.x+2,workspaceBounds.y+2,
         workspaceBounds.w-4,27};
     if(titlebarChrome.drawSurface) {
-        rect(titlebarBounds.x,titlebarBounds.y,titlebarBounds.w,titlebarBounds.h,
-            Color{titlebarChrome.fill.r,titlebarChrome.fill.g,
-                  titlebarChrome.fill.b,titlebarChrome.fill.a});
+        // Use the same theme-owned material painter as the rest of the chrome:
+        // SOCOMA gets its inset glass title strip, while Windows 98 keeps the
+        // exact opaque navy title bar. The titlebar hit geometry is unchanged.
+        if(!gUiComponents.chromeSurface(titlebarBounds,titlebarChrome,surfaceOpacity)) {
+            rect(titlebarBounds.x,titlebarBounds.y,titlebarBounds.w,titlebarBounds.h,
+                Color{titlebarChrome.fill.r,titlebarChrome.fill.g,
+                      titlebarChrome.fill.b,titlebarChrome.fill.a});
+        }
         text("DeskNX - "+desks[static_cast<size_t>(deskIndex)].name,
             titlebarBounds.x+18,titlebarBounds.y+9,2,
             Color{titlebarChrome.primaryText.r,titlebarChrome.primaryText.g,
