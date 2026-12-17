@@ -496,6 +496,7 @@ Host test `generation_safe_replace_test.cpp` проверяет:
 - Home: увеличены клетки с 154×112 до 180×128; единый `HomeWorkspaceGridLayout` теперь владеет tile paint, touch и drag mapping; desktop touch band заканчивается до footer; SOCOMA grid guides стали фоновыми.
 - Library: модалка расширена до 1150×570; 3×3 artwork cards увеличены до 230×132 и разведены по единому `LibraryCardGridLayout`; справа выделена detail panel 375×432. Рендер и touch используют одни geometry contracts; увеличены primary/secondary action hit targets.
 - Regression assertions добавлены в `visual_geometry_test`, `theme_modules_test`, `library_widget_touch_geometry_test` и `primary_hit_targets_test`. Detail preview перемещён выше заголовка; Favorite/Rename/Cover targets проверяются как непересекающиеся; Add row не пересекается с actions row.
+- Home follow-up: NRO cards now show a theme-owned HOMEBREW chip; installed game cards in the existing Favorites store show a star; suspended/resume games place the star on the opposite corner. Badge geometry is pure/shared and tested; no extra input target or storage read was added.
 - На implementation checkpoint `f354320...` шесть exact-head Actions выполнялись/стояли в очереди; точный результат финального journal head будет проверен отдельно.
 - **Не готово:** Home widget hierarchy/focus и все размеры виджетов; Library visual review/screenshot; Settings, Tools/Quick Settings, pickers/modals; screenshot matrix 1280×720 для Windows 98/SOCOMA × RU/EN. Физический Switch acceptance не выполнялся.
 - Точный экранный маршрут и ограничения описаны в `docs/SWIDESKNX_FRONTEND_PORT.md`.
@@ -735,6 +736,16 @@ PR #86 содержит Wave A slices Network Status (P0), Controller Status (P1
 ---
 
 # 6. ИСТОРИЯ ОБНОВЛЕНИЙ
+
+### 2026-12-17 — Frontend port phase 3: Home tile identity markers
+
+- **Branch / PR:** `frontend/swidesknx-visual-port-20261217`, PR #110 (open, Draft), base `main` `588dff060dfc3c98751690c3a488adba4b086ddc`.
+- **Source implementation checkpoint:** `ffdb2419615cf63f1b7ee72392efad5be98c9617`; `docs/SWIDESKNX_FRONTEND_PORT.md` subsequently records the current screen mapping.
+- **Changed:** `include/desknx/VisualContracts.hpp` adds `HomeTileBadgeLayout`; `source/main.cpp` draws a theme-owned HOMEBREW badge on NRO tiles and a star on favorited installed games; `tests/visual_geometry_test.cpp` checks the smallest viewport, badge containment, badge separation and leading-corner fallback.
+- **Behavior:** favorited installed games read the already loaded favorites vector; NRO is explicitly labeled; suspended HOME applet games put the star on the left so it never covers the existing RESUME badge. Markers are visual-only and are not hit targets.
+- **Compatibility:** no new persistent data, no backend changes, no catalogue rescan, and no render-loop file/network/Horizon calls. Theme identities and tile IDs unchanged.
+- **Checks:** new source/documentation tip requires a fresh exact-head set of DeskNX/host, standalone NRO, and experimental HOME workflows. Do not copy previous SHA results forward. Physical Switch acceptance remains open.
+- **Next:** verify the new exact-head workflows, then continue Home widget focus/availability states while preserving each widget's typed availability and all six supported sizes.
 
 ### 2026-12-17 — Frontend port follow-up: Library detail geometry review
 
