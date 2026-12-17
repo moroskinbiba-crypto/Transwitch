@@ -77,6 +77,7 @@ int main() {
 
     Pixel headerCenters[2]{};
     Pixel titlebarCenters[2]{};
+    Pixel libraryHeaderCenters[2]{};
     Pixel selectedCenters[2]{};
     Pixel dangerCenters[2]{};
 
@@ -134,6 +135,7 @@ int main() {
 
         headerCenters[index] = pixelAt(canvas, 620, 50);
         titlebarCenters[index] = pixelAt(canvas, 640, 116);
+        libraryHeaderCenters[index] = pixelAt(canvas, 700, 187);
         selectedCenters[index] = pixelAt(canvas, 819, 441);
         dangerCenters[index] = pixelAt(canvas, 1094, 441);
 
@@ -149,6 +151,11 @@ int main() {
             assert(titlebarCenters[index].r == 0 &&
                    titlebarCenters[index].g == 0 &&
                    titlebarCenters[index].b == 128);
+            // Flat semantic headers must retain their own role color instead
+            // of falling back to the global silver panel surface.
+            assert(libraryHeaderCenters[index].r == 0 &&
+                   libraryHeaderCenters[index].g == 0 &&
+                   libraryHeaderCenters[index].b == 128);
             assert(dangerCenters[index].r == 128 &&
                    dangerCenters[index].g == 0);
             const Pixel top = pixelAt(canvas, 30, 20);
