@@ -102,6 +102,17 @@ The reference uses nested cover/surface hierarchy instead of placing all informa
 
 Regression tests cover both ThemeModule style grammars, text contrast, and software-rendered pixels for the metric surface. Widget sizes, provider snapshots, stale/unavailable states, and input handlers are unchanged.
 
+## Phase 6 — Settings, Quick Settings and Diagnostics theme pass
+
+The main navigation and input contracts already existed in Transwitch, so this pass keeps their geometry and command paths but removes the remaining fixed text/status palette:
+
+- Settings title, category heading, section status, item count, carousel focus and footer hints now use the active theme's text-primary, text-secondary and accent tokens. The existing four-category navigation and setting handlers are unchanged.
+- Quick Settings header/status/help use semantic theme tokens. Existing row chrome, row focus, state values and brightness slider remain backed by the same live Quick Settings snapshot and real command handlers.
+- Runtime Diagnostics uses the shared WidgetMetricSurface for its six information cards. Headings, secondary metrics, accent labels and success/warning/error states resolve through theme tokens; section headings and navigation actions are localized for RU/EN.
+- Windows 98 therefore keeps black/dark text and classic sunken metric wells instead of white text on a dark hard-coded surface. SOCOMA keeps its inset-glass cells and restrained active accent. No new feature or capability is implied by these visual changes.
+
+No settings persistence, workspace data, network state, Horizon calls, diagnostics sampling, input routing or surface-stack behavior was changed. The pass is presentation-only.
+
 ## Remaining screen migration
 
 This is still not the complete frontend port. The remaining work is sequenced to avoid a broad rewrite of the 11k-line UI translation unit:
