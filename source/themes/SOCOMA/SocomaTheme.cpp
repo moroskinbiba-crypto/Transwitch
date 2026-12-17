@@ -253,6 +253,25 @@ ThemeChromeStyle chrome(ThemeChromeRole role, int variant, bool active,
             style.radius = 16;
             style.drawSurface = true;
             break;
+        case ThemeChromeRole::WidgetMetricSurface:
+            style.fill = active ? ColorToken{14, 33, 52, 244}
+                                : ColorToken{10, 21, 34, 224};
+            style.edge = active ? ColorToken{112, 174, 211, 132}
+                                : ColorToken{104, 154, 187, 68};
+            style.radius = 10;
+            style.material = SurfaceMaterial::Inset;
+            style.drawSurface = true;
+            style.sunken = active;
+            style.primaryText = {235, 242, 250, 255};
+            style.secondaryText = {171, 195, 216, 255};
+            style.icon = {202, 224, 242, 255};
+            if(active) {
+                style.accentLine = true;
+                style.accentLineInset = 10;
+                style.accentLineHeight = 1;
+                style.accentLinePlacement = ThemeAccentLinePlacement::Bottom;
+            }
+            break;
         case ThemeChromeRole::LibrarySurface:
             style.fill = {9, 19, 33, 248};
             style.edge = {111, 160, 196, 110};
