@@ -741,6 +741,22 @@ struct ModalListLayout {
     }
 };
 
+// Cover thumbnails in Recent/Favorites use the same row contract as selection.
+// A 36 px artwork square leaves a 14 px gutter before the text column.
+struct ModalListArtworkLayout {
+    static constexpr ChromeRect thumbnail(int visibleRow) noexcept {
+        const auto bounds=ModalListLayout::row(visibleRow);
+        if(bounds.width==0)return {};
+        return {bounds.x+8,bounds.y+4,36,36};
+    }
+    static constexpr ChromeRect title(int visibleRow,int rightEdge=0) noexcept {
+        const auto bounds=ModalListLayout::row(visibleRow);
+        if(bounds.width==0)return {};
+        const int right=rightEdge>0?rightEdge:bounds.x+bounds.width-8;
+        return {bounds.x+58,bounds.y+4,std::max(0,right-(bounds.x+58)),36};
+    }
+};
+
 enum class WorkspaceDockAction { None,SelectWorkspace,AddWorkspace,OpenWorkspaceMenu,OpenWorkspacePicker,ToggleEditMode };
 
 struct ConfirmationDialogLayout {
