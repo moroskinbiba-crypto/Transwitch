@@ -73,6 +73,66 @@ public:
         return ok;
     }
 
+    // Render a full-bleed vertical fallback cover without allocating a
+    // per-tile texture. SDL_RenderGeometry uses four vertex colours in one draw
+    // call; this avoids thrashing VisualEngine's single cached gradient texture
+    // when a desktop contains several different fallback cards.
+    bool artworkGradient(const SDL_Rect& viewport,
+                         SDL_Color top, SDL_Color bottom) {
+        if(!valid(viewport)||!renderer_)return false;
+        SDL_BlendMode savedBlend=SDL_BLENDMODE_BLEND;
+        if(SDL_GetRenderDrawBlendMode(renderer_,&savedBlend)!=0)return false;
+        if(SDL_SetRenderDrawBlendMode(renderer_,SDL_BLENDMODE_NONE)!=0)return false;
+        SDL_Vertex vertices[4]{};
+        vertices[0].position={static_cast<float>(viewport.x),
+                              static_cast<float>(viewport.y)};
+        vertices[1].position={static_cast<float>(viewport.x+viewport.w),
+                              static_cast<float>(viewport.y)};
+        vertices[2].position={static_cast<float>(viewport.x+viewport.w),
+                              static_cast<float>(viewport.y+viewport.h)};
+        vertices[3].position={static_cast<float>(viewport.x),
+                              static_cast<float>(viewport.y+viewport.h)};
+        vertices[0].color=top;vertices[1].color=top;
+        vertices[2].color=bottom;vertices[3].color=bottom;
+        const int indices[6]={0,1,2,0,2,3};
+        const bool drawn=SDL_RenderGeometry(renderer_,nullptr,vertices,4,indices,6)==0;
+        const bool restored=SDL_SetRenderDrawBlendMode(renderer_,savedBlend)==0;
+        return drawn&&restored;
+    }
+
+    // One softly translucent diagonal ribbon, relative to the artwork viewport.
+    // The segment endpoints are provided by the pure HomeArtworkFallbackLayout
+    // contract; only the SDL quad construction lives in this renderer.
+    bool artworkRibbon(const SDL_Rect& viewport,int x1,int y1,int x2,int y2,
+                       int thickness,SDL_Color color) {
+        if(!valid(viewport)||!renderer_||thickness<=0||x2<=x1)return false;
+        if(x1<0||x2>viewport.w||y1<0||y1>=viewport.h||
+           y2<0||y2>=viewport.h)return false;
+        const float dx=static_cast<float>(x2-x1);
+        const float dy=static_cast<float>(y2-y1);
+        const float length=std::sqrt(dx*dx+dy*dy);
+        if(length<=0.01f)return false;
+        const float half=static_cast<float>(thickness)*0.5f;
+        const float nx=(-dy/length)*half,ny=(dx/length)*half;
+        const float ax=static_cast<float>(viewport.x+x1);
+        const float ay=static_cast<float>(viewport.y+y1);
+        const float bx=static_cast<float>(viewport.x+x2);
+        const float by=static_cast<float>(viewport.y+y2);
+        SDL_Vertex vertices[4]{};
+        vertices[0].position={ax+nx,ay+ny};
+        vertices[1].position={bx+nx,by+ny};
+        vertices[2].position={bx-nx,by-ny};
+        vertices[3].position={ax-nx,ay-ny};
+        for(auto& vertex:vertices)vertex.color=color;
+        const int indices[6]={0,1,2,0,2,3};
+        SDL_BlendMode savedBlend=SDL_BLENDMODE_BLEND;
+        if(SDL_GetRenderDrawBlendMode(renderer_,&savedBlend)!=0)return false;
+        if(SDL_SetRenderDrawBlendMode(renderer_,SDL_BLENDMODE_BLEND)!=0)return false;
+        const bool drawn=SDL_RenderGeometry(renderer_,nullptr,vertices,4,indices,6)==0;
+        const bool restored=SDL_SetRenderDrawBlendMode(renderer_,savedBlend)==0;
+        return drawn&&restored;
+    }
+
     // Draw an already-decoded texture into the tile viewport. Cover/contain/
     // stretch retain the same pure fit policy as the launcher previously used.
     // The previous clip rectangle is restored exactly, including disabled state.
