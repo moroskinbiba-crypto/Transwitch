@@ -40,11 +40,11 @@ int main() {
     assert(LibraryDetailLayout::coverButton.inside(LibraryDetailLayout::coverTarget));
     assert(LibraryDetailLayout::actionAt(1000,550,false,true,true)==
         LibraryDetailAction::AddToWorkspace);
-    assert(LibraryDetailLayout::actionAt(920,590,false,true,true)==
+    assert(LibraryDetailLayout::actionAt(860,590,false,true,true)==
         LibraryDetailAction::ToggleFavorite);
     assert(LibraryDetailLayout::actionAt(1000,590,false,true,true)==
         LibraryDetailAction::ToggleEditMode);
-    assert(LibraryDetailLayout::actionAt(960,590,true,true,true)==
+    assert(LibraryDetailLayout::actionAt(940,590,true,true,true)==
         LibraryDetailAction::RenameGame);
     assert(LibraryDetailLayout::actionAt(1080,590,true,true,true)==
         LibraryDetailAction::ChangeCover);
