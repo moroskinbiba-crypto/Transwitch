@@ -213,7 +213,7 @@ struct HomeArtworkFallbackLayout {
         const int yStart=inner.y+span*fractions[index]/100-dy/2;
         const int maxY=inner.y+span;
         const int t0=yStart<inner.y
-            ?std::min(1000,(inner.y-yStart)*1000/dy):0;
+            ?std::min(1000,((inner.y-yStart)*1000+dy-1)/dy):0;
         const int t1=yStart+dy>maxY
             ?std::max(0,std::min(1000,(maxY-yStart)*1000/dy)):1000;
         if(t1<=t0)return {};
