@@ -57,6 +57,26 @@ int main() {
         assert(homebrew.x+homebrew.width<=favorite.x);
         assert(Badges::favoriteBadgeLeading().inside(viewport));
         assert(Badges::favoriteBadge(120).width==0);
+        using Ribbons=desknx::ui::HomeArtworkFallbackLayout;
+        assert(Ribbons::RibbonCount==4);
+        const auto ribbonViewport=desknx::ui::ChromeRect{
+            0,0,Grid::CellWidth-2,Grid::CellHeight-2};
+        const auto inner=Ribbons::innerBounds(
+            ribbonViewport.width,ribbonViewport.height,12);
+        assert(inner.x>=10&&inner.y>=10);
+        assert(inner.x+inner.width<=ribbonViewport.width);
+        assert(inner.y+inner.height<=ribbonViewport.height);
+        for(int i=0;i<Ribbons::RibbonCount;++i) {
+            const auto ribbon=Ribbons::ribbon(
+                ribbonViewport.width,ribbonViewport.height,12,i);
+            assert(ribbon.valid());
+            assert(ribbon.x1>=inner.x&&ribbon.x2<=inner.x+inner.width);
+            assert(ribbon.y1>=inner.y&&ribbon.y1<=inner.y+inner.height);
+            assert(ribbon.y2>=inner.y&&ribbon.y2<=inner.y+inner.height);
+            assert(ribbon.thickness>0&&ribbon.alpha>0&&ribbon.alpha<=255);
+        }
+        assert(!Ribbons::ribbon(32,32,12,0).valid());
+        assert(!Ribbons::ribbon(178,126,12,99).valid());
     }
 
     // Home context controls remain clear of the dock and provide full-size
