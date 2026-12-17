@@ -225,6 +225,22 @@ public:
         const SDL_Color fill{style.fill.r,style.fill.g,style.fill.b,style.fill.a};
         const SDL_Color edge{style.edge.r,style.edge.g,style.edge.b,style.edge.a};
         if(style.bevel)return classicSurface(bounds,fill,style.sunken);
+
+        // Classic themes use flat semantic chrome for title bars and section
+        // headers. Do not route these through materialSurface(): its classic
+        // compatibility path substitutes the global panel face, erasing
+        // module-provided role colors such as the Windows title navy.
+        if (design_.classicChrome) {
+            fill.a = scaleAlpha(fill.a, clampToken(opacity, 0, 255));
+            edge.a = scaleAlpha(edge.a, clampToken(opacity, 0, 255));
+            bool ok = fillRect(bounds.x, bounds.y, bounds.w, bounds.h, fill);
+            if (edge.a > 0) {
+                ok = outlineRounded(bounds.x, bounds.y, bounds.w, bounds.h,
+                                    0, edge) && ok;
+            }
+            return ok;
+        }
+
         return materialSurface(bounds,fill,edge,style.material,
                                style.radius,true,opacity);
     }
