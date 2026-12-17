@@ -86,12 +86,7 @@
 namespace {
 using namespace desknx::model;
 constexpr int SW = 1280, SH = 720, COLS = Columns, ROWS = Rows;
-constexpr int CW = desknx::ui::HomeWorkspaceGridLayout::CellWidth;
-constexpr int CH = desknx::ui::HomeWorkspaceGridLayout::CellHeight;
-constexpr int GX = desknx::ui::HomeWorkspaceGridLayout::GapX;
-constexpr int GY = desknx::ui::HomeWorkspaceGridLayout::GapY;
-constexpr int LEFT = desknx::ui::HomeWorkspaceGridLayout::Left;
-constexpr int TOP = desknx::ui::HomeWorkspaceGridLayout::Top;
+constexpr int CW = 154, CH = 112, GX = 14, GY = 14, LEFT = 141, TOP = 150;
 constexpr int VisibleDeskTabs=desknx::ui::WorkspaceDockLayout::VisibleTabCount;
 constexpr int MAX_ITEMS = MaxItems, MAX_DESKS = MaxDesks;
 // NsApplicationView flag bits follow SLaunch's documented mapping.
@@ -4301,8 +4296,7 @@ std::string initials(const std::string& name) {
     return out.empty()?"APP":out;
 }
 SDL_Rect tileRect(const Tile&t) {
-    const auto bounds=desknx::ui::HomeWorkspaceGridLayout::tile(t.x,t.y,t.w,t.h);
-    return SDL_Rect{bounds.x,bounds.y,bounds.width,bounds.height};
+    return SDL_Rect{LEFT+t.x*(CW+GX),TOP+t.y*(CH+GY),t.w*CW+(t.w-1)*GX,t.h*CH+(t.h-1)*GY};
 }
 
 void drawSystemIcon(desknx::ui::IconId icon,int x,int y,int size,Color c) {
@@ -6307,7 +6301,7 @@ void drawScreen() {
     }
     if(gSurfaceManager.contains(SurfaceId::Library)) {
 
-        const int mx=110,my=70,mw=1060,mh=570;
+        const int mx=65,my=70,mw=1150,mh=570;
         const auto librarySurfaceChrome=themeChrome(
             desknx::ui::ThemeChromeRole::LibrarySurface);
         modalCard(mx,my,mw,mh,
@@ -6433,7 +6427,7 @@ void drawScreen() {
         }
         const auto libraryListChrome=themeChrome(
             desknx::ui::ThemeChromeRole::LibraryListSurface);
-        const SDL_Rect libraryListBounds{mx+20,my+122,744,398};
+        const SDL_Rect libraryListBounds{mx+20,my+122,730,420};
         if(libraryListChrome.bevel) {
             classicPanel(libraryListBounds.x,libraryListBounds.y,
                 libraryListBounds.w,libraryListBounds.h,false,
@@ -6583,7 +6577,7 @@ void drawScreen() {
         }
         const auto libraryDetailChrome=themeChrome(
             desknx::ui::ThemeChromeRole::LibraryDetailSurface);
-        const SDL_Rect libraryDetailBounds{mx+780,my+110,252,438};
+        const SDL_Rect libraryDetailBounds{mx+760,my+110,375,432};
         if(!gUiComponents.chromeSurface(
             libraryDetailBounds,libraryDetailChrome,surfaceOpacity))
             sidePanelCard(libraryDetailBounds.x,libraryDetailBounds.y,
@@ -6596,7 +6590,7 @@ void drawScreen() {
             const Candidate& selected=available[static_cast<size_t>(
                 std::max(0,std::min(listIndex,static_cast<int>(available.size())-1)))];
             Tile preview{selected.kind,selected.title,selected.data,0,0,1,1,selected.color};
-            drawTileIcon(preview,mx+866,my+128,78,true);
+            drawTileIcon(preview,mx+902,my+128,90,true);
             textRole(selected.title,mx+798,my+216,
                 desknx::ui::TextRole::Body,WHITE,mx+mw-30);
             std::string detailType=typeName(selected.kind);
@@ -11089,7 +11083,7 @@ void touchInput(const SDL_Event&e) {
                 case desknx::ui::WorkspaceDockAction::None:return;
             }
         }
-        if(y>=TOP&&y<desknx::ui::HomeWorkspaceGridLayout::Bottom()) {
+        if(y>=TOP&&y<TOP+ROWS*(CH+GY)) {
             const int oldX=selectedX,oldY=selectedY;
             if(!touchSelect(x,y))return;
             Workspace& d=desks[static_cast<size_t>(deskIndex)];
