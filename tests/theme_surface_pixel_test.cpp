@@ -80,6 +80,7 @@ int main() {
     Pixel libraryHeaderCenters[2]{};
     Pixel selectedCenters[2]{};
     Pixel dangerCenters[2]{};
+    Pixel widgetMetricCenters[2]{};
 
     for (int index = 0; index < 2; ++index) {
         const auto& theme = ThemeRegistry::at(static_cast<std::size_t>(index));
@@ -109,6 +110,8 @@ int main() {
                  SDL_Rect{56, 160, 180, 92}, false, Accent);
         drawRole(ui, theme, ThemeChromeRole::WidgetSurface,
                  SDL_Rect{254, 160, 260, 140}, true, Accent);
+        drawRole(ui, theme, ThemeChromeRole::WidgetMetricSurface,
+                 SDL_Rect{254, 312, 260, 72}, true, Accent);
 
         drawRole(ui, theme, ThemeChromeRole::LibraryHeader,
                  SDL_Rect{536, 160, 330, 54}, false, Accent);
@@ -138,6 +141,7 @@ int main() {
         libraryHeaderCenters[index] = pixelAt(canvas, 700, 187);
         selectedCenters[index] = pixelAt(canvas, 819, 441);
         dangerCenters[index] = pixelAt(canvas, 1094, 441);
+        widgetMetricCenters[index] = pixelAt(canvas, 384, 348);
 
         char output[160]{};
         std::snprintf(output, sizeof(output),
@@ -158,6 +162,9 @@ int main() {
                    libraryHeaderCenters[index].b == 128);
             assert(dangerCenters[index].r == 128 &&
                    dangerCenters[index].g == 0);
+            // Classic widget metrics are white sunken wells inside the
+            // surrounding silver widget surface.
+            assert(sameRgb(widgetMetricCenters[index],ColorToken{255,255,255,255}));
             const Pixel top = pixelAt(canvas, 30, 20);
             const Pixel bottom = pixelAt(canvas, 30, 79);
             assert(top.r == 255 && top.g == 255 && top.b == 255);
@@ -172,6 +179,10 @@ int main() {
             assert(!sameRgb(titlebarCenters[index], ColorToken{0,0,128,255}));
             assert(!sameRgb(dangerCenters[index], design.colors.canvas));
             assert(!sameRgb(selectedCenters[index], design.colors.canvas));
+            // SOCOMA metric cells use a separate inset-glass material,
+            // not the outer widget panel or the desktop canvas.
+            assert(!sameRgb(widgetMetricCenters[index], design.colors.canvas));
+            assert(!sameRgb(widgetMetricCenters[index], design.colors.surface));
         }
     }
 
