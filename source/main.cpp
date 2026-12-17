@@ -7525,12 +7525,19 @@ void drawScreen() {
         appSettingsIndex=SettingsLayout::settingIndex(category,selectedLocal);
         appSettingsOffset=SettingsLayout::offsetForSelection(
             selectedLocal,appSettingsOffset,category);
+        const auto& settingsTokens=gUiComponents.themeTokens();
+        const Color settingsPrimary{settingsTokens.textPrimary.r,settingsTokens.textPrimary.g,
+            settingsTokens.textPrimary.b,settingsTokens.textPrimary.a};
+        const Color settingsSecondary{settingsTokens.textSecondary.r,settingsTokens.textSecondary.g,
+            settingsTokens.textSecondary.b,settingsTokens.textSecondary.a};
+        const Color settingsAccent{settingsTokens.accent.r,settingsTokens.accent.g,
+            settingsTokens.accent.b,settingsTokens.accent.a};
 
         modalCard(200,38,880,644,Color{17,24,36,255},Color{255,255,255,42});
         textRole(languageRussian?"НАСТРОЙКИ DESKNX":"DESKNX SETTINGS",
-            244,68,desknx::ui::TextRole::Heading,WHITE,900);
+            244,68,desknx::ui::TextRole::Heading,settingsPrimary,900);
         textRole(languageRussian?"КАТЕГОРИИ НАСТРОЕК":"SETTINGS CATEGORIES",
-            246,108,desknx::ui::TextRole::Body,MUTED,890);
+            246,108,desknx::ui::TextRole::Body,settingsSecondary,890);
         const auto back=SettingsLayout::backButton;
         const auto backChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
@@ -7592,9 +7599,9 @@ void drawScreen() {
             "LANGUAGE, DIAGNOSTICS AND APPEARANCE RESET"
         };
         textRole(languageRussian?categoryNamesRu[category]:categoryNamesEn[category],
-            424,122,desknx::ui::TextRole::Subheading,WHITE,1028);
+            424,122,desknx::ui::TextRole::Subheading,settingsPrimary,1028);
         textRole(languageRussian?categoryDescriptionsRu[category]:categoryDescriptionsEn[category],
-            426,147,desknx::ui::TextRole::Body,MUTED,1028);
+            426,147,desknx::ui::TextRole::Body,settingsSecondary,1028);
 
         const char* actionsEn[]={
             "GLOBAL WALLPAPER","CUSTOM FONT","ICON PACK","THEME","ACCENT COLOUR",
@@ -7719,7 +7726,7 @@ void drawScreen() {
                 uiButton(next.x,next.y,next.width,next.height,8,
                     desknx::ui::ButtonVariant::Chip,Color{34,46,64,255},
                     Color{255,255,255,18},false,selected,BLUE);
-                const Color arrowColor=selected?BLUE:MUTED;
+                const Color arrowColor=selected?settingsAccent:settingsSecondary;
                 text("<",previous.x+14,previous.y+12,2,arrowColor,
                      previous.x+previous.width-3);
                 text(">",next.x+14,next.y+12,2,arrowColor,
@@ -7747,15 +7754,15 @@ void drawScreen() {
         } else {
             statusLine=languageRussian?"ЯЗЫК И ОБСЛУЖИВАНИЕ":"LANGUAGE AND MAINTENANCE";
         }
-        text(statusLine,426,574,1,MUTED,780);
+        text(statusLine,426,574,1,settingsSecondary,780);
         text((languageRussian?"ПУНКТЫ ":"ITEMS ")+std::to_string(selectedLocal+1)+"–"+
              std::to_string(std::min(categoryCount,appSettingsOffset+SettingsLayout::VisibleRows))+
              " / "+std::to_string(categoryCount),
-             820,574,1,MUTED,1032);
+             820,574,1,settingsSecondary,1032);
         text(languageRussian
                 ?"L/R КАТЕГОРИЯ   ↑/↓ ВЫБОР   ←/→ ЗНАЧЕНИЕ   A ОТКРЫТЬ   B НАЗАД"
                 :"L/R CATEGORY   UP/DOWN SELECT   LEFT/RIGHT CHANGE   A OPEN   B BACK",
-            426,620,1,BLUE,1036);
+            426,620,1,settingsAccent,1036);
     }
     if(gSurfaceManager.contains(SurfaceId::Diagnostics)) {
         refreshDiagnosticsSnapshot();
@@ -7771,9 +7778,34 @@ void drawScreen() {
                            &games,&nros,&catalogueStale);
 
         const auto& layout=desknx::ui::DiagnosticsLayout{};
+        const auto& diagnosticsTokens=gUiComponents.themeTokens();
+        const Color diagnosticsPrimary{diagnosticsTokens.textPrimary.r,diagnosticsTokens.textPrimary.g,
+            diagnosticsTokens.textPrimary.b,diagnosticsTokens.textPrimary.a};
+        const Color diagnosticsSecondary{diagnosticsTokens.textSecondary.r,
+            diagnosticsTokens.textSecondary.g,diagnosticsTokens.textSecondary.b,
+            diagnosticsTokens.textSecondary.a};
+        const Color diagnosticsAccent{diagnosticsTokens.accent.r,diagnosticsTokens.accent.g,
+            diagnosticsTokens.accent.b,diagnosticsTokens.accent.a};
+        const Color okColor{diagnosticsTokens.success.r,diagnosticsTokens.success.g,
+            diagnosticsTokens.success.b,diagnosticsTokens.success.a};
+        const Color warnColor{diagnosticsTokens.warning.r,diagnosticsTokens.warning.g,
+            diagnosticsTokens.warning.b,diagnosticsTokens.warning.a};
+        const Color badColor{diagnosticsTokens.danger.r,diagnosticsTokens.danger.g,
+            diagnosticsTokens.danger.b,diagnosticsTokens.danger.a};
+        const auto diagnosticsMetricChrome=themeChrome(
+            desknx::ui::ThemeChromeRole::WidgetMetricSurface);
+        auto diagnosticsCard=[&](int x,int y,int width,int height) {
+            const SDL_Rect bounds{x,y,width,height};
+            if(!gUiComponents.chromeSurface(bounds,diagnosticsMetricChrome,surfaceOpacity))
+                softCard(x,y,width,height,
+                    Color{diagnosticsMetricChrome.fill.r,diagnosticsMetricChrome.fill.g,
+                          diagnosticsMetricChrome.fill.b,diagnosticsMetricChrome.fill.a},
+                    Color{diagnosticsMetricChrome.edge.r,diagnosticsMetricChrome.edge.g,
+                          diagnosticsMetricChrome.edge.b,diagnosticsMetricChrome.edge.a});
+        };
         modalCard(layout.surface.x,layout.surface.y,layout.surface.width,layout.surface.height,
             Color{17,24,36,255},Color{255,255,255,35});
-        textRole("RUNTIME DIAGNOSTICS",158,72,desknx::ui::TextRole::Heading,WHITE,820);
+        textRole((languageRussian?"ДИАГНОСТИКА СИСТЕМЫ":"RUNTIME DIAGNOSTICS"),158,72,desknx::ui::TextRole::Heading,diagnosticsPrimary,820);
         const auto diagnosticsBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         const auto diagnosticsRefreshChrome=themeChrome(
@@ -7786,26 +7818,23 @@ void drawScreen() {
             diagnosticsBackBounds,diagnosticsBackChrome,surfaceOpacity);
         (void)gUiComponents.chromeSurface(
             diagnosticsRefreshBounds,diagnosticsRefreshChrome,surfaceOpacity);
-        textRole("B BACK",layout.backButton.x+10,layout.backButton.y+12,
+        textRole((languageRussian?"B НАЗАД":"B BACK"),layout.backButton.x+10,layout.backButton.y+12,
             desknx::ui::TextRole::Body,
             Color{diagnosticsBackChrome.primaryText.r,
                   diagnosticsBackChrome.primaryText.g,
                   diagnosticsBackChrome.primaryText.b,
                   diagnosticsBackChrome.primaryText.a},
             layout.backButton.x+layout.backButton.width-6);
-        textRole("X / A REFRESH",layout.refreshButton.x+18,layout.refreshButton.y+12,
+        textRole((languageRussian?"X / A ОБНОВИТЬ":"X / A REFRESH"),layout.refreshButton.x+18,layout.refreshButton.y+12,
             desknx::ui::TextRole::Body,
             Color{diagnosticsRefreshChrome.primaryText.r,
                   diagnosticsRefreshChrome.primaryText.g,
                   diagnosticsRefreshChrome.primaryText.b,
                   diagnosticsRefreshChrome.primaryText.a},
             layout.refreshButton.x+layout.refreshButton.width-6);
-        const Color okColor=Color{52,211,153,255};
-        const Color warnColor=Color{255,177,74,255};
-        const Color badColor=Color{255,99,112,255};
         // Storage and catalogue/cache health.
-        softCard(152,126,452,132,Color{23,34,49,255},Color{255,255,255,18});
-        text("SD CARD",176,146,2,WHITE,580);
+        diagnosticsCard(152,126,452,132);
+        text((languageRussian?"SD-КАРТА":"SD CARD"),176,146,2,WHITE,580);
         text(sdMounted?(storageStatsAvailable
                 ?(storageStatsFresh?"MOUNTED / READABLE":"MOUNTED / STATS STALE")
                 :"MOUNTED / SPACE UNKNOWN"):"NOT MOUNTED",
@@ -7815,16 +7844,16 @@ void drawScreen() {
             std::snprintf(storageText,sizeof(storageText),"FREE %.1f GB  /  TOTAL %.1f GB",
                 static_cast<double>(sdFreeBytes)/(1024.0*1024.0*1024.0),
                 static_cast<double>(sdTotalBytes)/(1024.0*1024.0*1024.0));
-            text(storageText,176,202,1,MUTED,580);
+            text(storageText,176,202,1,diagnosticsSecondary,580);
         }
         char cacheText[96]{};
         std::snprintf(cacheText,sizeof(cacheText),"CACHE FILES %zu  /  %.2f MB",
             diagnosticsCacheFiles,
             static_cast<double>(diagnosticsCacheBytes)/(1024.0*1024.0));
-        text(cacheText,176,226,1,BLUE,580);
+        text(cacheText,176,226,1,diagnosticsAccent,580);
 
-        softCard(628,126,452,132,Color{23,34,49,255},Color{255,255,255,18});
-        text("LOCAL NETWORK",652,146,2,WHITE,1050);
+        diagnosticsCard(628,126,452,132);
+        text((languageRussian?"ЛОКАЛЬНАЯ СЕТЬ":"LOCAL NETWORK"),652,146,2,WHITE,1050);
         text(localNetworkFresh?quickNetworkStatus:
              (languageRussian?"НЕТ СВЕЖЕГО СНИМКА":"NO FRESH SNAPSHOT"),
              652,178,1,localNetworkFresh?(quickInternetConnected?okColor:warnColor):MUTED,1050);
@@ -7833,12 +7862,12 @@ void drawScreen() {
             quickWifiAvailable?(quickWifiEnabled?"ON":"OFF"):"N/A",
             quickInternetAvailable?(quickInternetConnected?"CONNECTED":"DISCONNECTED"):"UNKNOWN");
         text(localNetworkFresh?networkText:(languageRussian?"СОСТОЯНИЕ НЕИЗВЕСТНО":"STATE UNKNOWN"),
-             652,202,1,MUTED,1050);
+             652,202,1,diagnosticsSecondary,1050);
         text(quickSettingsSnapshotLoaded?quickNetworkStatus:
-             (languageRussian?"СЕТЬ НЕДОСТУПНА":"NETWORK UNAVAILABLE"),652,226,1,BLUE,1050);
+             (languageRussian?"СЕТЬ НЕДОСТУПНА":"NETWORK UNAVAILABLE"),652,226,1,diagnosticsAccent,1050);
 
-        softCard(152,278,452,132,Color{23,34,49,255},Color{255,255,255,18});
-        text("APPLICATION CATALOGUE",176,298,2,WHITE,580);
+        diagnosticsCard(152,278,452,132);
+        text((languageRussian?"КАТАЛОГ ПРИЛОЖЕНИЙ":"APPLICATION CATALOGUE"),176,298,2,WHITE,580);
         char catalogueText[112]{};
         std::snprintf(catalogueText,sizeof(catalogueText),
             "%s  /  %s  /  %zu GAMES  /  %zu HOMEBREW",
@@ -7848,13 +7877,13 @@ void drawScreen() {
         std::snprintf(nsText,sizeof(nsText),"NS %s  /  RC 0X%08X  /  TRUNCATED %s",
             nsAvailable?"ONLINE":"OFFLINE",static_cast<unsigned int>(nsError),
             truncated?"YES":"NO");
-        text(nsText,176,356,1,MUTED,580);
+        text(nsText,176,356,1,diagnosticsSecondary,580);
         text(catalogueStale?"LAST GOOD SNAPSHOT RETAINED - RESCAN REQUIRED":
                              "INCREMENTAL METADATA CACHE ACTIVE",
              176,382,1,catalogueStale?warnColor:BLUE,580);
 
-        softCard(628,278,452,160,Color{23,34,49,255},Color{255,255,255,18});
-        text("IMAGE / GPU CACHE",652,298,2,WHITE,1050);
+        diagnosticsCard(628,278,452,160);
+        text((languageRussian?"КЭШ ИЗОБРАЖЕНИЙ / GPU":"IMAGE / GPU CACHE"),652,298,2,WHITE,1050);
         char gpuText[112]{};
         std::snprintf(gpuText,sizeof(gpuText),
             "%zu / 64 TEXTURES  /  %.1f / 32 MB",
@@ -7865,12 +7894,12 @@ void drawScreen() {
         std::snprintf(queueText,sizeof(queueText),
             "QUEUE %zu  /  DECODED %zu  /  FAILED %zu",
             iconStats.pendingRequests,iconStats.completedImages,iconStats.failedKeys);
-        text(queueText,652,356,1,MUTED,1050);
+        text(queueText,652,356,1,diagnosticsSecondary,1050);
         std::snprintf(queueText,sizeof(queueText),
             "DECODED %u  /  CPU PEAK %.2F MS  /  WAIT PEAK %.2F MS",
             iconStats.lastFrameDecoded,iconStats.lastFrameDecodeMs,
             iconStats.lastFrameQueueWaitMs);
-        text(queueText,652,382,1,MUTED,1050);
+        text(queueText,652,382,1,diagnosticsSecondary,1050);
         std::snprintf(queueText,sizeof(queueText),
             "UPLOAD %.2F MS  /  %u OK  /  %u FAILED  /  WORKER %s",
             iconStats.lastFrameUploadMs,iconStats.lastFrameUploads,
@@ -7883,16 +7912,16 @@ void drawScreen() {
             backgroundStats.lastFrameDecodeMs,
             backgroundStats.lastFrameQueueWaitMs,
             backgroundStats.lastFrameUploadMs);
-        text(queueText,652,410,1,MUTED,1050);
+        text(queueText,652,410,1,diagnosticsSecondary,1050);
         std::snprintf(queueText,sizeof(queueText),
             "BG DESTROY %.2F MS / CLEAR %.2F / EVICT %u",
             backgroundStats.lastFrameTextureDestroyMs,
             backgroundStats.lastClearMs,
             backgroundStats.lastFrameEvictions);
-        text(queueText,652,424,1,BLUE,1050);
+        text(queueText,652,424,1,diagnosticsAccent,1050);
 
-        softCard(152,442,452,156,Color{23,34,49,255},Color{255,255,255,18});
-        text("BACKGROUND TASKS",176,462,2,WHITE,580);
+        diagnosticsCard(152,442,452,156);
+        text((languageRussian?"ФОНОВЫЕ ЗАДАЧИ":"BACKGROUND TASKS"),176,462,2,WHITE,580);
         char workerText[112]{};
         std::snprintf(workerText,sizeof(workerText),
             "CATALOGUE %s  /  STORAGE %s",
@@ -7901,7 +7930,7 @@ void drawScreen() {
         std::snprintf(workerText,sizeof(workerText),
             "STORAGE %s  /  PDM %s",
             storageStatsThread?"RUNNING":"OFF",playStatsThread?"RUNNING":"IDLE");
-        text(workerText,176,518,1,WHITE,580);
+        text(workerText,176,518,1,diagnosticsPrimary,580);
 #ifdef DESKNX_SYSTEM_APPLET
         std::snprintf(workerText,sizeof(workerText),
             "LAYOUT SAVE %s  /  IPC %s",
@@ -7911,7 +7940,7 @@ void drawScreen() {
         std::snprintf(workerText,sizeof(workerText),
             "LAYOUT SAVE %s  /  NATIVE NRO",
             layoutSaveThread?"RUNNING":"IDLE");
-        text(workerText,176,542,1,MUTED,580);
+        text(workerText,176,542,1,diagnosticsSecondary,580);
 #endif
         std::snprintf(workerText,sizeof(workerText),"SYSTEM TELEMETRY %s",
             gSystemTelemetryReady&&gSystemTelemetry.running()?"RUNNING":"UNAVAILABLE");
@@ -7926,20 +7955,20 @@ void drawScreen() {
         const std::string powerText="BATTERY "+(battery>=0?
             std::to_string(battery)+"%":std::string("N/A"))+"  /  "+
             joyconText(joyconLeft,"L")+"  /  "+joyconText(joyconRight,"R");
-        text(powerText,176,590,1,MUTED,580);
+        text(powerText,176,590,1,diagnosticsSecondary,580);
 
-        softCard(628,442,452,156,Color{23,34,49,255},Color{255,255,255,18});
-        text("FRAME PERFORMANCE",652,462,2,WHITE,1050);
+        diagnosticsCard(628,442,452,156);
+        text((languageRussian?"ПРОИЗВОДИТЕЛЬНОСТЬ КАДРА":"FRAME PERFORMANCE"),652,462,2,WHITE,1050);
         char perfText[160]{};
         std::snprintf(perfText,sizeof(perfText),"FPS %.1f  /  FRAME %.2f MS AVG",
             runtimeFrameMetrics.fps,runtimeFrameMetrics.averageFrameMs);
         text(perfText,652,494,1,okColor,1050);
         std::snprintf(perfText,sizeof(perfText),"RENDER %.2f MS AVG  /  PEAK %.2F MS",
             runtimeFrameMetrics.averageRenderMs,runtimeFrameMetrics.maximumFrameMs);
-        text(perfText,652,518,1,MUTED,1050);
+        text(perfText,652,518,1,diagnosticsSecondary,1050);
         std::snprintf(perfText,sizeof(perfText),"INPUT %.2f MS  /  PRESENT WAIT %.2f MS",
             runtimeFrameMetrics.averageInputMs,runtimeFrameMetrics.averagePresentWaitMs);
-        text(perfText,652,542,1,BLUE,1050);
+        text(perfText,652,542,1,diagnosticsAccent,1050);
         std::snprintf(perfText,sizeof(perfText),"LAST SWITCH %.2F MS  /  PEAK %.2F MS  /  COUNT %llu",
             runtimeFrameMetrics.lastWorkspaceSwitchMs,
             runtimeFrameMetrics.maximumWorkspaceSwitchMs,
@@ -7948,19 +7977,19 @@ void drawScreen() {
         std::snprintf(perfText,sizeof(perfText),"FRAME P95 %.2F MS  /  SLOW %llu",
             runtimeFrameMetrics.p95FrameMs,
             static_cast<unsigned long long>(runtimeFrameMetrics.slowFrames));
-        text(perfText,652,590,1,MUTED,1050);
+        text(perfText,652,590,1,diagnosticsSecondary,1050);
         std::snprintf(perfText,sizeof(perfText),
             "TEXT HIT %u / MISS %u / FALLBACK %u / NEW %u / Q %u / PENDING %zu / DROP %u",
             fontStats.cacheHits,fontStats.cacheMisses,fontStats.fallbackHits,
             fontStats.texturesCreated,fontStats.queuedRequests,
             fontStats.pendingRasterJobs,fontStats.staleJobsDiscarded);
-        text(perfText,176,604,1,MUTED,1060);
+        text(perfText,176,604,1,diagnosticsSecondary,1060);
         std::snprintf(perfText,sizeof(perfText),
             "PREP %.2F / OPEN %.2F TOTAL / PEAK %.2F (%u) / RASTER %.2F",
             fontStats.textPreparationMs,fontStats.fontOpenMs,
             fontStats.maximumFontOpenMs,fontStats.fontOpenOperations,
             fontStats.rasterizationMs);
-        text(perfText,176,628,1,BLUE,1060);
+        text(perfText,176,628,1,diagnosticsAccent,1060);
         std::snprintf(perfText,sizeof(perfText),
             "UPLOAD %.2F / DESTROY %.2F / CLEAR %.2F / EVICT %u / OLD %u / FAIL R%u U%u C%u / HOLD %u",
             fontStats.textureUploadMs,fontStats.textureDestroyMs,
@@ -7968,7 +7997,7 @@ void drawScreen() {
             fontStats.obsoleteTexturesPruned,fontStats.rasterFailures,
             fontStats.uploadFailures,fontStats.copyFailures,
             fontStats.retryDeferred);
-        text(perfText,176,652,1,MUTED,1060);
+        text(perfText,176,652,1,diagnosticsSecondary,1060);
     }
     if(gSurfaceManager.contains(SurfaceId::MediaPicker)) {
         const auto title=languageRussian
@@ -7985,7 +8014,7 @@ void drawScreen() {
         const bool browsingAlbum=mediaPickerDirectory.compare(
             0,std::string(ALBUM_ROOT).size(),ALBUM_ROOT)==0;
         text(browsingAlbum?(languageRussian?"АЛЬБОМ NINTENDO":"NINTENDO ALBUM"):
-             (languageRussian?"МЕДИАТЕКА":"MEDIA LIBRARY"),266,128,1,MUTED,1000);
+             (languageRussian?"МЕДИАТЕКА":"MEDIA LIBRARY"),266,128,1,diagnosticsSecondary,1000);
         if(mediaPickerType==MediaPickerType::WorkspaceBackground) {
             const auto album=desknx::ui::MediaPickerLayout::albumButton;
             const auto albumChrome=themeChrome(
@@ -8005,7 +8034,7 @@ void drawScreen() {
         (void)gUiComponents.chromeSurface(
             SDL_Rect{back.x,back.y,back.width,back.height},
             mediaBackChrome,surfaceOpacity);
-        textRole(languageRussian?"B НАЗАД":"B BACK",
+        textRole(languageRussian?"B НАЗАД":(languageRussian?"B НАЗАД":"B BACK"),
             back.x+12,back.y+10,desknx::ui::TextRole::Body,
             Color{mediaBackChrome.primaryText.r,mediaBackChrome.primaryText.g,
                   mediaBackChrome.primaryText.b,mediaBackChrome.primaryText.a},
@@ -8018,7 +8047,7 @@ void drawScreen() {
                                    "CREATE A FOLDER HERE FOR YOUR ICON PACK")
                  :(languageRussian?"СКОПИРУЙТЕ СЮДА JPG / PNG ИЛИ TTF / OTF":
                                    "COPY JPG / PNG OR TTF / OTF FILES INTO THIS FOLDER"),
-                 286,256,1,MUTED,1000);
+                 286,256,1,diagnosticsSecondary,1000);
         }
         const int entryCount=static_cast<int>(mediaPickerEntries.size());
         mediaPickerIndex=entryCount>0?std::max(0,std::min(entryCount-1,mediaPickerIndex)):0;
@@ -8049,13 +8078,13 @@ void drawScreen() {
         text((entryCount==0?"0":std::to_string(mediaPickerIndex+1))+" / "+
              std::to_string(entryCount)+(languageRussian?"    A ОТКРЫТЬ / ВЫБРАТЬ":
                                                    "    A OPEN / APPLY"),
-             266,590,1,MUTED,650);
+             266,590,1,diagnosticsSecondary,650);
         text(mediaPickerType==MediaPickerType::WorkspaceBackground
              ?(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   A ОТКРЫТЬ/ВЫБРАТЬ   X АЛЬБОМ   B НАЗАД":
                                "UP/DOWN SELECT   A OPEN/APPLY   X ALBUM   B BACK")
              :(languageRussian?"ВВЕРХ/ВНИЗ ВЫБОР   A ВЫБРАТЬ   B НАЗАД":
                                "UP/DOWN SELECT   A SELECT   B BACK"),
-             682,590,1,BLUE,1018);
+             682,590,1,diagnosticsAccent,1018);
     }
     if(gSurfaceManager.contains(SurfaceId::PowerMenu)) {
         using PowerLayout=desknx::ui::PowerMenuLayout;
@@ -8066,7 +8095,7 @@ void drawScreen() {
 
         modalCard(surface.x,surface.y,surface.width,surface.height,
             Color{18,25,37,255},Color{255,255,255,24},true);
-        textRole("POWER",454,238,desknx::ui::TextRole::Heading,WHITE,820);
+        textRole("POWER",454,238,desknx::ui::TextRole::Heading,diagnosticsPrimary,820);
         const auto powerBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         (void)gUiComponents.chromeSurface(
@@ -8100,7 +8129,7 @@ void drawScreen() {
             Color{executeChrome.primaryText.r,executeChrome.primaryText.g,
                   executeChrome.primaryText.b,executeChrome.primaryText.a},
             execute.x+execute.width-20);
-        text("SELECT AN ACTION FIRST",440,478,1,MUTED,820);
+        text("SELECT AN ACTION FIRST",440,478,1,diagnosticsSecondary,820);
     }
     if(gSurfaceManager.contains(SurfaceId::UserPicker)) {
         using UserLayout=desknx::ui::UserPickerLayout;
@@ -8108,15 +8137,15 @@ void drawScreen() {
         const auto back=UserLayout::backButton;
         modalCard(surface.x,surface.y,surface.width,surface.height,
             Color{17,24,36,255},Color{255,255,255,32});
-        textRole("SELECT PLAYER",374,142,desknx::ui::TextRole::Heading,WHITE,900);
+        textRole("SELECT PLAYER",374,142,desknx::ui::TextRole::Heading,diagnosticsPrimary,900);
         textBlock("The selected profile is used for games that request a player account.",
-             376,180,desknx::ui::TextRole::Caption,MUTED,914);
+             376,180,desknx::ui::TextRole::Caption,diagnosticsSecondary,914);
         const auto userPickerBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         (void)gUiComponents.chromeSurface(
             SDL_Rect{back.x,back.y,back.width,back.height},
             userPickerBackChrome,surfaceOpacity);
-        textRole("B BACK",back.x+12,back.y+10,
+        textRole((languageRussian?"B НАЗАД":"B BACK"),back.x+12,back.y+10,
             desknx::ui::TextRole::Body,
             Color{userPickerBackChrome.primaryText.r,
                   userPickerBackChrome.primaryText.g,
@@ -8126,7 +8155,7 @@ void drawScreen() {
         if(consoleUsers.empty()) {
             text("NO NINTENDO ACCOUNT PROFILES FOUND",382,268,2,WHITE,906);
             text("Create a user in System Settings, then reopen this menu.",
-                 382,306,1,MUTED,906);
+                 382,306,1,diagnosticsSecondary,906);
         } else {
             for(size_t i=0;i<consoleUsers.size();++i) {
                 const auto row=UserLayout::row(static_cast<int>(i));
@@ -8150,7 +8179,7 @@ void drawScreen() {
                 if(active)text("ACTIVE",row.x+446,row.y+14,1,GREEN,row.x+528);
             }
         }
-        text("UP / DOWN SELECT     A USE PROFILE     B CLOSE",374,588,1,BLUE,914);
+        text("UP / DOWN SELECT     A USE PROFILE     B CLOSE",374,588,1,diagnosticsAccent,914);
     }
 
     if(gSurfaceManager.contains(SurfaceId::SteamGridDb)) {
@@ -8171,21 +8200,21 @@ void drawScreen() {
         char sgdbIdText[48]{};
         std::snprintf(sgdbIdText,sizeof(sgdbIdText),"TITLE ID  %016llX",
             static_cast<unsigned long long>(steamGridDbCurrentTitleId));
-        text(sgdbIdText,110,133,1,MUTED,650);
+        text(sgdbIdText,110,133,1,diagnosticsSecondary,650);
         const auto sgdbClose=desknx::ui::SteamGridDbLayout::closeButton;
         const auto sgdbBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         (void)gUiComponents.chromeSurface(
             SDL_Rect{sgdbClose.x,sgdbClose.y,sgdbClose.width,sgdbClose.height},
             sgdbBackChrome,surfaceOpacity);
-        textRole(languageRussian?"B НАЗАД":"B BACK",
+        textRole(languageRussian?"B НАЗАД":(languageRussian?"B НАЗАД":"B BACK"),
             sgdbClose.x+12,sgdbClose.y+8,desknx::ui::TextRole::Body,
             Color{sgdbBackChrome.primaryText.r,sgdbBackChrome.primaryText.g,
                   sgdbBackChrome.primaryText.b,sgdbBackChrome.primaryText.a},
             sgdbClose.x+sgdbClose.width-8);
 
         if(steamGridDbPickerView==SteamGridDbPickerView::Matches) {
-            text(languageRussian?"ВЫБЕРИТЕ ПОДХОДЯЩУЮ ИГРУ":"CHOOSE THE CORRECT GAME ENTRY",112,171,1,BLUE,850);
+            text(languageRussian?"ВЫБЕРИТЕ ПОДХОДЯЩУЮ ИГРУ":"CHOOSE THE CORRECT GAME ENTRY",112,171,1,diagnosticsAccent,850);
             if(sgdb.status==desknx::steamgriddb::ServiceStatus::Searching) {
                 const auto searchStateChrome=themeChrome(
                     desknx::ui::ThemeChromeRole::LibraryDetailSurface);
@@ -8232,7 +8261,7 @@ void drawScreen() {
                                        matchChrome.accent.b,matchChrome.accent.a},1126);
                 }
             }
-            text(sgdb.message,130,590,1,MUTED,780);
+            text(sgdb.message,130,590,1,diagnosticsSecondary,780);
             const auto selectMatch=desknx::ui::SteamGridDbLayout::matchSelectButton;
             const auto selectMatchChrome=themeChrome(
                 desknx::ui::ThemeChromeRole::ToolsMenuCard,0,true);
@@ -8255,7 +8284,7 @@ void drawScreen() {
                 Color{searchMatchChrome.primaryText.r,searchMatchChrome.primaryText.g,
                       searchMatchChrome.primaryText.b,searchMatchChrome.primaryText.a},
                 searchMatch.x+searchMatch.width-10);
-            text(languageRussian?"ВВЕРХ/ВНИЗ  ВЫБРАТЬ ИГРУ":"UP / DOWN  SELECT MATCH",132,635,1,BLUE,650);
+            text(languageRussian?"ВВЕРХ/ВНИЗ  ВЫБРАТЬ ИГРУ":"UP / DOWN  SELECT MATCH",132,635,1,diagnosticsAccent,650);
         } else {
             text(steamGridDbOfflineFallback
                     ?(languageRussian?"ОФЛАЙН-БИБЛИОТЕКА  /  СОХРАНЁННЫЕ ОБЛОЖКИ":"OFFLINE LIBRARY  /  CACHED ARTWORK")
@@ -8317,7 +8346,7 @@ void drawScreen() {
                         row.x+row.width-10);
                 }
                 text(languageRussian?"ВЫБЕРИТЕ ТИП ДЛЯ ИСПОЛЬЗОВАНИЯ СОХРАНЁННОГО ФАЙЛА":
-                    "SELECT A TYPE TO USE ITS SAVED IMAGE",132,512,1,MUTED,480);
+                    "SELECT A TYPE TO USE ITS SAVED IMAGE",132,512,1,diagnosticsSecondary,480);
             } else if(sgdb.status==desknx::steamgriddb::ServiceStatus::LoadingAssets) {
                 textRole(languageRussian?"ЗАГРУЗКА ОБЛОЖЕК...":"LOADING ARTWORK...",
                     138,365,desknx::ui::TextRole::Body,
@@ -8355,7 +8384,7 @@ void drawScreen() {
                               assetChrome.accent.b,assetChrome.accent.a},
                         row.x+row.width-10);
                 }
-                text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,556,1,MUTED,470);
+                text(languageRussian?"ВВЕРХ/ВНИЗ  ПРОСМОТР":"UP / DOWN TO BROWSE",132,556,1,diagnosticsSecondary,470);
             }
             const auto sgdbPreviewChrome=themeChrome(
                 desknx::ui::ThemeChromeRole::LibraryDetailSurface);
@@ -8384,7 +8413,7 @@ void drawScreen() {
                sgdb.selectedAsset<static_cast<int>(sgdb.assets.size())) {
                 const auto& asset=sgdb.assets[static_cast<size_t>(sgdb.selectedAsset)];
                 text(std::to_string(asset.width)+" x "+std::to_string(asset.height)+
-                    "   /   SCORE "+std::to_string(asset.score),530,526,1,BLUE,1150);
+                    "   /   SCORE "+std::to_string(asset.score),530,526,1,diagnosticsAccent,1150);
             } else if(steamGridDbOfflineFallback) {
                 text(languageRussian?"СОХРАНЕНО НА SD  /  ДОСТУПНО БЕЗ ИНТЕРНЕТА":
                     "SAVED ON SD CARD  /  AVAILABLE WITHOUT INTERNET",530,526,1,GREEN,1150);
@@ -8425,7 +8454,7 @@ void drawScreen() {
                       applyChrome.primaryText.b,applyChrome.primaryText.a},
                 apply.x+apply.width-10);
             text(languageRussian?"ВЛЕВО/ВПРАВО  ТИП  /  ВВЕРХ/ВНИЗ  ИЗОБРАЖЕНИЕ":
-                "LEFT / RIGHT  ART TYPE     UP / DOWN  IMAGE",112,635,1,BLUE,760);
+                "LEFT / RIGHT  ART TYPE     UP / DOWN  IMAGE",112,635,1,diagnosticsAccent,760);
         }
     }
 
@@ -8434,15 +8463,26 @@ void drawScreen() {
         refreshQuickSettingsSnapshot();
         const auto surface=QuickLayout::surface;
         const auto back=QuickLayout::backButton;
+        const auto& quickTokens=gUiComponents.themeTokens();
+        const Color quickPrimary{quickTokens.textPrimary.r,quickTokens.textPrimary.g,
+            quickTokens.textPrimary.b,quickTokens.textPrimary.a};
+        const Color quickSecondary{quickTokens.textSecondary.r,quickTokens.textSecondary.g,
+            quickTokens.textSecondary.b,quickTokens.textSecondary.a};
+        const Color quickAccent{quickTokens.accent.r,quickTokens.accent.g,
+            quickTokens.accent.b,quickTokens.accent.a};
+        const Color quickSuccess{quickTokens.success.r,quickTokens.success.g,
+            quickTokens.success.b,quickTokens.success.a};
+        const Color quickWarning{quickTokens.warning.r,quickTokens.warning.g,
+            quickTokens.warning.b,quickTokens.warning.a};
         modalCard(surface.x,surface.y,surface.width,surface.height,
             Color{16,26,40,255},Color{135,174,216,74});
         textRole(languageRussian?"БЫСТРЫЕ НАСТРОЙКИ":"QUICK SETTINGS",
-            332,102,desknx::ui::TextRole::Subheading,WHITE,860);
+            332,102,desknx::ui::TextRole::Subheading,quickPrimary,860);
         text(!quickSettingsSnapshotLoaded
                 ?(languageRussian?"ЧТЕНИЕ СИСТЕМНОГО СОСТОЯНИЯ...":"READING SYSTEM STATUS...")
                 :quickNetworkStatus,
             334,148,2,
-            quickInternetConnected?GREEN:(quickAirplaneMode?Color{255,190,96,255}:MUTED),934);
+            quickInternetConnected?quickSuccess:(quickAirplaneMode?quickWarning:quickSecondary),934);
         const auto quickBackChrome=themeChrome(
             desknx::ui::ThemeChromeRole::SettingsBackButton);
         (void)gUiComponents.chromeSurface(
@@ -8512,11 +8552,11 @@ void drawScreen() {
         textRole(languageRussian
                 ?"A ПЕРЕКЛЮЧИТЬ   ←/→ ЯРКОСТЬ   ↑/↓ ВЫБОР"
                 :"A TOGGLE   LEFT/RIGHT BRIGHTNESS   UP/DOWN SELECT",
-             334,556,desknx::ui::TextRole::Caption,BLUE,930);
+             334,556,desknx::ui::TextRole::Caption,quickAccent,930);
         textRole(languageRussian
                 ?"Bluetooth остаётся включённым в док-режиме для связи с контроллерами."
                 :"Bluetooth stays enabled while docked to protect controller links.",
-             334,586,desknx::ui::TextRole::Caption,MUTED,952);
+             334,586,desknx::ui::TextRole::Caption,quickSecondary,952);
     }
 
 if(gSurfaceManager.contains(SurfaceId::ResetAppearanceConfirmation)) {
