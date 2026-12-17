@@ -127,41 +127,6 @@ struct ChromeRect {
             y+height<=outer.y+outer.height;
     }
 };
-
-// Shared home-screen grid geometry. The same contract drives rendering and
-// pointer-to-cell mapping; changing it cannot silently desynchronise hitboxes.
-// Larger cover-first tiles are adapted to the existing footer and dock bands.
-struct HomeWorkspaceGridLayout {
-    static constexpr int Columns=6;
-    static constexpr int Rows=3;
-    static constexpr int Left=65;
-    static constexpr int Top=134;
-    static constexpr int CellWidth=180;
-    static constexpr int CellHeight=128;
-    static constexpr int GapX=14;
-    static constexpr int GapY=12;
-    static constexpr int PitchX=CellWidth+GapX;
-    static constexpr int PitchY=CellHeight+GapY;
-
-    static constexpr int Right() noexcept {
-        return Left+Columns*CellWidth+(Columns-1)*GapX;
-    }
-    static constexpr int Bottom() noexcept {
-        return Top+Rows*CellHeight+(Rows-1)*GapY;
-    }
-    static constexpr ChromeRect cell(int column,int row) noexcept {
-        if(column<0||column>=Columns||row<0||row>=Rows)return {};
-        return {Left+column*PitchX,Top+row*PitchY,CellWidth,CellHeight};
-    }
-    static constexpr ChromeRect tile(int column,int row,int spanWidth=1,
-                                     int spanHeight=1) noexcept {
-        if(column<0||row<0||spanWidth<=0||spanHeight<=0||
-           column+spanWidth>Columns||row+spanHeight>Rows)return {};
-        return {Left+column*PitchX,Top+row*PitchY,
-                spanWidth*CellWidth+(spanWidth-1)*GapX,
-                spanHeight*CellHeight+(spanHeight-1)*GapY};
-    }
-};
 enum class WorkspaceFooterAction { None,DecreaseTileSize,IncreaseTileSize,RemoveTile };
 struct WorkspaceFooterLayout {
     // The footer is deliberately separated from the workspace dock by 10 px.
@@ -421,16 +386,16 @@ enum class LibraryDetailAction : std::uint8_t {
 // action row. Visual button bounds stay compact; enlarged hit bounds are
 // disjoint and never make invisible controls actionable.
 struct LibraryDetailLayout {
-    static constexpr ChromeRect addButton{902,532,228,38};
-    static constexpr ChromeRect addTarget{900,528,250,44};
-    static constexpr ChromeRect favoriteButton{902,578,40,32};
-    static constexpr ChromeRect favoriteTarget{900,572,44,44};
-    static constexpr ChromeRect editModeButton{954,578,174,32};
-    static constexpr ChromeRect editModeTarget{950,572,182,44};
-    static constexpr ChromeRect renameButton{948,578,76,32};
-    static constexpr ChromeRect renameTarget{944,572,82,44};
-    static constexpr ChromeRect coverButton{1030,578,98,32};
-    static constexpr ChromeRect coverTarget{1028,572,104,44};
+    static constexpr ChromeRect addButton{847,532,330,38};
+    static constexpr ChromeRect addTarget{843,528,338,44};
+    static constexpr ChromeRect favoriteButton{847,578,40,32};
+    static constexpr ChromeRect favoriteTarget{843,572,48,44};
+    static constexpr ChromeRect editModeButton{899,578,278,32};
+    static constexpr ChromeRect editModeTarget{895,572,286,44};
+    static constexpr ChromeRect renameButton{895,578,118,32};
+    static constexpr ChromeRect renameTarget{891,572,126,44};
+    static constexpr ChromeRect coverButton{1019,578,158,32};
+    static constexpr ChromeRect coverTarget{1015,572,162,44};
 
     static constexpr LibraryDetailAction actionAt(int x,int y,bool editing,
             bool hasSelection,bool selectedGame) noexcept {
@@ -452,12 +417,14 @@ struct LibraryDetailLayout {
 // are used by both painting and touch lookup so the visible card and the
 // selected application cannot drift apart after layout changes.
 struct LibraryCardGridLayout {
-    static constexpr int FirstX = 138;
+    // The 3x3 cover grid occupies a 730x420 left pane beside a readable
+    // 375 px details pane. These bounds are shared by paint and touch.
+    static constexpr int FirstX = 100;
     static constexpr int FirstY = 200;
-    static constexpr int CardWidth = 232;
-    static constexpr int CardHeight = 120;
-    static constexpr int ColumnStep = 242;
-    static constexpr int RowStep = 130;
+    static constexpr int CardWidth = 230;
+    static constexpr int CardHeight = 132;
+    static constexpr int ColumnStep = 240;
+    static constexpr int RowStep = 140;
     static constexpr int Rows = 3;
     static constexpr int Columns = 3;
 
